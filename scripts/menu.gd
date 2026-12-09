@@ -180,6 +180,19 @@ func _build_tasks() -> void:
 		v.add_child(_label(tr("%s   +%d Kor") % [tr(a["name"]), int(a["kor"])], 26, EMBER if got else Color(INK, 0.6), true, HORIZONTAL_ALIGNMENT_LEFT))
 		v.add_child(_label((tr("Kazanıldı · ") if got else "") + tr(str(a["desc"])), 21, Color(INK, 0.85 if got else 0.5), false, HORIZONTAL_ALIGNMENT_LEFT))
 		_box.add_child(row)
+	var we: Dictionary = ProgressScript.week_event()
+	_box.add_child(_label(tr("Haftanın olayı"), 34, INK, true))
+	var wl := _label("%s\n%s" % [tr(we["name"]), tr(we["desc"])], 24, EMBER)
+	wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_box.add_child(wl)
+	_box.add_child(_label(tr("Unvanlar"), 34, INK, true))
+	var cur := progress.rank_index()
+	for i in ProgressScript.RANKS.size():
+		var r: Dictionary = ProgressScript.RANKS[i]
+		var t := "%s  —  %d m" % [tr(r["name"]), int(r["m"])]
+		if int(r["kor"]) > 0:
+			t += tr("   +%d Kor") % int(r["kor"])
+		_box.add_child(_label(t, 24, EMBER if i == cur else (INK if i < cur else Color(INK, 0.45)), i == cur, HORIZONTAL_ALIGNMENT_LEFT))
 	_box.add_child(_label(tr("En iyi skorların"), 34, INK, true))
 	if progress.top_scores.is_empty():
 		_box.add_child(_label(tr("Henüz tur yok"), 22, Color(INK, 0.5)))
@@ -426,6 +439,8 @@ func _build_help() -> void:
 		[tr("Kıl payı"), tr("Buz kristali ya da güveyi çok yakından atlatırsan bonus puan alırsın, serin de sürer.")],
 		[tr("Rekor bayrağı"), tr("En uzun mesafen yerde bayrakla işaretli. Onu geçmeye çalış.")],
 		[tr("Gece olayları"), tr("Bazı turlar özel bir gece olur: Dolunay, Fırtına, Kıvılcım gecesi, Ayaz.")],
+		[tr("Haftanın olayı"), tr("Her hafta herkese aynı bir olay: sert rüzgâr, bol kömür, ayaz ya da güve akını. Olay haftasında turlar daha çok Kor verir.")],
+		[tr("Unvanlar"), tr("En uzun mesafen arttıkça unvanın yükselir: Köz, Alev, Ocak, Meşale… Her yeni unvan Kor verir.")],
 		[tr("Rekor hayaleti"), tr("Mavi soluk alev en iyi turun. Onunla yarış, geçersen yeni hayalet sen olursun.")],
 		[tr("Ateş serisi"), tr("Her gün oyunu aç, ödülü al. 7. gün yeni alev Şafak açılır. Bir gün kaçırırsan seri baştan başlar.")],
 		[tr("Günün turu"), tr("Her gün herkese aynı gece. Günün ilk turu +50 Kor verir, en iyi skorun düğmede yazar.")],

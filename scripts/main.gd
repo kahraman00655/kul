@@ -463,7 +463,8 @@ func _enter_ready() -> void:
 func _refresh_ready_text() -> void:
 	if state != State.READY:
 		return
-	var top_line := tr("Kor: %d  ·  Kor seviyesi %d") % [progress.kor, progress.kor_level()]
+	var top_line := tr("Unvan: %s  ·  Kor: %d") % [progress.rank_name(), progress.kor]
+	top_line += "\n" + tr("Haftanın olayı") + ": " + tr(ProgressScript.week_event()["name"])
 	if best > 0:
 		top_line = tr("En iyi: %d  ·  ") % best + top_line
 	if crashlog.previous_report != "":
@@ -667,6 +668,9 @@ func _finalize_run() -> void:
 		lines += tr("\nYeni rekor!")
 	elif old_best > 0 and score >= int(old_best * 0.85):
 		lines += tr("\nÇok az kaldı…")
+	var goal := progress.next_goal(score)
+	if goal != "":
+		lines += "\n\n" + tr("Hedef: ") + goal
 	hint_label.text = lines + unlocked_msg + tr("\n\nHemen tekrar için dokun")
 	menu_btn.show()
 	center_label.show()
@@ -1129,7 +1133,7 @@ func _update_play(delta: float) -> void:
 	var decay := minf(DECAY_MAX, DECAY_BASE + meters * 0.0016)
 	var theme_decay: float = backdrop.current()["decay"]
 	if resin_timer <= 0.0:
-		temp -= decay * progress.decay_mult() * theme_decay * delta * (1.15 if night_event == "frost" else 1.0)
+		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * delta * (1.15 if night_event == "frost" else 1.0)
 
 	# Engel bölgeleri
 	in_rain = false
@@ -1391,7 +1395,7 @@ func _update_gust(delta: float) -> Vector2:
 	var amt := clampf(minf(k / 0.5, gust_time / 0.5), 0.0, 1.0)
 	gust.strength = amt
 	gust.dir = gust_dir
-	var f := GUST_FORCE * amt * progress.wind_mult() * (0.5 if calm else 1.0)
+	var f := GUST_FORCE * ProgressScript.wk("gust") * amt * progress.wind_mult() * (0.5 if calm else 1.0)
 	return Vector2(-f * 0.25, f * gust_dir)
 
 
@@ -1416,7 +1420,7 @@ func _pick_fuel(x: float) -> WoodScript.Fuel:
 	var wet_p := (0.6 if raining else 0.08) + progress.wet_chance_delta()
 	var dry_p := 0.22 + progress.level("wood") * 0.03 + (0.12 if temp < 30.0 else 0.0)
 	var roll := randf()
-	var rare := 0.03 * (3.0 if night_event == "sparks" else 1.0)
+	var rare := 0.03 * ProgressScript.wk("rare") * (3.0 if night_event == "sparks" else 1.0)
 	if roll < rare:
 		return WoodScript.Fuel.COAL
 	if roll < rare * 2.0:
@@ -1438,7 +1442,7 @@ func _spawn_hazard(delta: float) -> void:
 	var prog := clampf(meters / 1500.0, 0.0, 1.0)
 	var th := backdrop.current()
 	var wts: Array = th["hazards"]
-	hazard_timer = randf_range(3.2, 5.5) * lerpf(1.0, 0.6, prog) * float(th["freq"]) * (0.7 if night_event == "storm" else 1.0)
+	hazard_timer = randf_range(3.2, 5.5) * lerpf(1.0, 0.6, prog) * float(th["freq"]) * ProgressScript.wk("hazard") * (0.7 if night_event == "storm" else 1.0)
 	var h: HazardScript = HazardScript.new()
 	hazard_layer.add_child(h)
 	h.position.x = view.x + 40.0
@@ -1520,7 +1524,7 @@ func _collide() -> void:
 			w.pull_toward(fire.position, 0.08)
 		if d >= reach:
 			continue
-		var heat_gain := w.heat() * (1.3 if night_event == "frost" else 1.0)
+		var heat_gain := w.heat() * ProgressScript.wk("heat") * (1.3 if night_event == "frost" else 1.0)
 		if w.fuel == WoodScript.Fuel.DRY or w.fuel == WoodScript.Fuel.NORMAL:
 			heat_gain += progress.dry_heat_bonus()
 		temp = minf(temp_max, temp + heat_gain)

@@ -292,9 +292,32 @@ const EN := {
 	"Rekor hayaleti": "Record ghost",
 	"Mavi soluk alev en iyi turun. Onunla yarış, geçersen yeni hayalet sen olursun.": "The pale blue flame is your best run. Race it; beat it and you become the new ghost.",
 	"Her gün oyunu aç, ödülü al. 7. gün yeni alev Şafak açılır. Bir gün kaçırırsan seri baştan başlar.": "Open the game daily and claim a reward. Day 7 unlocks the Dawn flame. Miss a day and the streak resets.",
-}
-
-## mode: "auto", "tr" ya da "en"
+	"Köz": "Ember",
+	"Alev": "Flame",
+	"Ocak": "Hearth",
+	"Meşale": "Torch",
+	"Yangın": "Wildfire",
+	"Orman yakan": "Forest burner",
+	"Kaynak bekçisi": "Keeper of the Source",
+	"Yeni unvan: %s  (+%d Kor)": "New title: %s  (+%d Embers)",
+	"Sonraki unvan %s: %d m (%d m kaldı)": "Next title %s: %d m (%d m to go)",
+	"%s için bir turda %d skor": "%s: score %d in one run",
+	"Hedef: ": "Goal: ",
+	"Unvan: %s  ·  Kor: %d": "Title: %s  ·  Embers: %d",
+	"Unvanlar": "Titles",
+	"   +%d Kor": "   +%d Embers",
+	"En uzun mesafen arttıkça unvanın yükselir: Köz, Alev, Ocak, Meşale… Her yeni unvan Kor verir.": "Your title rises with your longest distance: Ember, Flame, Hearth, Torch… Each new title gives Embers.",
+	"Haftanın olayı": "Event of the week",
+	"Rüzgâr haftası": "Wind week",
+	"Esintiler daha sert. Kor x1.5": "Stronger gusts. Embers x1.5",
+	"Kömür haftası": "Coal week",
+	"Kömür ve reçine iki kat sık. Kor x1.25": "Coal and resin twice as common. Embers x1.25",
+	"Ayaz haftası": "Frost week",
+	"Daha hızlı soğursun ama yakıt daha çok ısıtır. Kor x1.5": "You cool faster but fuel heats more. Embers x1.5",
+	"Güve haftası": "Moth week",
+	"Engeller daha sık gelir. Kor x1.5": "Hazards come more often. Embers x1.5",
+	"Her hafta herkese aynı bir olay: sert rüzgâr, bol kömür, ayaz ya da güve akını. Olay haftasında turlar daha çok Kor verir.": "Each week everyone gets the same event: strong wind, plenty of coal, frost or a moth swarm. Runs give more Embers during the event.",
+}## mode: "auto", "tr" ya da "en"
 static func apply(mode: String) -> void:
 	if not _loaded:
 		_loaded = true

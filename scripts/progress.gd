@@ -75,6 +75,24 @@ const ACHIEVEMENTS := [
 ]
 
 const DAILY_REWARD := 60
+## Haftanın olayı: her hafta herkes için aynı, turlara küçük bir değişiklik ve Kor bonusu getirir
+const WEEK_EVENTS := [
+	{"name": "Rüzgâr haftası", "desc": "Esintiler daha sert. Kor x1.5", "gust": 1.4, "kor": 1.5},
+	{"name": "Kömür haftası", "desc": "Kömür ve reçine iki kat sık. Kor x1.25", "rare": 2.0, "kor": 1.25},
+	{"name": "Ayaz haftası", "desc": "Daha hızlı soğursun ama yakıt daha çok ısıtır. Kor x1.5", "decay": 1.12, "heat": 1.15, "kor": 1.5},
+	{"name": "Güve haftası", "desc": "Engeller daha sık gelir. Kor x1.5", "hazard": 0.8, "kor": 1.5},
+]
+## Unvanlar: en uzun mesafeye göre. Yeni unvan bir kez Kor verir.
+const RANKS := [
+	{"m": 0, "name": "Kıvılcım", "kor": 0},
+	{"m": 100, "name": "Köz", "kor": 30},
+	{"m": 300, "name": "Alev", "kor": 50},
+	{"m": 600, "name": "Ocak", "kor": 80},
+	{"m": 1000, "name": "Meşale", "kor": 120},
+	{"m": 1500, "name": "Yangın", "kor": 160},
+	{"m": 2000, "name": "Orman yakan", "kor": 200},
+	{"m": 2400, "name": "Kaynak bekçisi", "kor": 300},
+]
 ## 7 günlük giriş serisi: 7. gün yeni alev "Şafak"
 const STREAK_KOR := [20, 30, 40, 60, 80, 100, 150]
 const STREAK_SKIN := 6
@@ -208,7 +226,21 @@ func kor_level() -> int:
 
 
 func kor_for_run(score: int) -> int:
-	return int(score / 8.0)
+	return int(score / 8.0 * float(week_event().get("kor", 1.0)))
+
+
+static func week_index() -> int:
+	# 1970-01-01 Perşembe; +3 ile haftalar Pazartesi başlar
+	return floori(float(_day_num(today()) + 3) / 7.0)
+
+
+static func week_event() -> Dictionary:
+	return WEEK_EVENTS[week_index() % WEEK_EVENTS.size()]
+
+
+## Haftanın olayının bir değeri (yoksa 1.0)
+static func wk(key: String) -> float:
+	return float(week_event().get(key, 1.0))
 
 
 func level(id: String) -> int:
@@ -325,8 +357,17 @@ func describe(def: Dictionary, which: String) -> String:
 ## Tur bitince çağrılır. Dönüş: ekranda gösterilecek satırlar
 func finish_run(score: int, stats: Dictionary) -> PackedStringArray:
 	_refresh_challenges()
+	var old_rank := rank_index()
 	best_m = maxi(best_m, int(stats.get("meters", 0)))
 	var lines := PackedStringArray()
+	var new_rank := rank_index()
+	if new_rank > old_rank:
+		var rk := 0
+		for r in range(old_rank + 1, new_rank + 1):
+			rk += int(RANKS[r]["kor"])
+		kor += rk
+		kor_lifetime += rk
+		lines.append(tr("Yeni unvan: %s  (+%d Kor)") % [tr(RANKS[new_rank]["name"]), rk])
 	var earned := kor_for_run(score)
 	var pairs := [[daily, daily_def(), "day", DAILY_REWARD, tr("Günlük")], [weekly, weekly_def(), "week", WEEKLY_REWARD, tr("Haftalık")]]
 	for p: Array in pairs:
@@ -529,6 +570,36 @@ func _achieved_now(id: String, st: Dictionary) -> bool:
 		"source":
 			return bool(st.get("finale", false))
 	return false
+
+
+func rank_index() -> int:
+	var r := 0
+	for i in RANKS.size():
+		if best_m >= int(RANKS[i]["m"]):
+			r = i
+	return r
+
+
+func rank_name() -> String:
+	return tr(RANKS[rank_index()]["name"])
+
+
+## Bir sonraki hedef: en yakın ulaşılabilir amaç (ölüm ekranında gösterilir)
+func next_goal(score_now: int) -> String:
+	var opts: Array = []   # [kalan oran, metin]
+	var ri := rank_index()
+	if ri < RANKS.size() - 1:
+		var nm := int(RANKS[ri + 1]["m"])
+		opts.append([float(nm - best_m) / float(maxi(nm, 1)), tr("Sonraki unvan %s: %d m (%d m kaldı)") % [tr(RANKS[ri + 1]["name"]), nm, nm - best_m]])
+	for m: Dictionary in MEMORIES:
+		if not skins_owned.has(int(m["skin"])):
+			var sc := int(m["score"])
+			opts.append([float(sc - maxi(best, score_now)) / float(sc), tr("%s için bir turda %d skor") % [tr(m["name"]), sc]])
+			break
+	if opts.is_empty():
+		return ""
+	opts.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	return str(opts[0][1])
 
 
 ## Bugün alınabilecek seri günü (1..7); bugün alındıysa 0
