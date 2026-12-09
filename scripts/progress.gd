@@ -71,6 +71,7 @@ const ACHIEVEMENTS := [
 	{"id": "camp2", "name": "Kamp ateşi", "desc": "Bir turda 2 kamp ateşinde ısın", "kor": 80},
 	{"id": "near5", "name": "Kıl payı", "desc": "Bir turda 5 kez kıl payı kaç", "kor": 70},
 	{"id": "record", "name": "Kendini geç", "desc": "Rekor bayrağını geç", "kor": 40},
+	{"id": "source", "name": "Eve dönüş", "desc": "Kaynağa ulaş (2400 m)", "kor": 500},
 ]
 
 const DAILY_REWARD := 60
@@ -96,7 +97,8 @@ var pass_claimed_free: Array = []
 var pass_claimed_prem: Array = []
 var ad_day := ""
 var settings := {"sound": true, "music": true, "vibration": true}
-var lang := "auto"   # "auto", "tr" ya da "en"
+var lang := "auto"
+var finale_done := false   # Kaynağa en az bir kez ulaşıldı   # "auto", "tr" ya da "en"
 var tutorial_done := false
 var achieved: Array = []
 var life := {"runs": 0, "fuel": 0, "coal": 0, "powers": 0}
@@ -146,6 +148,7 @@ func load_data() -> void:
 		settings[k] = bool(st.get(k, true))
 	tutorial_done = bool(cfg.get_value("settings", "tutorial_done", false))
 	lang = str(cfg.get_value("settings", "lang", "auto"))
+	finale_done = bool(cfg.get_value("score", "finale_done", false))
 	achieved = cfg.get_value("stats", "achieved", [])
 	var lf: Dictionary = cfg.get_value("stats", "life", life)
 	for k in life.keys():
@@ -174,6 +177,7 @@ func save() -> void:
 	cfg.set_value("settings", "values", settings)
 	cfg.set_value("settings", "tutorial_done", tutorial_done)
 	cfg.set_value("settings", "lang", lang)
+	cfg.set_value("score", "finale_done", finale_done)
 	cfg.set_value("stats", "achieved", achieved)
 	cfg.set_value("stats", "life", life)
 	cfg.set_value("stats", "top", top_scores)
@@ -513,6 +517,8 @@ func _achieved_now(id: String, st: Dictionary) -> bool:
 			return int(st.get("near", 0)) >= 5
 		"record":
 			return bool(st.get("record", false))
+		"source":
+			return bool(st.get("finale", false))
 	return false
 
 

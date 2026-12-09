@@ -17,6 +17,8 @@ const PowerupScript := preload("res://scripts/powerup.gd")
 const CrashlogScript := preload("res://scripts/crashlog.gd")
 const GustScript := preload("res://scripts/gust.gd")
 const LangScript := preload("res://scripts/lang.gd")
+const FinaleScript := preload("res://scripts/finale.gd")
+const FINAL_M := 2400.0           # Kaynak'ın sonu: final sahnesi
 const CampfireScript := preload("res://scripts/campfire.gd")
 const RecordFlagScript := preload("res://scripts/recordflag.gd")
 
@@ -32,7 +34,7 @@ const NIGHT_EVENTS := {
 	"frost": {"name": "Ayaz", "desc": "Hızlı soğursun, odun daha çok ısıtır"},
 }
 
-enum State { READY, PLAYING, DEAD }
+enum State { READY, PLAYING, DEAD, FINALE }
 
 # --- Ayarlar (denge) ---
 const GRAVITY := 1350.0
@@ -97,6 +99,8 @@ var flag: RecordFlagScript
 var death_cause := ""
 var night_event := ""
 var daily_run := false
+var finale: FinaleScript
+var finale_test := false          # `-- --finale-test`: tura finale yakın başla (CI)
 var next_mile := 100.0
 var gust_timer := 8.0
 var gust_time := 0.0      # kalan esinti süresi
@@ -183,6 +187,7 @@ func _ready() -> void:
 	crashlog.status_fn = _crash_status
 	autoplay = OS.get_cmdline_user_args().has("--autoplay") or OS.get_cmdline_user_args().has("--shots")
 	shots_mode = OS.get_cmdline_user_args().has("--shots")
+	finale_test = OS.get_cmdline_user_args().has("--finale-test")
 	progress.load_data()
 	LangScript.apply(progress.lang)
 	best = progress.best
@@ -362,6 +367,8 @@ func _on_theme_changed(theme_name: String) -> void:
 	if state != State.PLAYING:
 		return
 	banner_label.text = tr(theme_name)
+	if backdrop.theme_index == backdrop.FINAL_THEME:
+		banner_label.text = tr("Son bölüm: Kaynak\nİlk ateşin doğduğu yer. Dayan!")
 	var tw := create_tween()
 	tw.tween_property(banner_label, "modulate:a", 1.0, 0.4)
 	tw.tween_interval(1.4)
@@ -399,7 +406,7 @@ func _enter_ready() -> void:
 	temp_max = progress.max_temp()
 	temp = temp_max * START_TEMP_RATIO
 	hud.max_temp = temp_max
-	stats = {"meters": 0, "rain_m": 0.0, "nowet_score": 0, "fuel": 0, "coal": 0, "powers": 0, "cold_dodged": 0, "score": 0, "combo": 0, "camps": 0, "near": 0, "record": false}
+	stats = {"meters": 0, "rain_m": 0.0, "nowet_score": 0, "fuel": 0, "coal": 0, "powers": 0, "cold_dodged": 0, "score": 0, "combo": 0, "camps": 0, "near": 0, "record": false, "finale": false}
 	wet_taken = false
 	memory_dropped = -1
 	if shard:
@@ -459,6 +466,10 @@ func _start() -> void:
 	crashlog.note("tur başladı" + (" (günün turu)" if daily_run else ""))
 	Engine.time_scale = 1.0
 	next_mile = 100.0
+	if finale_test:
+		meters = FINAL_M - 70.0
+		next_mile = FINAL_M + 100.0
+		next_camp_m = FINAL_M + 1000.0
 	state = State.PLAYING
 	center_label.hide()
 	hint_label.hide()
@@ -542,6 +553,42 @@ func _die() -> void:
 		_finalize_run()
 
 
+## Kaynağa ulaşıldı: final sahnesi
+func _start_finale() -> void:
+	crashlog.note("final")
+	state = State.FINALE
+	stats["finale"] = true
+	pause_btn.hide()
+	pressing = false
+	combo_label.text = ""
+	gust.strength = 0.0
+	for h in hazards:
+		h.queue_free()
+	hazards.clear()
+	finale = FinaleScript.new()
+	finale.view = view
+	finale.flame_col = Color(fire.SKINS[skin]["outer"])
+	ui_layer.add_child(finale)
+	finale.size = view
+	finale.finished.connect(_end_finale)
+	if autoplay:
+		print("AUTOPLAY finale")
+
+
+func _end_finale() -> void:
+	if finale != null:
+		finale.queue_free()
+		finale = null
+	death_cause = "finale"
+	state = State.DEAD
+	dead_time = 0.0
+	awaiting_revive = false
+	progress.finale_done = true
+	_finalize_run()
+	center_label.text = tr("Eve döndün")
+	center_label.show()
+
+
 func _end_slowmo() -> void:
 	Engine.time_scale = 1.0
 
@@ -552,6 +599,8 @@ func _cause_text() -> String:
 			return tr("Yere düştün. İpucu: yere yaklaşınca kısa kısa dokun.")
 		"cold":
 			return tr("Soğudun. İpucu: kuru odun ve kömür daha çok ısıtır.")
+		"finale":
+			return tr("Kaynağa ulaştın! Ateş eve döndü.")
 	return ""
 
 
@@ -639,6 +688,8 @@ func _update_atmosphere(delta: float) -> void:
 	for k: String in ["shield", "magnet", "slow"]:
 		if float(pw_time[k]) > 0.0 and state == State.PLAYING:
 			parts.append("%s %d" % [{"shield": tr("Koruma"), "magnet": tr("Mıknatıs"), "slow": tr("Yavaş")}[k], int(ceilf(pw_time[k]))])
+	if meters >= FINAL_M - 600.0 and state == State.PLAYING:
+		parts.append(tr("Kaynağa %d m") % int(FINAL_M - meters))
 	if night_event != "" and state == State.PLAYING:
 		parts.append(tr(NIGHT_EVENTS[night_event]["name"]))
 	if resin_timer > 0.0 and state == State.PLAYING:
@@ -901,8 +952,9 @@ func _take_shots(delta: float) -> void:
 	if _shot_i < SHOT_TIMES.size() and _shot_t >= float(SHOT_TIMES[_shot_i]):
 		var img := get_viewport().get_texture().get_image()
 		DirAccess.make_dir_recursive_absolute("user://shots")
-		img.save_png("user://shots/kul_%d.png" % _shot_i)
-		print("SHOT ", ProjectSettings.globalize_path("user://shots/kul_%d.png" % _shot_i))
+		var name := ("fin_%d.png" if finale_test else "kul_%d.png") % _shot_i
+		img.save_png("user://shots/" + name)
+		print("SHOT ", name)
 		_shot_i += 1
 	if _shot_t > 60.0:
 		get_tree().quit()
@@ -911,6 +963,10 @@ func _take_shots(delta: float) -> void:
 func _autoplay_step() -> void:
 	if shots_mode:
 		_take_shots(get_process_delta_time())
+	if state == State.FINALE:
+		if finale != null and finale._t > FinaleScript.END_T + 1.5:
+			finale._finish()
+		return
 	match state:
 		State.READY:
 			if shots_mode and _shot_t < 2.0:
@@ -923,9 +979,9 @@ func _autoplay_step() -> void:
 				_on_release()
 			# 2. turdan sonra 1000 m'ye kadar sönmez: temaların hepsi denenmiş olur
 			# Test oyuncusu 1000 m'ye kadar sönmez: biyomlar, kamp ateşleri, bayrak denenmiş olur
-			if meters < 1000.0 and temp < 25.0:
+			if (meters < 1000.0 or finale_test) and temp < 25.0:
 				temp = 60.0
-			if meters < 1000.0 and fire.position.y > ground_y - 120.0:
+			if (meters < 1000.0 or finale_test) and fire.position.y > ground_y - 120.0:
 				vel.y = -400.0
 		State.DEAD:
 			if dead_time > 1.0 and not awaiting_revive:
@@ -1098,6 +1154,9 @@ func _update_play(delta: float) -> void:
 	_update_memory()
 	_collide()
 	_update_landmarks()
+	if meters >= FINAL_M:
+		_start_finale()
+		return
 	if meters >= next_mile:
 		_popup(Vector2(view.x * 0.5 - 60.0, 260.0), "%d m" % int(next_mile), Color(1.0, 0.92, 0.75))
 		sfx.play("flare", -6.0, 0.0)

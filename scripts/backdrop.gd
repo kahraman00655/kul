@@ -56,7 +56,17 @@ const THEMES := [
 		"moon": Color(1.0, 0.55, 0.35), "stars": 0.4, "shape": "ruins", "ambient": "embers",
 		"hazards": [0.34, 0.33, 0.33], "decay": 1.1, "dark": 0.1, "freq": 0.8,
 	},
+	{
+		# Son bölüm: ilk ateşin doğduğu yer. En zor kısım.
+		"name": "Kaynak",
+		"sky_top": Color(0.02, 0.005, 0.01), "sky_bot": Color(0.22, 0.04, 0.02),
+		"layers": [Color(0.16, 0.04, 0.03), Color(0.09, 0.025, 0.02), Color(0.03, 0.01, 0.01)],
+		"fog": Color(1.0, 0.35, 0.1, 0.06), "ground": Color(0.05, 0.015, 0.01),
+		"moon": Color(1.0, 0.35, 0.2), "stars": 0.15, "shape": "ashland", "ambient": "embers",
+		"hazards": [0.3, 0.3, 0.4], "decay": 1.35, "dark": 0.22, "freq": 0.55,
+	},
 ]
+const FINAL_THEME := 6
 
 var view := Vector2(720, 1280)
 var ground_y := 1170.0
@@ -109,7 +119,8 @@ func scroll(dx: float) -> void:
 
 
 func update_meters(m: float) -> void:
-	var idx := int(m / THEME_LENGTH) % THEMES.size()
+	# Son biyomdan (Kaynak) sonra dünya artık değişmez
+	var idx := mini(int(m / THEME_LENGTH), THEMES.size() - 1)
 	if idx != theme_index:
 		_prev_index = theme_index
 		theme_index = idx
@@ -142,8 +153,8 @@ func _gen_layer(rng: RandomNumberGenerator, shape: String, li: int) -> Dictionar
 		h[i] = amp * (0.55 + 0.3 * sin(a * k1 + p1) + 0.15 * sin(a * k2 + p2))
 
 	match shape:
-		"mountains":
-			# Sivri tepeler; uzak katmanda karlı
+		"mountains", "ashland":
+			# Sivri tepeler; uzak katmanda karlı (kül diyarında kar yok)
 			var peaks := []
 			var count: int = [5, 7, 0][li]
 			for p in count:
@@ -154,10 +165,14 @@ func _gen_layer(rng: RandomNumberGenerator, shape: String, li: int) -> Dictionar
 					var d := absf(x - pk.x)
 					d = minf(d, TILE - d)
 					h[i] = maxf(h[i], pk.y - d * 1.1)
-			for pk: Vector2 in peaks:
-				props.append({"type": "snow", "x": pk.x, "y": pk.y})
-			if li == 2:
-				_add_pines(rng, props, 26, 40.0, 110.0)
+			if shape == "mountains":
+				for pk: Vector2 in peaks:
+					props.append({"type": "snow", "x": pk.x, "y": pk.y})
+				if li == 2:
+					_add_pines(rng, props, 26, 40.0, 110.0)
+			elif li == 2:
+				for c in 8:
+					props.append({"type": "deadtree", "x": rng.randf() * TILE, "s": rng.randf_range(0.9, 1.4)})
 		"pine":
 			if li == 0:
 				_add_pines(rng, props, 34, 90.0, 170.0)
