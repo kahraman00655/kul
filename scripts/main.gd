@@ -1179,7 +1179,7 @@ func _update_play(delta: float) -> void:
 	var decay := minf(DECAY_MAX, DECAY_BASE + meters * 0.0016)
 	var theme_decay: float = backdrop.current()["decay"]
 	if resin_timer <= 0.0:
-		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * delta * (1.15 if night_event == "frost" else 1.0)
+		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * _newbie_mult() * delta * (1.15 if night_event == "frost" else 1.0)
 
 	# Engel bölgeleri
 	in_rain = false
@@ -1670,6 +1670,14 @@ func _run_goal_text() -> String:
 	if run_goal.is_empty():
 		return ""
 	return tr("Görev: %d/%d %s") % [mini(_run_goal_value(), int(run_goal["target"])), int(run_goal["target"]), tr(run_goal["name"])]
+
+
+## İlk 3 tur biraz daha yavaş soğur: yeni oyuncu oyunu öğrenirken hemen sönmesin
+func _newbie_mult() -> float:
+	var runs := int(progress.life["runs"])
+	if runs >= 3 or daily_run:
+		return 1.0
+	return 0.7 + runs * 0.1
 
 
 func _start_fever() -> void:
