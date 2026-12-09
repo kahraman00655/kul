@@ -101,8 +101,14 @@ func _draw() -> void:
 			var sx := fposmod(i * 137.5, w)
 			var sy := fposmod(i * 91.3, gy * 0.8)
 			draw_rect(Rect2(sx, sy, 2, 2), Color(1, 1, 1, (0.35 + 0.3 * sin(_t * 2.0 + i)) * (1.0 - dawn)))
+	# Ay (ilk sahneler)
+	if si <= 1:
+		var mp := Vector2(w * 0.78, h * 0.3)
+		for i in 4:
+			draw_circle(mp, 50.0 + i * 30.0, Color(0.8, 0.85, 1.0, 0.03))
+		draw_circle(mp, 42.0, Color(0.85, 0.9, 1.0, 0.85))
 	# Zemin ve tepeler
-	var hill := Color(0.02, 0.02, 0.03).lerp(Color(0.12, 0.06, 0.06), dawn)
+	var hill := Color(0.04, 0.04, 0.06).lerp(Color(0.14, 0.07, 0.07), dawn)
 	var pts := PackedVector2Array()
 	for i in 25:
 		var x := w * i / 24.0
@@ -164,14 +170,14 @@ func _draw() -> void:
 
 
 func _draw_tree(base: Vector2, burn: float) -> void:
-	var trunk := Color(0.04, 0.035, 0.04)
+	var trunk := Color(0.11, 0.08, 0.07).lerp(Color(0.25, 0.1, 0.05), burn)
 	draw_line(base, base + Vector2(0, -170), trunk, 26.0)
 	var branches := [[Vector2(0, -120), Vector2(-90, -210)], [Vector2(0, -140), Vector2(100, -230)], [Vector2(0, -170), Vector2(-30, -280)], [Vector2(-50, -170), Vector2(-140, -220)], [Vector2(55, -190), Vector2(140, -260)]]
 	for b: Array in branches:
 		draw_line(base + b[0], base + b[1], trunk, 12.0)
 	var crown := [Vector2(-90, -230), Vector2(100, -250), Vector2(-20, -290), Vector2(-140, -230), Vector2(140, -270), Vector2(30, -250)]
 	for c: Vector2 in crown:
-		draw_circle(base + c, 60.0, Color(0.05, 0.05, 0.06))
+		draw_circle(base + c, 60.0, Color(0.09, 0.1, 0.12).lerp(Color(0.2, 0.08, 0.04), burn))
 	if burn > 0.0:
 		for i in 6:
 			draw_circle(base + Vector2(0, -220), (260.0 - i * 35.0) * burn, Color(1.0, 0.45, 0.12, 0.05 * burn))
