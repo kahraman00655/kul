@@ -398,13 +398,14 @@ func _start() -> void:
 
 
 func _die() -> void:
-	crashlog.note("söndü %d" % _score())
+	crashlog.note("söndü %d sıcaklık=%d y=%d" % [_score(), int(temp), int(fire.position.y)])
 	state = State.DEAD
 	pause_btn.hide()
 	dead_time = 0.0
 	pressing = false
 	temp = 0.0
 	fire.extinguish()
+	crashlog.note("kül")
 	sfx.play("die", 0.0, 0.03)
 	_vibrate(120)
 	center_label.text = "Söndün"
@@ -418,6 +419,7 @@ func _die() -> void:
 		revive_btn_item.text = "Koruma kullan (%d)" % int(progress.inventory["revive"])
 		revive_btn_ad.visible = can_ad
 		revive_box.show()
+		crashlog.note("devam teklifi")
 		hint_label.text = "Skor: %d" % _score()
 		hint_label.show()
 		if autoplay and has_item:
@@ -427,6 +429,7 @@ func _die() -> void:
 
 
 func _finalize_run() -> void:
+	crashlog.note("tur sonucu")
 	awaiting_revive = false
 	revive_box.hide()
 	dead_time = minf(dead_time, 0.3)
@@ -559,6 +562,7 @@ func _build_pause() -> void:
 func _set_paused(on: bool) -> void:
 	if on and state != State.PLAYING:
 		return
+	crashlog.note("duraklat" if on else "devam et")
 	paused = on
 	pressing = false
 	pause_box.visible = on
@@ -566,6 +570,7 @@ func _set_paused(on: bool) -> void:
 
 
 func _quit_run() -> void:
+	crashlog.note("turu bitir")
 	_set_paused(false)
 	revived = true  # devam teklifi çıkmasın
 	temp = 0.0
@@ -763,6 +768,8 @@ func _autoplay_step() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		pressing = false
+		if crashlog != null:
+			crashlog.note("odak kaybı %d" % what)
 		if state == State.PLAYING and pause_btn != null and not autoplay:
 			_set_paused(true)
 
@@ -889,6 +896,7 @@ func _update_play(delta: float) -> void:
 
 	fire.heat = clampf(temp / 100.0, 0.0, 1.0)
 	if temp <= 0.0:
+		crashlog.note("sıcaklık bitti")
 		_die()
 
 
@@ -1150,6 +1158,8 @@ func _burst(pos: Vector2, col: Color, amount: int = 18, vmax: float = 220.0) -> 
 
 func _vibrate(ms: int) -> void:
 	if OS.has_feature("mobile") and bool(progress.settings["vibration"]):
-		Input.vibrate_handheld(ms)
+		crashlog.note("titreşim %d" % ms)
+		# Güç açıkça verilir (varsayılan -1 bazı cihazlarda Android hatasına yol açabiliyor)
+		Input.vibrate_handheld(ms, 0.6)
 
 
