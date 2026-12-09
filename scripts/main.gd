@@ -975,7 +975,10 @@ func _process(delta: float) -> void:
 	backdrop.light_heat = fire.heat * fire.shrink
 	hud.temp = temp
 	_update_atmosphere(delta)
-	sfx.crackle_level = 0.0 if state == State.DEAD else clampf(0.35 + fire.heat * 0.65, 0.0, 1.0)
+	var camp_near := 0.0
+	for c in campfires:
+		camp_near = maxf(camp_near, 1.0 - clampf(absf(c.position.x - fire.position.x) / 500.0, 0.0, 1.0))
+	sfx.crackle_level = 0.0 if state == State.DEAD else clampf(0.35 + fire.heat * 0.65 + camp_near * 0.8, 0.0, 1.4)
 	sfx.wind_level = clampf(wind_now.length() / WIND_MAX, 0.0, 1.0) if state == State.PLAYING else 0.0
 	sfx.rain_level = 1.0 if in_rain and state == State.PLAYING else 0.0
 	temp_label.text = "%d°" % int(ceilf(temp))
