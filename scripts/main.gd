@@ -70,6 +70,8 @@ const HAZARD_START_M := 12.0      # engeller bu mesafeden sonra başlar
 const RAIN_DRAIN := 9.0           # yağmurda saniyede ek kayıp
 const COLD_HIT := 20.0            # soğuk akıma çarpınca ani kayıp
 const ICICLE_HIT := 16.0
+const THERMAL_LIFT := 900.0        # sıcak hava akımı yukarı iter (px/s²)
+const THERMAL_HEAT := 9.0          # saniyede ısıtır
 const MOTH_HIT := 14.0            # güve alevi kemirir
 const MOTH_START_M := 150.0       # güveler bu mesafeden sonra gelir
 const GUST_START_M := 25.0        # genel esintiler bu mesafeden sonra başlar
@@ -94,6 +96,7 @@ var combo := 0           # art arda toplanan yakıt sayısı
 var combo_timer := 0.0   # seri bu süre dolmadan sürdürülmeli
 var best_combo := 0
 var icicle_announced := false
+var thermal_announced := false
 var moth_announced := false
 var gust: GustScript
 var campfires: Array[Node2D] = []
@@ -1193,6 +1196,9 @@ func _update_play(delta: float) -> void:
 		match h.kind:
 			HazardScript.Kind.RAIN:
 				in_rain = true
+			HazardScript.Kind.THERMAL:
+				wind_target += Vector2(0, -1) * THERMAL_LIFT
+				temp = minf(temp_max, temp + THERMAL_HEAT * delta)
 			HazardScript.Kind.WIND:
 				wind_target += h.dir * h.strength * progress.wind_mult() * (0.5 if calm else 1.0)
 			HazardScript.Kind.COLD:
@@ -1512,7 +1518,12 @@ func _spawn_hazard(delta: float) -> void:
 	h.position.x = view.x + 40.0
 	var roll := randf()
 	var th_name: String = th["name"]
-	if (th_name == "Karlı Dağ" or th_name == "Harabe" or th_name == "Kaynak") and randf() < 0.3:
+	if (th_name == "Çöl" or th_name == "Bozkır") and randf() < 0.22:
+		h.setup_band(HazardScript.Kind.THERMAL, randf_range(170.0, 230.0), 170.0, ground_y)
+		if not thermal_announced:
+			thermal_announced = true
+			_show_banner(tr("Sıcak hava akımı! İçinden geç, ısın ve yüksel"))
+	elif (th_name == "Karlı Dağ" or th_name == "Harabe" or th_name == "Kaynak") and randf() < 0.3:
 		# Buz sarkıtı: alevin bulunduğu sütuna yakın bir yere düşer
 		h.position.x = fire_home_x + speed * (HazardScript.ICICLE_WARN + 0.35) * randf_range(0.7, 1.3) + randf_range(-60.0, 60.0)
 		h.setup_icicle(150.0, ground_y)
@@ -1539,7 +1550,7 @@ func _spawn_hazard(delta: float) -> void:
 	hazards.append(h)
 	crashlog.note("engel %d" % h.kind)
 	# Bant tipindeki bölgeler üst üste binmesin
-	hazard_timer += h.width / maxf(speed, 1.0) if h.kind == HazardScript.Kind.RAIN or h.kind == HazardScript.Kind.WIND else 0.0
+	hazard_timer += h.width / maxf(speed, 1.0) if h.kind == HazardScript.Kind.RAIN or h.kind == HazardScript.Kind.WIND or h.kind == HazardScript.Kind.THERMAL else 0.0
 
 
 ## Skor eşiğine ulaşınca anı parçası düşer; kaçırılırsa bir sonraki turda yine gelir

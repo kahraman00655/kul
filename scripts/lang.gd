@@ -343,6 +343,9 @@ const EN := {
 	"Buz sarkıtı! İşaretin altından çekil": "Icicle! Move out from under the marker",
 	"Buz sarkıtı": "Icicle",
 	"Karlı Dağ, Harabe ve Kaynak'ta üstte yanıp sönen işaret çıkar, ardından buz düşer. Altından çekil: -16° ve aşağı iter.": "In Snowy Peak, Ruins and the Source a blinking marker appears above, then ice falls. Get out from under it: -16° and it pushes you down.",
+	"Sıcak hava akımı! İçinden geç, ısın ve yüksel": "Thermal! Pass through it to warm up and rise",
+	"Sıcak hava akımı": "Thermal",
+	"Bozkır ve Çöl'de turuncu titreşen sütunlar. İçinden geçerken ısınır ve yukarı itilirsin.": "Shimmering orange columns in the Steppe and Desert. Inside them you warm up and get pushed upward.",
 }
 
 

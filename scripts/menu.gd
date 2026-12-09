@@ -482,6 +482,7 @@ func _build_help() -> void:
 		[tr("Rüzgâr"), tr("Seni okun yönüne savurur.")],
 		[tr("Buz akımı"), tr("Çarparsan ani -20°. Kaçın.")],
 		[tr("Güve"), tr("150 m'den sonra gelir, alevinin yüksekliğine doğru süzülür. Çarparsa -14° ve aşağı iter.")],
+		[tr("Sıcak hava akımı"), tr("Bozkır ve Çöl'de turuncu titreşen sütunlar. İçinden geçerken ısınır ve yukarı itilirsin.")],
 		[tr("Buz sarkıtı"), tr("Karlı Dağ, Harabe ve Kaynak'ta üstte yanıp sönen işaret çıkar, ardından buz düşer. Altından çekil: -16° ve aşağı iter.")],
 		[tr("Anılar"), tr("Belirli skorlarda parlayan kristal düşer. Topla, yeni alev aç.")],
 		[tr("Biyomlar"), tr("Her 300 m'de dünya değişir: Orman, Bozkır, Çöl (rüzgârlı, ılık), Bataklık (yağmurlu, karanlık), Karlı Dağ (buz), Harabe (hepsi).")],

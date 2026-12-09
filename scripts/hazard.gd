@@ -1,7 +1,7 @@
 extends Node2D
 ## Sağdan gelen engel bölgeleri: yağmur, rüzgâr, soğuk hava akımı.
 
-enum Kind { RAIN, WIND, COLD, MOTH, ICICLE }
+enum Kind { RAIN, WIND, COLD, MOTH, ICICLE, THERMAL }
 
 var kind: Kind = Kind.RAIN
 ## RAIN/WIND için bölge genişliği
@@ -100,6 +100,8 @@ func _draw() -> void:
 			_draw_cold()
 		Kind.ICICLE:
 			_draw_icicle()
+		Kind.THERMAL:
+			_draw_thermal()
 
 
 func _draw_rain() -> void:
@@ -197,3 +199,21 @@ func _draw_icicle() -> void:
 	pts.append(pts[0])
 	draw_polyline(pts, edge, 2.0)
 	draw_line(Vector2(-4, -54), Vector2(-1, -18), Color(1, 1, 1, 0.8), 2.0)
+
+
+## Sıcak hava akımı (Çöl, Bozkır): yukarı kaldırır ve ısıtır. Yardımcı bölge.
+func _draw_thermal() -> void:
+	var h := bottom - top
+	draw_rect(Rect2(0, top - 40.0, width, h + 40.0), Color(1.0, 0.55, 0.2, 0.05))
+	draw_rect(Rect2(width * 0.2, top - 40.0, width * 0.6, h + 40.0), Color(1.0, 0.6, 0.25, 0.04))
+	# Titreşen yükselen çizgiler
+	for i in 14:
+		var s := _seeds[i]
+		var x0 := 12.0 + s * (width - 24.0)
+		var y := bottom - fmod(_seeds[i + 14] * 900.0 + _t * (260.0 + s * 120.0), h)
+		var pts := PackedVector2Array()
+		for j in 7:
+			pts.append(Vector2(x0 + sin(_t * 6.0 + j * 0.9 + s * 9.0) * 6.0, y - j * 14.0))
+		draw_polyline(pts, Color(1.0, 0.72, 0.35, 0.22), 2.0)
+	# Zeminde sıcak parıltı
+	draw_rect(Rect2(0, bottom - 8.0, width, 8.0), Color(1.0, 0.5, 0.15, 0.18 + 0.08 * sin(_t * 4.0)))
