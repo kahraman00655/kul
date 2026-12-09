@@ -65,7 +65,9 @@ const ACHIEVEMENTS := [
 	{"id": "ice5", "name": "Buzdan kaçan", "desc": "Bir turda 5 buz akımından kaç", "kor": 60},
 	{"id": "dry400", "name": "Kuru kalmak", "desc": "Islak odun almadan 400 skor yap", "kor": 80},
 	{"id": "mem2", "name": "Anı toplayıcı", "desc": "2 anı topla", "kor": 80},
-	{"id": "power10", "name": "Güç avcısı", "desc": "Toplam 10 güçlendirici topla", "kor": 60},
+	{"id": "power10", "name": "Güç avcısı", "desc": "Toplam 6 güçlendirici topla", "kor": 60},
+	{"id": "combo10", "name": "Seri", "desc": "Bir turda 10 yakıtı art arda topla", "kor": 50},
+	{"id": "combo25", "name": "Seri ustası", "desc": "Bir turda 25 yakıtı art arda topla", "kor": 120},
 ]
 
 const DAILY_REWARD := 60
@@ -481,5 +483,9 @@ func _achieved_now(id: String, st: Dictionary) -> bool:
 		"mem2":
 			return skins_owned.filter(func(x: Variant) -> bool: return int(x) >= 1 and int(x) <= 4).size() >= 2
 		"power10":
-			return int(life["powers"]) >= 10
+			return int(life["powers"]) >= 6
+		"combo10":
+			return int(st.get("combo", 0)) >= 10
+		"combo25":
+			return int(st.get("combo", 0)) >= 25
 	return false

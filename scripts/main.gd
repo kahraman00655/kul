@@ -64,6 +64,10 @@ var press_time := 0.0
 var temp := TEMP_START
 var meters := 0.0
 var bonus := 0
+var combo := 0           # art arda toplanan yakıt sayısı
+var combo_timer := 0.0   # seri bu süre dolmadan sürdürülmeli
+var best_combo := 0
+var combo_label: Label
 var best := 0
 var speed := SPEED_START
 var spawn_timer := 0.6
@@ -118,7 +122,7 @@ var pause_btn: Button
 var pause_box: ColorRect
 var tut_seen := {}
 var powerups: Array[PowerupScript] = []
-var powerup_timer := 9.0
+var powerup_timer := 25.0
 var pw_time := {"shield": 0.0, "magnet": 0.0, "slow": 0.0}
 var resin_timer := 0.0
 var heart_timer := 0.0
@@ -200,6 +204,9 @@ func _ready() -> void:
 	banner_label.modulate.a = 0.0
 	power_label = _make_label(24, HORIZONTAL_ALIGNMENT_LEFT)
 	power_label.add_theme_color_override("font_color", Color(0.75, 0.9, 1.0))
+	combo_label = _make_label(30, HORIZONTAL_ALIGNMENT_LEFT)
+	combo_label.add_theme_font_override("font", FontBold)
+	combo_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
 	tut_hint = load("res://scripts/tuthint.gd").new()
 	ui_layer.add_child(tut_hint)
 	tut_hint.hide()
@@ -271,6 +278,8 @@ func _on_resize() -> void:
 	red_vignette.scale = Vector2(view.x / 256.0 * 1.25, view.y / 256.0 * 1.0)
 	power_label.position = Vector2(124, 86.0 + top_inset)
 	power_label.size.x = view.x - 300.0
+	combo_label.position = Vector2(124, 118.0 + top_inset)
+	combo_label.size.x = 300.0
 	for l: Label in [temp_label, score_label, center_label, hint_label, banner_label]:
 		l.size.x = view.x - 80.0
 		l.position.x = 40.0
@@ -326,7 +335,7 @@ func _enter_ready() -> void:
 	temp_max = progress.max_temp()
 	temp = temp_max
 	hud.max_temp = temp_max
-	stats = {"meters": 0, "rain_m": 0.0, "nowet_score": 0, "fuel": 0, "coal": 0, "powers": 0, "cold_dodged": 0, "score": 0}
+	stats = {"meters": 0, "rain_m": 0.0, "nowet_score": 0, "fuel": 0, "coal": 0, "powers": 0, "cold_dodged": 0, "score": 0, "combo": 0}
 	wet_taken = false
 	memory_dropped = -1
 	if shard:
@@ -338,6 +347,9 @@ func _enter_ready() -> void:
 	menu.show_buttons(true)
 	meters = 0.0
 	bonus = 0
+	combo = 0
+	combo_timer = 0.0
+	best_combo = 0
 	speed = SPEED_START
 	spawn_timer = 0.8
 	vel = Vector2.ZERO
@@ -378,7 +390,7 @@ func _start() -> void:
 	for pu in powerups:
 		pu.queue_free()
 	powerups.clear()
-	powerup_timer = 9.0
+	powerup_timer = 25.0
 	pw_time = {"shield": 0.0, "magnet": 0.0, "slow": 0.0}
 	resin_timer = 0.0
 	tut_seen = {}
@@ -404,6 +416,7 @@ func _die() -> void:
 	dead_time = 0.0
 	pressing = false
 	temp = 0.0
+	combo_label.text = ""
 	fire.extinguish()
 	crashlog.note("kül")
 	sfx.play("die", 0.0, 0.03)
@@ -437,6 +450,7 @@ func _finalize_run() -> void:
 	var old_best := best
 	var new_best := score > best
 	stats["meters"] = int(meters)
+	stats["combo"] = best_combo
 	stats["score"] = score
 	if not wet_taken:
 		stats["nowet_score"] = score
@@ -448,6 +462,8 @@ func _finalize_run() -> void:
 	unlocked_msg = "\n" + "\n".join(reward_lines)
 	center_label.text = "Söndün"
 	var lines := "Skor: %d\nMesafe: %d m\nEn iyi: %d" % [score, int(meters), best]
+	if best_combo >= 5:
+		lines += "\nEn uzun seri: %d" % best_combo
 	if new_best and score > 0:
 		lines += "\nYeni rekor!"
 	elif old_best > 0 and score >= int(old_best * 0.85):
@@ -675,6 +691,11 @@ func _on_purchase_finished(product_id: String, ok: bool) -> void:
 	_refresh_ready_text()
 
 
+## Seri çarpanı: 5 toplamada bir artar, en çok x4
+func combo_mult() -> int:
+	return mini(4, 1 + combo / 5)
+
+
 func _score() -> int:
 	return int(meters) + bonus
 
@@ -737,7 +758,6 @@ func _on_release() -> void:
 
 
 func _tap() -> void:
-	CrashlogScript.mark("dokunma")
 	pressing = true
 	press_time = 0.0
 	vel.y = -TAP_IMPULSE
@@ -778,9 +798,6 @@ func _notification(what: int) -> void:
 # ---------------------------------------------------------------- döngü
 
 func _process(delta: float) -> void:
-	CrashlogScript.next_frame()
-	CrashlogScript.tracing = state == State.PLAYING and meters < 80.0
-	CrashlogScript.mark("kare başı")
 	delta = minf(delta, 1.0 / 30.0)
 	if autoplay:
 		_autoplay_step()
@@ -793,7 +810,6 @@ func _process(delta: float) -> void:
 		State.PLAYING:
 			if not paused:
 				_update_play(delta)
-				CrashlogScript.mark("rehber")
 				_update_tutorial(delta)
 		State.DEAD:
 			dead_time += delta
@@ -810,9 +826,7 @@ func _process(delta: float) -> void:
 	backdrop.light_pos = fire.position
 	backdrop.light_heat = fire.heat * fire.shrink
 	hud.temp = temp
-	CrashlogScript.mark("atmosfer")
 	_update_atmosphere(delta)
-	CrashlogScript.mark("kare sonu")
 	sfx.crackle_level = 0.0 if state == State.DEAD else clampf(0.35 + fire.heat * 0.65, 0.0, 1.0)
 	sfx.wind_level = clampf(wind_now.length() / WIND_MAX, 0.0, 1.0) if state == State.PLAYING else 0.0
 	sfx.rain_level = 1.0 if in_rain and state == State.PLAYING else 0.0
@@ -829,6 +843,12 @@ func _update_play(delta: float) -> void:
 	for k in pw_time.keys():
 		pw_time[k] = maxf(0.0, float(pw_time[k]) - delta)
 	resin_timer = maxf(0.0, resin_timer - delta)
+	if combo_timer > 0.0:
+		combo_timer -= delta
+		if combo_timer <= 0.0:
+			combo = 0
+	combo_label.text = ("Seri %d  x%d" % [combo, combo_mult()]) if combo >= 3 else ""
+	combo_label.modulate.a = clampf(combo_timer / 0.8, 0.3, 1.0)
 	var decay := minf(DECAY_MAX, DECAY_BASE + meters * 0.0016)
 	var theme_decay: float = backdrop.current()["decay"]
 	if resin_timer <= 0.0:
@@ -894,17 +914,11 @@ func _update_play(delta: float) -> void:
 		vel.y = -absf(vel.y) * 0.25
 		temp -= GROUND_DRAIN * delta
 
-	CrashlogScript.mark("_scroll")
 	_scroll(delta, speed)
-	CrashlogScript.mark("_spawn")
 	_spawn(delta)
-	CrashlogScript.mark("_spawn_hazard")
 	_spawn_hazard(delta)
-	CrashlogScript.mark("_update_powerups")
 	_update_powerups(delta)
-	CrashlogScript.mark("_update_memory")
 	_update_memory()
-	CrashlogScript.mark("_collide")
 	_collide()
 
 	fire.heat = clampf(temp / 100.0, 0.0, 1.0)
@@ -940,11 +954,54 @@ func _spawn(delta: float) -> void:
 		return
 	var factor := SPEED_START / speed
 	spawn_timer = randf_range(0.65, 1.35) * lerpf(1.0, 1.25, 1.0 - factor)
+	# Ara sıra odunlar dizilim halinde gelir: yay, merdiven ya da düz sıra
+	if meters > 40.0 and randf() < 0.22:
+		_spawn_formation()
+		return
+	_add_wood(view.x + 60.0, randf_range(220.0, ground_y - 60.0), _pick_fuel(view.x + 60.0))
+
+
+func _add_wood(x: float, y: float, kind: WoodScript.Fuel) -> void:
 	var w: WoodScript = WoodScript.new()
 	world.add_child(w)
-	w.position.x = view.x + 60.0
-	w.setup(_pick_fuel(w.position.x), randf_range(220.0, ground_y - 60.0))
+	w.position.x = x
+	w.setup(kind, y)
 	woods.append(w)
+
+
+func _spawn_formation() -> void:
+	var n := randi_range(4, 6)
+	var gap := 78.0
+	var y0 := randf_range(320.0, ground_y - 260.0)
+	var shape := randi() % 3
+	var dir := 1.0 if randf() < 0.5 else -1.0
+	for i in n:
+		var t := float(i) / float(n - 1)
+		var y := y0
+		match shape:
+			0:  # yay
+				y = y0 - sin(t * PI) * 150.0
+			1:  # merdiven (yukarı ya da aşağı)
+				y = y0 + (t - 0.5) * 220.0 * dir
+			_:  # düz sıra
+				y = y0
+		var kind := WoodScript.Fuel.NORMAL
+		if i == n - 1:
+			kind = WoodScript.Fuel.DRY if randf() < 0.8 else WoodScript.Fuel.COAL
+		_add_wood(view.x + 60.0 + i * gap, clampf(y, 200.0, ground_y - 60.0), kind)
+	spawn_timer += n * gap / speed
+
+
+## Ağırlıklı güç seçimi: anlık ısı en sık, mıknatıs en seyrek
+func _pick_power() -> int:
+	var roll := randf()
+	if roll < 0.4:
+		return PowerupScript.Kind.HEAT
+	if roll < 0.65:
+		return PowerupScript.Kind.SHIELD
+	if roll < 0.85:
+		return PowerupScript.Kind.SLOW
+	return PowerupScript.Kind.MAGNET
 
 
 ## Yakıt türü seçimi: yağmur bölgesinde çoğunlukla ıslak odun, nadiren kömür/reçine
@@ -1057,7 +1114,14 @@ func _collide() -> void:
 		if w.fuel == WoodScript.Fuel.DRY or w.fuel == WoodScript.Fuel.NORMAL:
 			heat_gain += progress.dry_heat_bonus()
 		temp = minf(temp_max, temp + heat_gain)
-		bonus += w.score()
+		combo = combo + 1 if combo_timer > 0.0 else 1
+		combo_timer = 2.4
+		best_combo = maxi(best_combo, combo)
+		var mult := combo_mult()
+		bonus += w.score() * mult
+		if combo >= 5 and combo % 5 == 0:
+			_popup(fire.position + Vector2(-70, -150), "Seri x%d!" % mult, Color(1.0, 0.8, 0.35))
+			sfx.play("flare", -2.0, 0.0)
 		stats["fuel"] = int(stats["fuel"]) + 1
 		if w.wet and not wet_taken:
 			wet_taken = true
@@ -1093,14 +1157,19 @@ func _pickup_feedback(pos: Vector2, heat_gain: float, pts: int, col: Color, kind
 
 
 func _update_powerups(delta: float) -> void:
-	if meters > 8.0:
+	# Güçlendiriciler seyrek: biri etkinken ya da ekrandayken yenisi gelmez
+	var active := false
+	for k: String in pw_time.keys():
+		if float(pw_time[k]) > 0.0:
+			active = true
+	if meters > 8.0 and not active and powerups.is_empty():
 		powerup_timer -= delta
 	if powerup_timer <= 0.0:
-		powerup_timer = randf_range(11.0, 18.0)
+		powerup_timer = randf_range(30.0, 45.0)
 		var pu: PowerupScript = PowerupScript.new()
 		world.add_child(pu)
 		pu.position.x = view.x + 60.0
-		pu.setup(randi() % 4, randf_range(260.0, ground_y - 160.0))
+		pu.setup(_pick_power(), randf_range(260.0, ground_y - 160.0))
 		powerups.append(pu)
 	var reach := 58.0 * progress.reach_mult()
 	for i in range(powerups.size() - 1, -1, -1):

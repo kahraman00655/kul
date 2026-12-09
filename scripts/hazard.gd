@@ -1,6 +1,4 @@
 extends Node2D
-
-const CrashlogScript := preload("res://scripts/crashlog.gd")
 ## Sağdan gelen engel bölgeleri: yağmur, rüzgâr, soğuk hava akımı.
 
 enum Kind { RAIN, WIND, COLD }
@@ -58,7 +56,6 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	CrashlogScript.mark("çiz engel")
 	match kind:
 		Kind.RAIN:
 			_draw_rain()

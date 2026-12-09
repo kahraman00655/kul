@@ -1,6 +1,4 @@
 extends Node2D
-
-const CrashlogScript := preload("res://scripts/crashlog.gd")
 ## Toplanabilir yakıt: normal odun, kuru odun, ıslak odun, kömür, reçine.
 ## Karanlıkta görülsün diye her birinin etrafında hafif bir parıltı ve kenar çizgisi var.
 
@@ -64,7 +62,6 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	CrashlogScript.mark("çiz odun")
 	# Parıltı: dönmeyen, nabız gibi atan halka
 	draw_set_transform(Vector2.ZERO, -rotation, Vector2.ONE)
 	var g := glow_color()

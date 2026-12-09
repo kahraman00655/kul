@@ -1,6 +1,4 @@
 extends Node2D
-
-const CrashlogScript := preload("res://scripts/crashlog.gd")
 ## Oyuncu: küçük ateş. Görseli tamamen kodla çiziliyor (doku dosyası yok).
 
 ## Alev görünümleri. "unlock": açmak için gereken en iyi skor.
@@ -214,7 +212,6 @@ func _size() -> float:
 
 
 func _draw() -> void:
-	CrashlogScript.mark("çiz ateş")
 	var s := _size()
 	if _ember_glow > 0.0:
 		# Sönmüş: geriye kalan küçük kor yavaşça kararır

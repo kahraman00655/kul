@@ -1,6 +1,4 @@
 extends Node2D
-
-const CrashlogScript := preload("res://scripts/crashlog.gd")
 ## Tur içi güçlendirici küresi: Koruma, Mıknatıs, Yavaşlatma, Anlık ısı.
 
 enum Kind { SHIELD, MAGNET, SLOW, HEAT }
@@ -42,7 +40,6 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	CrashlogScript.mark("çiz güç")
 	var c := color()
 	var pulse := 0.5 + 0.5 * sin(_t * 5.0)
 	for i in 4:

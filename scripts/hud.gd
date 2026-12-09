@@ -1,6 +1,4 @@
 extends Control
-
-const CrashlogScript := preload("res://scripts/crashlog.gd")
 ## Üstteki sıcaklık çubuğu. Yazılar main.gd'deki Label'larda.
 
 var temp: float = 100.0
@@ -20,7 +18,6 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	CrashlogScript.mark("çiz hud")
 	var w := size.x - 80.0
 	var r := Rect2(40, 44 + top_inset, w, 18)
 	draw_rect(r, Color(1, 1, 1, 0.08))

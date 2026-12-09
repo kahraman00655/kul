@@ -1,6 +1,4 @@
 extends Node2D
-
-const CrashlogScript := preload("res://scripts/crashlog.gd")
 ## Katmanlı arka plan: gökyüzü, ay, yıldızlar, üç kat kıpırdayan siluet, sis,
 ## ortam parçacıkları ve zemin. Mesafe ilerledikçe dünya teması değişir.
 
@@ -223,7 +221,6 @@ func _layer_col(li: int) -> Color:
 
 
 func _draw() -> void:
-	CrashlogScript.mark("çiz arka plan")
 	# Gökyüzü
 	var top := _col("sky_top")
 	var bot := _col("sky_bot")
@@ -249,7 +246,6 @@ func _draw() -> void:
 	draw_circle(mp, 40.0, Color(moon.r, moon.g, moon.b, 0.9))
 	draw_circle(mp + Vector2(12, -6), 36.0, Color(top.r, top.g, top.b, 0.55))
 
-	CrashlogScript.mark("arka plan katman")
 	# Siluet katmanları (uzaktan yakına), aralarında sis
 	var bases := [ground_y - 330.0, ground_y - 150.0, ground_y + 6.0]
 	for li in 3:
@@ -267,7 +263,6 @@ func _draw() -> void:
 	for i in 6:
 		draw_circle(light_pos, lr * (1.0 - i * 0.15), Color(1.0, 0.45, 0.15, 0.018 + light_heat * 0.012))
 
-	CrashlogScript.mark("arka plan zemin")
 	# Zemin
 	var g := _col("ground")
 	draw_rect(Rect2(0, ground_y, view.x, view.y - ground_y + 40.0), g)
@@ -280,7 +275,6 @@ func _draw() -> void:
 		draw_line(Vector2(x + 44, ground_y + 38), Vector2(x + 58, ground_y + 38), Color(0.6, 0.3, 0.15, a * 0.6), 2.0)
 		x += 80.0
 
-	CrashlogScript.mark("arka plan parçacık")
 	_draw_ambient()
 
 
