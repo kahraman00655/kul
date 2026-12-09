@@ -268,16 +268,16 @@ func _ready() -> void:
 	ui_layer.add_child(gust)
 	trail = TrailScript.new()
 	world.add_child(trail)
-	trail.z_index = -1
+	world.move_child(trail, 0)  # alevin ve yakıtların arkasında, arka planın önünde
 	trail.kind = progress.trail
 	ghost = GhostScript.new()
 	world.add_child(ghost)
-	ghost.z_index = -1
+	world.move_child(ghost, 0)  # alevin ve yakıtların arkasında, arka planın önünde
 	ghost.load_best()
 	ghost.hide()
 	flag = RecordFlagScript.new()
 	world.add_child(flag)
-	flag.z_index = -1
+	world.move_child(flag, 0)  # alevin ve yakıtların arkasında, arka planın önünde
 	flag.hide()
 	tut_hint = load("res://scripts/tuthint.gd").new()
 	ui_layer.add_child(tut_hint)
@@ -1351,7 +1351,7 @@ func _update_landmarks() -> void:
 	if ahead_m >= next_camp_m:
 		var c: Node2D = CampfireScript.new()
 		world.add_child(c)
-		c.z_index = -1
+		world.move_child(c, 0)
 		c.position = Vector2(fire_home_x + (next_camp_m - meters) * PX_PER_METER, ground_y)
 		campfires.append(c)
 		next_camp_m += CAMP_EVERY_M
