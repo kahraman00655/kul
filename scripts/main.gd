@@ -15,17 +15,18 @@ const ShardScript := preload("res://scripts/shard.gd")
 const ServicesScript := preload("res://scripts/services.gd")
 const PowerupScript := preload("res://scripts/powerup.gd")
 const CrashlogScript := preload("res://scripts/crashlog.gd")
+const GustScript := preload("res://scripts/gust.gd")
 
 enum State { READY, PLAYING, DEAD }
 
 # --- Ayarlar (denge) ---
-const GRAVITY := 980.0
-const TAP_IMPULSE := 430.0        # kısa dokunuş sıçraması
+const GRAVITY := 1350.0
+const TAP_IMPULSE := 560.0        # kısa dokunuş sıçraması
 const TAP_PUSH_X := 70.0          # dokununca hafif yana itme
 const HOLD_DELAY := 0.14          # bu süreden uzun basış = "basılı tutma"
-const HOLD_THRUST := 1550.0       # basılı tutarken yukarı itiş
+const HOLD_THRUST := 1950.0       # basılı tutarken yukarı itiş
 const HOLD_WOBBLE := 1100.0       # basılı tutarken yana savrulma (kontrol zorlaşır)
-const MAX_RISE := 720.0
+const MAX_RISE := 840.0
 const CENTER_PULL := 3.0          # ateşi yatayda merkeze çeken yay
 const X_DAMP := 1.6
 
@@ -50,6 +51,8 @@ const RAIN_DRAIN := 9.0           # yağmurda saniyede ek kayıp
 const COLD_HIT := 20.0            # soğuk akıma çarpınca ani kayıp
 const MOTH_HIT := 14.0            # güve alevi kemirir
 const MOTH_START_M := 150.0       # güveler bu mesafeden sonra gelir
+const GUST_START_M := 25.0        # genel esintiler bu mesafeden sonra başlar
+const GUST_FORCE := 820.0         # esinti kuvveti (px/s²)
 const WIND_MIN := 850.0
 const WIND_MAX := 1350.0
 
@@ -70,6 +73,11 @@ var combo := 0           # art arda toplanan yakıt sayısı
 var combo_timer := 0.0   # seri bu süre dolmadan sürdürülmeli
 var best_combo := 0
 var moth_announced := false
+var gust: GustScript
+var gust_timer := 8.0
+var gust_time := 0.0      # kalan esinti süresi
+var gust_len := 0.0
+var gust_dir := 1.0       # 1 aşağı bastırır, -1 yukarı iter
 var combo_label: Label
 var best := 0
 var speed := SPEED_START
@@ -210,6 +218,8 @@ func _ready() -> void:
 	combo_label = _make_label(30, HORIZONTAL_ALIGNMENT_LEFT)
 	combo_label.add_theme_font_override("font", FontBold)
 	combo_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
+	gust = GustScript.new()
+	ui_layer.add_child(gust)
 	tut_hint = load("res://scripts/tuthint.gd").new()
 	ui_layer.add_child(tut_hint)
 	tut_hint.hide()
@@ -274,6 +284,7 @@ func _on_resize() -> void:
 			top_inset = float(safe.position.y) * view.y / float(scr.y)
 	hud.top_inset = top_inset
 	backdrop.view = view
+	gust.view = view
 	backdrop.ground_y = ground_y
 	vignette.position = view * 0.5
 	vignette.scale = Vector2(view.x / 256.0 * 1.5, view.y / 256.0 * 1.2)
@@ -352,6 +363,9 @@ func _enter_ready() -> void:
 	bonus = 0
 	combo = 0
 	combo_timer = 0.0
+	gust_timer = 8.0
+	gust_time = 0.0
+	gust.strength = 0.0
 	best_combo = 0
 	speed = SPEED_START
 	spawn_timer = 0.8
@@ -901,6 +915,7 @@ func _update_play(delta: float) -> void:
 				sfx.play("hiss", -4.0)
 				_vibrate(60)
 	# Rüzgâr aniden değil, birkaç karede bastırır
+	wind_target += _update_gust(delta)
 	wind_now = wind_now.lerp(wind_target, minf(1.0, delta * 5.0))
 	vel += wind_now * delta
 	fire.wind = wind_now
@@ -1013,6 +1028,32 @@ func _spawn_formation() -> void:
 			kind = WoodScript.Fuel.DRY if randf() < 0.8 else WoodScript.Fuel.COAL
 		_add_wood(view.x + 60.0 + i * gap, clampf(y, 200.0, ground_y - 60.0), kind)
 	spawn_timer += n * gap / speed
+
+
+## Genel esinti: ara sıra tüm ekranda rüzgâr eser, ateşi aşağı bastırır ya da yukarı iter
+func _update_gust(delta: float) -> Vector2:
+	if meters < GUST_START_M:
+		gust.strength = 0.0
+		return Vector2.ZERO
+	if gust_time <= 0.0:
+		gust.strength = maxf(0.0, gust.strength - delta * 2.0)
+		gust_timer -= delta
+		if gust_timer <= 0.0:
+			gust_len = randf_range(2.2, 3.6)
+			gust_time = gust_len
+			gust_dir = 1.0 if randf() < 0.6 else -1.0
+			gust_timer = randf_range(9.0, 16.0) * lerpf(1.0, 0.7, clampf(meters / 1500.0, 0.0, 1.0))
+			_show_banner("Rüzgâr aşağı bastırıyor!" if gust_dir > 0.0 else "Rüzgâr yukarı itiyor!")
+			crashlog.note("esinti %d" % int(gust_dir))
+		return Vector2.ZERO
+	gust_time -= delta
+	# yumuşak başlayıp biten güç eğrisi
+	var k := gust_len - gust_time
+	var amt := clampf(minf(k / 0.5, gust_time / 0.5), 0.0, 1.0)
+	gust.strength = amt
+	gust.dir = gust_dir
+	var f := GUST_FORCE * amt * progress.wind_mult() * (0.5 if calm else 1.0)
+	return Vector2(-f * 0.25, f * gust_dir)
 
 
 ## Ağırlıklı güç seçimi: anlık ısı en sık, mıknatıs en seyrek
@@ -1161,8 +1202,19 @@ func _collide() -> void:
 			resin_timer = 2.5
 		crashlog.note("yakıt " + w.fuel_name())
 		_pickup_feedback(w.position, heat_gain, w.score(), w.glow_color(), w.fuel)
-		w.queue_free()
 		woods.remove_at(i)
+		_suck_into_fire(w)
+
+
+## Toplanan yakıt ateşe doğru çekilip küçülerek yok olur
+func _suck_into_fire(w: Node2D) -> void:
+	w.set_process(false)
+	var tw := w.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(w, "position", fire.position + Vector2(0, -10), 0.14).set_ease(Tween.EASE_IN)
+	tw.tween_property(w, "scale", Vector2(0.15, 0.15), 0.14)
+	tw.tween_property(w, "modulate", Color(2.0, 1.6, 1.0, 0.0), 0.14)
+	tw.chain().tween_callback(w.queue_free)
 
 
 ## Toplama hissi: sarsıntı, kıvılcım patlaması, alevin şişmesi, katmanlı ses
@@ -1171,6 +1223,7 @@ func _pickup_feedback(pos: Vector2, heat_gain: float, pts: int, col: Color, kind
 	shake = maxf(shake, 0.55 if big else 0.3)
 	fire.do_flare()
 	fire.swell(1.0 if big else 0.6)
+	fire.pulse_ring(Color(col.lightened(0.3), 1.0))
 	hud.flash = 1.0
 	_burst(pos, Color(col, 1.0), 48 if big else 30, 340.0 if big else 260.0)
 	_burst(fire.position, Color(1.0, 0.85, 0.5, 1.0), 16, 200.0)

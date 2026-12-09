@@ -31,6 +31,10 @@ var _chill: float = 0.0
 var _swell: float = 0.0
 var _ember_glow: float = 0.0
 var _smoke: CPUParticles2D
+var _ring: float = 0.0       # toplama dalgası 0..1
+var _ring_col: Color = Color.WHITE
+var _gutter: float = 0.0     # düşük sıcaklıkta ani sönükleşme titremesi
+var _smoking: bool = false
 
 var _t: float = 0.0
 var _jitter: float = 0.0
@@ -125,6 +129,9 @@ func reset() -> void:
 	heat = 1.0
 	_chill = 0.0
 	_ember_glow = 0.0
+	_ring = 0.0
+	_gutter = 0.0
+	_smoking = false
 	wind = Vector2.ZERO
 	wet = false
 	_embers.emitting = true
@@ -133,6 +140,12 @@ func reset() -> void:
 
 func do_flare() -> void:
 	flare = 1.0
+
+
+## Yakıt toplayınca dışa doğru genişleyen ısı halkası
+func pulse_ring(col: Color) -> void:
+	_ring = 1.0
+	_ring_col = col
 
 
 ## Yakıt toplayınca alev bir an şişer
@@ -197,18 +210,33 @@ func _process(delta: float) -> void:
 	_swell = maxf(0.0, _swell - delta * 4.0)
 	_embers.gravity = (Vector2(-200.0, 380.0) if _spark_rain else Vector2(-220.0, -40.0)) + wind * 0.35
 	# Düşük sıcaklıkta, yağmurda ve rüzgârda titreme artar
-	var shakiness := 0.06 + (1.0 - heat) * 0.35 + (0.12 if wet else 0.0) + minf(wind.length() / 6000.0, 0.15)
+	var weak := clampf(1.0 - heat / 0.6, 0.0, 1.0)   # sıcaklık %60'ın altına inince artar
+	var shakiness := 0.05 + weak * weak * 0.45 + (0.12 if wet else 0.0) + minf(wind.length() / 6000.0, 0.15)
 	_jitter = lerpf(_jitter, randf_range(-1.0, 1.0) * shakiness, 0.35)
+	_ring = maxf(0.0, _ring - delta * 2.6)
+	# Zayıf alev ara sıra bir an çöker: "sönüyor" hissi
+	_gutter = maxf(0.0, _gutter - delta * 5.0)
+	if not dead and randf() < delta * weak * weak * 6.0:
+		_gutter = randf_range(0.5, 1.0)
+	# Çok düşük sıcaklıkta tütmeye başlar
+	var smoke_now := not dead and heat < 0.28
+	if not dead and smoke_now != _smoking:
+		_smoking = smoke_now
+		_smoke.emitting = smoke_now
 
 	var s := _size()
 	_glow.scale = Vector2.ONE * s * (1.6 + flare * 0.8)
-	_glow.modulate.a = clampf(0.35 + heat * 0.75 + flare * 0.4, 0.0, 1.0) * shrink
-	_embers.modulate.a = clampf(0.3 + heat * 0.7 + flare, 0.0, 1.0)
+	_glow.modulate.a = clampf(0.1 + heat * heat * 1.0 + flare * 0.4, 0.0, 1.0) * shrink * (1.0 - _gutter * 0.5)
+	_embers.modulate.a = clampf(heat * 1.2 - 0.1 + flare, 0.0, 1.0)
+	_embers.speed_scale = lerpf(0.5, 1.0, heat)
 	queue_redraw()
 
 
 func _size() -> float:
-	return lerpf(0.42, 1.15, heat) * (1.0 + flare * 0.35) * (1.0 + _jitter) * (1.0 - _chill * 0.3) * (1.0 + _swell * 0.55) * shrink
+	# Sıcaklık düştükçe belirgin küçülür (eğri: yüksek sıcaklıkta yavaş, düşükte hızlı)
+	var h := clampf(heat, 0.0, 1.0)
+	var base := lerpf(0.28, 1.2, 1.0 - (1.0 - h) * (1.0 - h) * 0.35 - (1.0 - h) * 0.65)
+	return base * (1.0 - _gutter * 0.35) * (1.0 + flare * 0.35) * (1.0 + _jitter) * (1.0 - _chill * 0.3) * (1.0 + _swell * 0.55) * shrink
 
 
 func _draw() -> void:
@@ -222,7 +250,10 @@ func _draw() -> void:
 		return
 	var lean := clampf(wind.x / 900.0, -1.2, 1.2)
 	var sway := sin(_t * 9.0) * 0.25 + sin(_t * 23.0) * 0.12 + _jitter * 2.0 + lean
-	var cold := clampf(1.0 - heat + _chill * 0.8 + (0.15 if wet else 0.0), 0.0, 1.0)
+	if _ring > 0.0:
+		var rr := (1.0 - _ring) * 120.0 + 20.0
+		draw_arc(Vector2(0, -10), rr, 0.0, TAU, 48, Color(_ring_col, _ring * 0.7), 3.0 + _ring * 5.0)
+	var cold := clampf((1.0 - heat) * 1.3 + _chill * 0.8 + (0.15 if wet else 0.0), 0.0, 1.0)
 	var sk: Dictionary = SKINS[skin]
 	var o0: Color = sk["outer"]
 	var m0: Color = sk["mid"]
@@ -230,6 +261,12 @@ func _draw() -> void:
 	var outer := Color(o0, 0.92).lerp(Color(o0.darkened(0.45), 0.9), cold * 0.6)
 	var mid := Color(m0, 0.95).lerp(Color(o0.darkened(0.1), 0.9), cold * 0.7)
 	var core := Color(c0, 1.0).lerp(Color(m0, 0.9), cold)
+	# Soluklaşma: renk griye kayar, saydamlaşır
+	var pale := clampf(1.0 - heat / 0.45, 0.0, 1.0)
+	var ash := Color(0.55, 0.42, 0.38)
+	outer = outer.lerp(Color(ash, 0.55), pale * 0.7)
+	mid = mid.lerp(Color(ash.lightened(0.2), 0.6), pale * 0.6)
+	core = core.lerp(Color(0.85, 0.6, 0.45, 0.7), pale * 0.6)
 	if _chill > 0.0:
 		var ice := Color(0.55, 0.8, 1.0, 0.95)
 		outer = outer.lerp(ice, _chill * 0.6)
