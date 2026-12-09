@@ -9,6 +9,8 @@ const UPGRADES := [
 	{"id": "decay", "name": "Yavaş soğuma", "desc": "Her seviye sıcaklık kaybını %6 azaltır", "base": 60},
 	{"id": "wood", "name": "İyi odun", "desc": "Islak odun azalır, kuru odun daha çok ısıtır", "base": 50},
 	{"id": "wind", "name": "Rüzgâr direnci", "desc": "Her seviye rüzgârın itişini %10 azaltır", "base": 45},
+	{"id": "reach", "name": "Toplama alanı", "desc": "Her seviye yakıt toplama mesafesini %12 büyütür", "base": 50},
+	{"id": "sight", "name": "Karanlıkta görüş", "desc": "Her seviye karanlığın çevreni daraltmasını azaltır", "base": 55},
 ]
 const MAX_LEVEL := 5
 
@@ -25,7 +27,7 @@ const CHALLENGES := [
 	{"id": "dist", "fmt": "Bir turda %d m git", "stat": "meters", "kind": "run", "day": 250, "week": 700},
 	{"id": "rain", "fmt": "Bir turda yağmurda %d m git", "stat": "rain_m", "kind": "run", "day": 40, "week": 120},
 	{"id": "nowet", "fmt": "Hiç ıslak odun almadan %d skor yap", "stat": "nowet_score", "kind": "run", "day": 200, "week": 550},
-	{"id": "dry", "fmt": "Toplam %d kuru odun topla", "stat": "dry", "kind": "sum", "day": 30, "week": 150},
+	{"id": "fuel", "fmt": "Toplam %d yakıt topla", "stat": "fuel", "kind": "sum", "day": 30, "week": 150},
 	{"id": "cold", "fmt": "Bir turda %d buz akımından kaç", "stat": "cold_dodged", "kind": "run", "day": 3, "week": 8},
 	{"id": "score", "fmt": "Bir turda %d skor yap", "stat": "score", "kind": "run", "day": 300, "week": 900},
 ]
@@ -50,6 +52,22 @@ const PREMIUM_SKIN := 5     # Kor Yolu premium son ödülü
 const AD_KOR := 30          # ödüllü reklam başına Kor
 const ADS_PER_DAY := 3
 
+## Başarımlar: bir kez kazanılır, Kor verir
+const ACHIEVEMENTS := [
+	{"id": "first", "name": "İlk kıvılcım", "desc": "İlk turunu bitir", "kor": 20},
+	{"id": "m100", "name": "Yüz metre", "desc": "Bir turda 100 m git", "kor": 30},
+	{"id": "m500", "name": "Uzun yol", "desc": "Bir turda 500 m git", "kor": 80},
+	{"id": "m1000", "name": "Sönmeyen", "desc": "Bir turda 1000 m git", "kor": 150},
+	{"id": "worlds", "name": "Dünyaları gör", "desc": "Bir turda Harabe'ye ulaş (1500 m)", "kor": 200},
+	{"id": "fuel100", "name": "Oduncu", "desc": "Toplam 100 yakıt topla", "kor": 60},
+	{"id": "coal10", "name": "Kömür avcısı", "desc": "Toplam 10 kömür topla", "kor": 60},
+	{"id": "rain60", "name": "Yağmur yürüyüşü", "desc": "Bir turda yağmurda 60 m git", "kor": 60},
+	{"id": "ice5", "name": "Buzdan kaçan", "desc": "Bir turda 5 buz akımından kaç", "kor": 60},
+	{"id": "dry400", "name": "Kuru kalmak", "desc": "Islak odun almadan 400 skor yap", "kor": 80},
+	{"id": "mem2", "name": "Anı toplayıcı", "desc": "2 anı topla", "kor": 80},
+	{"id": "power10", "name": "Güç avcısı", "desc": "Toplam 10 güçlendirici topla", "kor": 60},
+]
+
 const DAILY_REWARD := 60
 const WEEKLY_REWARD := 200
 
@@ -57,7 +75,7 @@ var best := 0
 var skin := 0
 var kor := 0
 var kor_lifetime := 0
-var levels := {"start": 0, "decay": 0, "wood": 0, "wind": 0}
+var levels := {"start": 0, "decay": 0, "wood": 0, "wind": 0, "reach": 0, "sight": 0}
 var skins_owned: Array = [0]
 var daily := {"key": "", "progress": 0, "done": false}
 var weekly := {"key": "", "progress": 0, "done": false}
@@ -70,6 +88,9 @@ var pass_claimed_prem: Array = []
 var ad_day := ""
 var settings := {"sound": true, "music": true, "vibration": true}
 var tutorial_done := false
+var achieved: Array = []
+var life := {"runs": 0, "fuel": 0, "coal": 0, "powers": 0}
+var top_scores: Array = []   # [{"score": int, "meters": int, "date": String}]
 var ads_today := 0
 
 
@@ -109,6 +130,11 @@ func load_data() -> void:
 	for k in settings.keys():
 		settings[k] = bool(st.get(k, true))
 	tutorial_done = bool(cfg.get_value("settings", "tutorial_done", false))
+	achieved = cfg.get_value("stats", "achieved", [])
+	var lf: Dictionary = cfg.get_value("stats", "life", life)
+	for k in life.keys():
+		life[k] = int(lf.get(k, 0))
+	top_scores = cfg.get_value("stats", "top", [])
 	daily = cfg.get_value("tasks", "daily", daily)
 	weekly = cfg.get_value("tasks", "weekly", weekly)
 	if not skins_owned.has(skin):
@@ -128,6 +154,9 @@ func save() -> void:
 	cfg.set_value("tasks", "weekly", weekly)
 	cfg.set_value("settings", "values", settings)
 	cfg.set_value("settings", "tutorial_done", tutorial_done)
+	cfg.set_value("stats", "achieved", achieved)
+	cfg.set_value("stats", "life", life)
+	cfg.set_value("stats", "top", top_scores)
 	cfg.set_value("shop", "inventory", inventory)
 	cfg.set_value("shop", "equipped", equipped)
 	cfg.set_value("shop", "ad_day", ad_day)
@@ -192,6 +221,15 @@ func dry_heat_bonus() -> float:
 
 func wind_mult() -> float:
 	return 1.0 - level("wind") * 0.1
+
+
+func reach_mult() -> float:
+	return 1.0 + level("reach") * 0.12
+
+
+## 0..1: karanlığın ne kadar azaldığı
+func sight_bonus() -> float:
+	return level("sight") * 0.07
 
 
 # ------------------------------------------------------------ anılar
@@ -271,6 +309,22 @@ func finish_run(score: int, stats: Dictionary) -> PackedStringArray:
 			st["done"] = true
 			earned += int(p[3])
 			lines.append("%s görev tamam! +%d Kor" % [p[4], p[3]])
+	# yaşam boyu sayaçlar, skor tablosu, başarımlar
+	life["runs"] = int(life["runs"]) + 1
+	life["fuel"] = int(life["fuel"]) + int(stats.get("fuel", 0))
+	life["coal"] = int(life["coal"]) + int(stats.get("coal", 0))
+	life["powers"] = int(life["powers"]) + int(stats.get("powers", 0))
+	top_scores.append({"score": score, "meters": int(stats.get("meters", 0)), "date": _day_key()})
+	top_scores.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["score"]) > int(b["score"]))
+	if top_scores.size() > 10:
+		top_scores.resize(10)
+	for a: Dictionary in ACHIEVEMENTS:
+		var id: String = a["id"]
+		if achieved.has(id) or not _achieved_now(id, stats):
+			continue
+		achieved.append(id)
+		earned += int(a["kor"])
+		lines.append("Başarım: %s +%d Kor" % [a["name"], a["kor"]])
 	kor += earned
 	kor_lifetime += earned
 	pass_xp += score
@@ -399,3 +453,33 @@ func claim(tier: int, premium: bool) -> bool:
 		pass_claimed_free.append(tier)
 	save()
 	return true
+
+
+func _achieved_now(id: String, st: Dictionary) -> bool:
+	var m := int(st.get("meters", 0))
+	match id:
+		"first":
+			return int(life["runs"]) >= 1
+		"m100":
+			return m >= 100
+		"m500":
+			return m >= 500
+		"m1000":
+			return m >= 1000
+		"worlds":
+			return m >= 1500
+		"fuel100":
+			return int(life["fuel"]) >= 100
+		"coal10":
+			return int(life["coal"]) >= 10
+		"rain60":
+			return int(st.get("rain_m", 0)) >= 60
+		"ice5":
+			return int(st.get("cold_dodged", 0)) >= 5
+		"dry400":
+			return int(st.get("nowet_score", 0)) >= 400
+		"mem2":
+			return skins_owned.filter(func(x: Variant) -> bool: return int(x) >= 1 and int(x) <= 4).size() >= 2
+		"power10":
+			return int(life["powers"]) >= 10
+	return false

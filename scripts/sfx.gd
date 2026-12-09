@@ -28,6 +28,7 @@ func _ready() -> void:
 	_streams["hiss"] = _wav(_gen_hiss(0.45, 0.8))
 	_streams["cold"] = _wav(_gen_cold())
 	_streams["die"] = _wav(_gen_die())
+	_streams["heart"] = _wav(_gen_heart())
 	for i in 8:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -260,4 +261,19 @@ func _gen_music_loop() -> PackedFloat32Array:
 				break
 			var t := float(j) / rate
 			out[start + j] += sin(TAU * f * t) * 0.06 * exp(-t * 1.8)
+	return out
+
+
+## Kalp atışı: iki alçak vuruş (sıcaklık çok düşünce)
+func _gen_heart() -> PackedFloat32Array:
+	var n := int(RATE * 0.45)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for beat in 2:
+		var start := int(RATE * (0.0 if beat == 0 else 0.18))
+		var amp := 0.9 if beat == 0 else 0.6
+		for j in int(RATE * 0.16):
+			var t := float(j) / RATE
+			if start + j < n:
+				out[start + j] += sin(TAU * (62.0 - t * 80.0) * t) * amp * exp(-t * 28.0) * minf(1.0, t * 400.0)
 	return out

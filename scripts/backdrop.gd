@@ -14,6 +14,7 @@ const THEMES := [
 		"layers": [Color(0.07, 0.1, 0.14), Color(0.04, 0.065, 0.085), Color(0.018, 0.03, 0.035)],
 		"fog": Color(0.5, 0.62, 0.75, 0.05), "ground": Color(0.025, 0.035, 0.035),
 		"moon": Color(0.85, 0.9, 1.0), "stars": 1.0, "shape": "pine", "ambient": "firefly",
+		"hazards": [0.4, 0.35, 0.25], "decay": 1.0, "dark": 0.0, "freq": 1.0,
 	},
 	{
 		"name": "Bozkır",
@@ -21,6 +22,23 @@ const THEMES := [
 		"layers": [Color(0.13, 0.06, 0.07), Color(0.08, 0.04, 0.05), Color(0.035, 0.02, 0.025)],
 		"fog": Color(0.8, 0.45, 0.35, 0.05), "ground": Color(0.04, 0.025, 0.025),
 		"moon": Color(1.0, 0.75, 0.55), "stars": 0.6, "shape": "hills", "ambient": "dust",
+		"hazards": [0.25, 0.55, 0.2], "decay": 1.0, "dark": 0.0, "freq": 1.0,
+	},
+	{
+		"name": "Çöl",
+		"sky_top": Color(0.05, 0.03, 0.08), "sky_bot": Color(0.24, 0.13, 0.12),
+		"layers": [Color(0.2, 0.12, 0.1), Color(0.13, 0.08, 0.07), Color(0.06, 0.04, 0.035)],
+		"fog": Color(0.95, 0.7, 0.45, 0.04), "ground": Color(0.09, 0.06, 0.045),
+		"moon": Color(1.0, 0.88, 0.7), "stars": 1.0, "shape": "dunes", "ambient": "dust",
+		"hazards": [0.05, 0.7, 0.25], "decay": 0.85, "dark": -0.05, "freq": 0.9,
+	},
+	{
+		"name": "Bataklık",
+		"sky_top": Color(0.01, 0.025, 0.02), "sky_bot": Color(0.05, 0.08, 0.06),
+		"layers": [Color(0.06, 0.1, 0.08), Color(0.035, 0.065, 0.05), Color(0.015, 0.03, 0.022)],
+		"fog": Color(0.55, 0.75, 0.6, 0.09), "ground": Color(0.02, 0.035, 0.028),
+		"moon": Color(0.8, 0.95, 0.8), "stars": 0.5, "shape": "swamp", "ambient": "firefly",
+		"hazards": [0.6, 0.1, 0.3], "decay": 1.05, "dark": 0.2, "freq": 1.0,
 	},
 	{
 		"name": "Karlı Dağ",
@@ -28,6 +46,7 @@ const THEMES := [
 		"layers": [Color(0.17, 0.22, 0.32), Color(0.1, 0.14, 0.21), Color(0.045, 0.065, 0.1)],
 		"fog": Color(0.75, 0.85, 1.0, 0.06), "ground": Color(0.06, 0.075, 0.1),
 		"moon": Color(0.9, 0.95, 1.0), "stars": 1.0, "shape": "mountains", "ambient": "snow",
+		"hazards": [0.1, 0.3, 0.6], "decay": 1.1, "dark": 0.05, "freq": 1.0,
 	},
 	{
 		"name": "Harabe",
@@ -35,6 +54,7 @@ const THEMES := [
 		"layers": [Color(0.11, 0.05, 0.04), Color(0.075, 0.035, 0.03), Color(0.035, 0.018, 0.016)],
 		"fog": Color(0.9, 0.4, 0.2, 0.045), "ground": Color(0.04, 0.02, 0.018),
 		"moon": Color(1.0, 0.55, 0.35), "stars": 0.4, "shape": "ruins", "ambient": "embers",
+		"hazards": [0.34, 0.33, 0.33], "decay": 1.1, "dark": 0.1, "freq": 0.8,
 	},
 ]
 
@@ -78,6 +98,10 @@ func reset() -> void:
 
 func current_name() -> String:
 	return THEMES[theme_index]["name"]
+
+
+func current() -> Dictionary:
+	return THEMES[theme_index]
 
 
 func scroll(dx: float) -> void:
@@ -149,6 +173,24 @@ func _gen_layer(rng: RandomNumberGenerator, shape: String, li: int) -> Dictionar
 			if li == 2:
 				for p in 10:
 					props.append({"type": "grass", "x": rng.randf() * TILE, "s": rng.randf_range(0.6, 1.4)})
+		"dunes":
+			# yumuşak kum tepeleri ve kaktüsler
+			for i in n + 1:
+				var a := TAU * i * STEP / TILE
+				h[i] = amp * (0.5 + 0.35 * sin(a * 2.0 + p1) + 0.1 * sin(a * 5.0 + p2))
+			if li >= 1:
+				for p in [5, 4][li - 1]:
+					props.append({"type": "cactus", "x": rng.randf() * TILE, "s": rng.randf_range(0.7, 1.2) * (1.0 + (li - 1) * 0.5)})
+		"swamp":
+			# alçak, düz zemin; kuru ağaçlar ve sazlar
+			for i in n + 1:
+				h[i] *= 0.45
+			if li >= 1:
+				for p in [6, 5][li - 1]:
+					props.append({"type": "deadtree", "x": rng.randf() * TILE, "s": rng.randf_range(0.8, 1.3) * (1.0 + (li - 1) * 0.45)})
+			if li == 2:
+				for p in 18:
+					props.append({"type": "grass", "x": rng.randf() * TILE, "s": rng.randf_range(1.2, 2.2)})
 		"ruins":
 			for p in [9, 7, 5][li]:
 				var w := rng.randf_range(26.0, 46.0) * (1.0 + li * 0.35)
@@ -268,6 +310,10 @@ func _draw_layer(data: Dictionary, base: float, off: float, col: Color, shape: S
 					var s: float = pr["s"]
 					for k in 5:
 						draw_line(Vector2(px + k * 4, gy), Vector2(px + k * 4 + (k - 2) * 3 * s, gy - (14 + k % 3 * 6) * s), col, 2.0)
+				"cactus":
+					_draw_cactus(px, gy, pr["s"], col)
+				"deadtree":
+					_draw_deadtree(px, gy, pr["s"], col)
 				"column":
 					_draw_column(px, gy, pr["w"], pr["h"], pr["broken"], col)
 				"arch":
@@ -300,6 +346,30 @@ func _draw_tree(x: float, gy: float, s: float, col: Color) -> void:
 	draw_line(Vector2(x + 8 * s, gy - 70 * s), Vector2(x + 34 * s, gy - 96 * s), col, 4.0 * s)
 	for c: Vector2 in [Vector2(-26, -88), Vector2(10, -96), Vector2(36, -100), Vector2(-6, -110)]:
 		draw_circle(Vector2(x, gy) + c * s, 22.0 * s, col)
+
+
+func _draw_cactus(x: float, gy: float, s: float, col: Color) -> void:
+	var w := 14.0 * s
+	var h := 110.0 * s
+	draw_rect(Rect2(x - w * 0.5, gy - h, w, h), col)
+	draw_circle(Vector2(x, gy - h), w * 0.5, col)
+	# kollar
+	draw_rect(Rect2(x - w * 2.0, gy - h * 0.55, w * 1.5, w * 0.8), col)
+	draw_rect(Rect2(x - w * 2.0, gy - h * 0.8, w * 0.8, h * 0.3), col)
+	draw_circle(Vector2(x - w * 1.6, gy - h * 0.8), w * 0.4, col)
+	draw_rect(Rect2(x + w * 0.5, gy - h * 0.42, w * 1.3, w * 0.8), col)
+	draw_rect(Rect2(x + w * 1.1, gy - h * 0.62, w * 0.8, h * 0.22), col)
+	draw_circle(Vector2(x + w * 1.5, gy - h * 0.62), w * 0.4, col)
+
+
+func _draw_deadtree(x: float, gy: float, s: float, col: Color) -> void:
+	var top := Vector2(x + 6 * s, gy - 120 * s)
+	draw_line(Vector2(x, gy), top, col, 6.0 * s)
+	draw_line(Vector2(x + 3 * s, gy - 60 * s), Vector2(x - 34 * s, gy - 98 * s), col, 3.0 * s)
+	draw_line(Vector2(x - 20 * s, gy - 84 * s), Vector2(x - 26 * s, gy - 112 * s), col, 2.0 * s)
+	draw_line(Vector2(x + 5 * s, gy - 90 * s), Vector2(x + 38 * s, gy - 118 * s), col, 3.0 * s)
+	draw_line(top, top + Vector2(-12 * s, -22 * s), col, 2.0 * s)
+	draw_line(top, top + Vector2(14 * s, -16 * s), col, 2.0 * s)
 
 
 func _draw_column(x: float, gy: float, w: float, ht: float, broken: bool, col: Color) -> void:

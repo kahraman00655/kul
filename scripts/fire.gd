@@ -28,6 +28,7 @@ var wet: bool = false
 var _spark_rain: bool = false
 var _tweens: Array[Tween] = []
 var _chill: float = 0.0
+var _swell: float = 0.0
 var _ember_glow: float = 0.0
 var _smoke: CPUParticles2D
 
@@ -134,6 +135,11 @@ func do_flare() -> void:
 	flare = 1.0
 
 
+## Yakıt toplayınca alev bir an şişer
+func swell(amount: float) -> void:
+	_swell = maxf(_swell, amount)
+
+
 ## Soğuk akım çarpınca alev bir an mavileşip büzülür
 func chill() -> void:
 	_chill = 1.0
@@ -186,6 +192,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	flare = maxf(0.0, flare - delta * 3.0)
 	_chill = maxf(0.0, _chill - delta * 1.5)
+	_swell = maxf(0.0, _swell - delta * 4.0)
 	_embers.gravity = (Vector2(-200.0, 380.0) if _spark_rain else Vector2(-220.0, -40.0)) + wind * 0.35
 	# Düşük sıcaklıkta, yağmurda ve rüzgârda titreme artar
 	var shakiness := 0.06 + (1.0 - heat) * 0.35 + (0.12 if wet else 0.0) + minf(wind.length() / 6000.0, 0.15)
@@ -199,7 +206,7 @@ func _process(delta: float) -> void:
 
 
 func _size() -> float:
-	return lerpf(0.42, 1.15, heat) * (1.0 + flare * 0.35) * (1.0 + _jitter) * (1.0 - _chill * 0.3) * shrink
+	return lerpf(0.42, 1.15, heat) * (1.0 + flare * 0.35) * (1.0 + _jitter) * (1.0 - _chill * 0.3) * (1.0 + _swell * 0.55) * shrink
 
 
 func _draw() -> void:

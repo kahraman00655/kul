@@ -153,6 +153,23 @@ func _build_tasks() -> void:
 	_box.add_child(_label("Kor seviyesi %d   ·   Kor: %d" % [progress.kor_level(), progress.kor], 28, EMBER))
 	_task_row("Günlük görev", progress.daily_def(), "day", progress.daily, ProgressScript.DAILY_REWARD)
 	_task_row("Haftalık görev", progress.weekly_def(), "week", progress.weekly, ProgressScript.WEEKLY_REWARD)
+	_box.add_child(_label("Başarımlar  %d / %d" % [progress.achieved.size(), ProgressScript.ACHIEVEMENTS.size()], 34, INK, true))
+	for a: Dictionary in ProgressScript.ACHIEVEMENTS:
+		var got: bool = progress.achieved.has(a["id"])
+		var row := _row()
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.get_child(0).add_child(v)
+		v.add_child(_label("%s   +%d Kor" % [a["name"], int(a["kor"])], 26, EMBER if got else Color(INK, 0.6), true, HORIZONTAL_ALIGNMENT_LEFT))
+		v.add_child(_label(("Kazanıldı · " if got else "") + str(a["desc"]), 21, Color(INK, 0.85 if got else 0.5), false, HORIZONTAL_ALIGNMENT_LEFT))
+		_box.add_child(row)
+	_box.add_child(_label("En iyi skorların", 34, INK, true))
+	if progress.top_scores.is_empty():
+		_box.add_child(_label("Henüz tur yok", 22, Color(INK, 0.5)))
+	for i in progress.top_scores.size():
+		var e: Dictionary = progress.top_scores[i]
+		_box.add_child(_label("%d.   %d skor   ·   %d m   ·   %s" % [i + 1, int(e["score"]), int(e["meters"]), e["date"]], 23, INK if i > 0 else EMBER, i == 0, HORIZONTAL_ALIGNMENT_LEFT))
+	_box.add_child(_label("Arkadaşlar ve dünya sıralaması Play Games ile gelecek", 20, Color(INK, 0.45)))
 	_box.add_child(_label("Anılar", 34, INK, true))
 	for m: Dictionary in ProgressScript.MEMORIES:
 		var owned: bool = progress.skins_owned.has(int(m["skin"]))
@@ -301,12 +318,18 @@ func _build_help() -> void:
 		["Dokun", "Küçük bir sıçrama. Kısa ve sık dokunuşlarla dengede kal."],
 		["Basılı tut", "Güçlü yükseliş, ama alev yana savrulur."],
 		["Sıcaklık", "Sürekli düşer. 0 olursa sönersin. Yere değmek de soğutur."],
-		["Kuru odun", "Isıtır (+17°) ve +10 puan."],
-		["Islak odun", "Soğutur (-14°) ama +30 puan. Riske değer mi?"],
+		["Odun", "+17° ve +10 puan."],
+		["Kuru odun", "Açık renkli, çatlak. +27° ve +15 puan."],
+		["Islak odun", "Yağmurda çıkar. Sadece +9° ama +20 puan."],
+		["Kömür", "Nadir. +45° ve +25 puan."],
+		["Reçine", "Nadir kehribar damla. +35° ve 2.5 saniye hiç soğumazsın."],
+		["Güçlendiriciler", "Koruma (soğuğa bağışıklık), Mıknatıs (yakıtı çeker), Yavaşlatma, Anlık ısı (+40°)."],
 		["Yağmur", "İçindeyken hızla soğursun. Çabuk geç."],
 		["Rüzgâr", "Seni okun yönüne savurur."],
 		["Buz akımı", "Çarparsan ani -20°. Kaçın."],
 		["Anılar", "Belirli skorlarda parlayan kristal düşer. Topla, yeni alev aç."],
+		["Biyomlar", "Her 300 m'de dünya değişir: Orman, Bozkır, Çöl (rüzgârlı, ılık), Bataklık (yağmurlu, karanlık), Karlı Dağ (buz), Harabe (hepsi)."],
+		["Karanlık", "İlerledikçe çevren kararır. Karanlıkta görüş yükseltmesi bunu azaltır."],
 	]
 	for pair: Array in lines:
 		var row := _row()

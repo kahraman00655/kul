@@ -13,6 +13,7 @@ const ProgressScript := preload("res://scripts/progress.gd")
 const MenuScript := preload("res://scripts/menu.gd")
 const ShardScript := preload("res://scripts/shard.gd")
 const ServicesScript := preload("res://scripts/services.gd")
+const PowerupScript := preload("res://scripts/powerup.gd")
 
 enum State { READY, PLAYING, DEAD }
 
@@ -115,6 +116,15 @@ var paused := false
 var pause_btn: Button
 var pause_box: ColorRect
 var tut_seen := {}
+var powerups: Array[PowerupScript] = []
+var powerup_timer := 9.0
+var pw_time := {"shield": 0.0, "magnet": 0.0, "slow": 0.0}
+var resin_timer := 0.0
+var heart_timer := 0.0
+var danger := 0.0
+var red_vignette: Sprite2D
+var power_label: Label
+var tut_hint: Node2D
 var tut_time := 0.0
 
 const SAVE_PATH := "user://kul_save.cfg"
@@ -163,6 +173,11 @@ func _ready() -> void:
 	vt.height = 256
 	vignette.texture = vt
 	ui_layer.add_child(vignette)
+	# Düşük sıcaklık uyarısı: kırmızı kenar
+	red_vignette = Sprite2D.new()
+	red_vignette.texture = vt
+	red_vignette.modulate = Color(1.0, 0.1, 0.05, 0.0)
+	ui_layer.add_child(red_vignette)
 	hud = HudScript.new()
 	ui_layer.add_child(hud)
 	temp_label = _make_label(26, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -178,6 +193,11 @@ func _ready() -> void:
 	banner_label = _make_label(40, HORIZONTAL_ALIGNMENT_CENTER)
 	banner_label.add_theme_font_override("font", FontBold)
 	banner_label.modulate.a = 0.0
+	power_label = _make_label(24, HORIZONTAL_ALIGNMENT_LEFT)
+	power_label.add_theme_color_override("font_color", Color(0.75, 0.9, 1.0))
+	tut_hint = load("res://scripts/tuthint.gd").new()
+	ui_layer.add_child(tut_hint)
+	tut_hint.hide()
 	picker = PickerScript.new()
 	ui_layer.add_child(picker)
 	picker.owned = progress.skins_owned
@@ -241,6 +261,10 @@ func _on_resize() -> void:
 	backdrop.ground_y = ground_y
 	vignette.position = view * 0.5
 	vignette.scale = Vector2(view.x / 256.0 * 1.5, view.y / 256.0 * 1.2)
+	red_vignette.position = view * 0.5
+	red_vignette.scale = Vector2(view.x / 256.0 * 1.25, view.y / 256.0 * 1.0)
+	power_label.position = Vector2(124, 86.0 + top_inset)
+	power_label.size.x = view.x - 300.0
 	for l: Label in [temp_label, score_label, center_label, hint_label, banner_label]:
 		l.size.x = view.x - 80.0
 		l.position.x = 40.0
@@ -291,7 +315,7 @@ func _enter_ready() -> void:
 	temp_max = progress.max_temp()
 	temp = temp_max
 	hud.max_temp = temp_max
-	stats = {"meters": 0, "rain_m": 0.0, "nowet_score": 0, "dry": 0, "cold_dodged": 0, "score": 0}
+	stats = {"meters": 0, "rain_m": 0.0, "nowet_score": 0, "fuel": 0, "coal": 0, "powers": 0, "cold_dodged": 0, "score": 0}
 	wet_taken = false
 	memory_dropped = -1
 	if shard:
@@ -322,7 +346,7 @@ func _refresh_ready_text() -> void:
 	var top_line := "Kor: %d  ·  Kor seviyesi %d" % [progress.kor, progress.kor_level()]
 	if best > 0:
 		top_line = "En iyi: %d  ·  " % best + top_line
-	hint_label.text = top_line + "\n\nDokun: sıçra · Basılı tut: yüksel\nKuru odun ısıtır, ıslak odun puan verir\nYağmur, rüzgâr ve buzdan kaç\n\nAlevini seç, başlamak için dokun"
+	hint_label.text = top_line + "\n\nDokun: sıçra · Basılı tut: yüksel\nYakıt topla, ısın · Güçlendiricileri kap\nYağmur, rüzgâr ve buzdan kaç\n\nAlevini seç, başlamak için dokun"
 	# Yükseltme sonrası sıcaklık sınırı değişebilir
 	temp_max = progress.max_temp()
 	temp = temp_max
@@ -337,6 +361,12 @@ func _start() -> void:
 	menu.show_buttons(false)
 	menu.close()
 	pause_btn.show()
+	for pu in powerups:
+		pu.queue_free()
+	powerups.clear()
+	powerup_timer = 9.0
+	pw_time = {"shield": 0.0, "magnet": 0.0, "slow": 0.0}
+	resin_timer = 0.0
 	tut_seen = {}
 	tut_time = 0.0
 	var active := progress.consume_equipped()
@@ -433,6 +463,42 @@ func _build_revive_box() -> void:
 	revive_box.hide()
 
 
+## Karanlık (derinlik, biyom, görüş yükseltmesi) ve düşük sıcaklık aciliyeti
+func _update_atmosphere(delta: float) -> void:
+	var dark := 0.55
+	if state != State.READY:
+		var th_dark: float = backdrop.current()["dark"]
+		dark += clampf(meters / 2000.0, 0.0, 0.3) + th_dark - progress.sight_bonus()
+	dark = clampf(dark, 0.3, 1.0)
+	vignette.modulate.a = lerpf(vignette.modulate.a, dark, minf(1.0, delta * 2.0))
+	var sc := lerpf(1.75, 1.05, vignette.modulate.a)
+	vignette.scale = Vector2(view.x / 256.0 * sc, view.y / 256.0 * sc * 0.8)
+	var f := temp / maxf(temp_max, 1.0)
+	danger = clampf(1.0 - f / 0.25, 0.0, 1.0) if state == State.PLAYING and not paused else 0.0
+	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * (5.0 + danger * 5.0))
+	red_vignette.modulate.a = danger * (0.25 + 0.35 * beat)
+	if danger > 0.0:
+		shake = maxf(shake, danger * 0.12)
+		heart_timer -= delta
+		if heart_timer <= 0.0:
+			heart_timer = lerpf(0.95, 0.5, danger)
+			sfx.play("heart", lerpf(-8.0, 0.0, danger), 0.0)
+	var parts := PackedStringArray()
+	for k: String in ["shield", "magnet", "slow"]:
+		if float(pw_time[k]) > 0.0 and state == State.PLAYING:
+			parts.append("%s %d" % [{"shield": "Koruma", "magnet": "Mıknatıs", "slow": "Yavaş"}[k], int(ceilf(pw_time[k]))])
+	if resin_timer > 0.0 and state == State.PLAYING:
+		parts.append("Reçine")
+	power_label.text = "  ·  ".join(parts)
+	var show_hint := state == State.PLAYING and not progress.tutorial_done and tut_time < 15.0
+	tut_hint.visible = show_hint
+	if show_hint:
+		tut_hint.set("target", fire.position)
+		tut_hint.set("view", view)
+		tut_hint.set("holding", pressing)
+		tut_hint.set("phase", 0 if tut_time < 7.0 else 1)
+
+
 func _apply_settings() -> void:
 	sfx.apply_settings(bool(progress.settings["sound"]), bool(progress.settings["music"]))
 
@@ -515,9 +581,14 @@ func _update_tutorial(delta: float) -> void:
 	for w in woods:
 		if w.position.x < view.x - 40.0:
 			if w.wet:
-				_tutorial("wet", "Islak odun soğutur ama +30 puan")
+				_tutorial("wet", "Islak odun az ısıtır ama çok puan verir")
+			elif w.fuel == WoodScript.Fuel.COAL or w.fuel == WoodScript.Fuel.RESIN:
+				_tutorial("rare", "Nadir yakıt! Kömür ve reçine çok ısıtır")
 			else:
-				_tutorial("dry", "Kuru odun ısıtır")
+				_tutorial("dry", "Odunları topla, ısın")
+	for pu in powerups:
+		if pu.position.x < view.x - 40.0:
+			_tutorial("power", "Güçlendirici! Topla")
 	for h in hazards:
 		if h.position.x < view.x:
 			match h.kind:
@@ -711,6 +782,7 @@ func _process(delta: float) -> void:
 	backdrop.light_pos = fire.position
 	backdrop.light_heat = fire.heat * fire.shrink
 	hud.temp = temp
+	_update_atmosphere(delta)
 	sfx.crackle_level = 0.0 if state == State.DEAD else clampf(0.35 + fire.heat * 0.65, 0.0, 1.0)
 	sfx.wind_level = clampf(wind_now.length() / WIND_MAX, 0.0, 1.0) if state == State.PLAYING else 0.0
 	sfx.rain_level = 1.0 if in_rain and state == State.PLAYING else 0.0
@@ -722,8 +794,15 @@ func _process(delta: float) -> void:
 func _update_play(delta: float) -> void:
 	# Hız ve zorluk mesafeyle artar
 	speed = minf(SPEED_MAX, SPEED_START + meters * 0.22)
+	if pw_time["slow"] > 0.0:
+		speed *= 0.55
+	for k in pw_time.keys():
+		pw_time[k] = maxf(0.0, float(pw_time[k]) - delta)
+	resin_timer = maxf(0.0, resin_timer - delta)
 	var decay := minf(DECAY_MAX, DECAY_BASE + meters * 0.0016)
-	temp -= decay * progress.decay_mult() * delta
+	var theme_decay: float = backdrop.current()["decay"]
+	if resin_timer <= 0.0:
+		temp -= decay * progress.decay_mult() * theme_decay * delta
 
 	# Engel bölgeleri
 	in_rain = false
@@ -753,7 +832,7 @@ func _update_play(delta: float) -> void:
 	vel += wind_now * delta
 	fire.wind = wind_now
 	fire.wet = in_rain
-	if in_rain:
+	if in_rain and pw_time["shield"] <= 0.0:
 		temp -= RAIN_DRAIN * delta
 		stats["rain_m"] = float(stats["rain_m"]) + speed * delta / PX_PER_METER
 		steam_timer -= delta
@@ -788,6 +867,7 @@ func _update_play(delta: float) -> void:
 	_scroll(delta, speed)
 	_spawn(delta)
 	_spawn_hazard(delta)
+	_update_powerups(delta)
 	_update_memory()
 	_collide()
 
@@ -826,13 +906,29 @@ func _spawn(delta: float) -> void:
 	var w: WoodScript = WoodScript.new()
 	world.add_child(w)
 	w.position.x = view.x + 60.0
-	# Sıcaklık düşükken kuru odun biraz daha sık (değişken ödül ama acımasız değil)
-	var wet_chance: float = WET_CHANCE
-	if temp < 30.0:
-		wet_chance -= 0.12
-	wet_chance = maxf(0.05, wet_chance + progress.wet_chance_delta())
-	w.setup(randf() < wet_chance, randf_range(220.0, ground_y - 60.0))
+	w.setup(_pick_fuel(w.position.x), randf_range(220.0, ground_y - 60.0))
 	woods.append(w)
+
+
+## Yakıt türü seçimi: yağmur bölgesinde çoğunlukla ıslak odun, nadiren kömür/reçine
+func _pick_fuel(x: float) -> WoodScript.Fuel:
+	var raining := false
+	for h in hazards:
+		if h.kind == HazardScript.Kind.RAIN and x > h.position.x and x < h.right_edge():
+			raining = true
+	var wet_p := (0.6 if raining else 0.08) + progress.wet_chance_delta()
+	var dry_p := 0.22 + progress.level("wood") * 0.03 + (0.12 if temp < 30.0 else 0.0)
+	var roll := randf()
+	if roll < 0.05:
+		return WoodScript.Fuel.COAL
+	if roll < 0.10:
+		return WoodScript.Fuel.RESIN
+	roll = randf()
+	if roll < maxf(0.03, wet_p):
+		return WoodScript.Fuel.WET
+	if roll < maxf(0.03, wet_p) + dry_p:
+		return WoodScript.Fuel.DRY
+	return WoodScript.Fuel.NORMAL
 
 
 func _spawn_hazard(delta: float) -> void:
@@ -841,19 +937,21 @@ func _spawn_hazard(delta: float) -> void:
 	hazard_timer -= delta
 	if hazard_timer > 0.0:
 		return
-	var progress := clampf(meters / 1500.0, 0.0, 1.0)
-	hazard_timer = randf_range(3.2, 5.5) * lerpf(1.0, 0.6, progress)
+	var prog := clampf(meters / 1500.0, 0.0, 1.0)
+	var th := backdrop.current()
+	var wts: Array = th["hazards"]
+	hazard_timer = randf_range(3.2, 5.5) * lerpf(1.0, 0.6, prog) * float(th["freq"])
 	var h: HazardScript = HazardScript.new()
 	hazard_layer.add_child(h)
 	h.position.x = view.x + 40.0
 	var roll := randf()
-	if roll < 0.4:
-		h.setup_band(HazardScript.Kind.RAIN, randf_range(300.0, 480.0) + progress * 200.0, 170.0, ground_y)
-	elif roll < 0.75:
+	if roll < float(wts[0]):
+		h.setup_band(HazardScript.Kind.RAIN, randf_range(300.0, 480.0) + prog * 200.0, 170.0, ground_y)
+	elif roll < float(wts[0]) + float(wts[1]):
 		h.setup_band(HazardScript.Kind.WIND, randf_range(320.0, 440.0), 170.0, ground_y)
 		var up := -1.0 if randf() < 0.5 else 1.0
 		h.dir = Vector2(randf_range(-0.6, 0.25), up).normalized()
-		h.strength = randf_range(WIND_MIN, WIND_MAX) * lerpf(1.0, 1.15, progress)
+		h.strength = randf_range(WIND_MIN, WIND_MAX) * lerpf(1.0, 1.15, prog)
 	else:
 		h.position.x = view.x + 80.0
 		h.setup_cold(randf_range(300.0, ground_y - 160.0))
@@ -864,6 +962,9 @@ func _spawn_hazard(delta: float) -> void:
 
 ## Skor eşiğine ulaşınca anı parçası düşer; kaçırılırsa bir sonraki turda yine gelir
 func _shield_blocks(pos: Vector2) -> bool:
+	if pw_time["shield"] > 0.0:
+		_burst(fire.position, Color(0.6, 0.85, 1.0, 0.9), 20)
+		return true
 	if shield_hits <= 0:
 		return false
 	shield_hits -= 1
@@ -906,34 +1007,89 @@ func _update_memory() -> void:
 
 
 func _collide() -> void:
+	var reach := HIT_DIST * progress.reach_mult() * (2.2 if pw_time["magnet"] > 0.0 else 1.0)
 	for i in range(woods.size() - 1, -1, -1):
 		var w := woods[i]
-		if w.position.distance_to(fire.position) < HIT_DIST:
-			if w.wet:
-				if not _shield_blocks(w.position):
-					temp -= WET_COLD
-				bonus += WET_SCORE
-				if not wet_taken:
-					wet_taken = true
-					stats["nowet_score"] = _score() - WET_SCORE
-				shake = 0.5
-				_popup(w.position, "-%d°  +%d" % [int(WET_COLD), WET_SCORE], Color(0.6, 0.8, 1.0))
-				_burst(w.position, Color(0.75, 0.85, 1.0, 0.8))
-				sfx.play("hiss", -4.0)
-				_vibrate(40)
-			else:
-				var heat_gain := DRY_HEAT + progress.dry_heat_bonus()
-				temp = minf(temp_max, temp + heat_gain)
-				bonus += DRY_SCORE
-				stats["dry"] = int(stats["dry"]) + 1
-				fire.do_flare()
-				hud.flash = 1.0
-				_popup(w.position, "+%d°" % int(heat_gain), Color(1.0, 0.75, 0.3))
-				_burst(w.position, Color(1.0, 0.6, 0.2, 1.0))
-				sfx.play("pickup", -3.0)
-				_vibrate(20)
-			w.queue_free()
-			woods.remove_at(i)
+		var d := w.position.distance_to(fire.position)
+		if pw_time["magnet"] > 0.0 and d < 300.0:
+			w.pull_toward(fire.position, 0.08)
+		if d >= reach:
+			continue
+		var heat_gain := w.heat()
+		if w.fuel == WoodScript.Fuel.DRY or w.fuel == WoodScript.Fuel.NORMAL:
+			heat_gain += progress.dry_heat_bonus()
+		temp = minf(temp_max, temp + heat_gain)
+		bonus += w.score()
+		stats["fuel"] = int(stats["fuel"]) + 1
+		if w.wet and not wet_taken:
+			wet_taken = true
+			stats["nowet_score"] = _score() - w.score()
+		if w.fuel == WoodScript.Fuel.COAL:
+			stats["coal"] = int(stats["coal"]) + 1
+		if w.fuel == WoodScript.Fuel.RESIN:
+			resin_timer = 2.5
+		_pickup_feedback(w.position, heat_gain, w.score(), w.glow_color(), w.fuel)
+		w.queue_free()
+		woods.remove_at(i)
+
+
+## Toplama hissi: sarsıntı, kıvılcım patlaması, alevin şişmesi, katmanlı ses
+func _pickup_feedback(pos: Vector2, heat_gain: float, pts: int, col: Color, kind: int) -> void:
+	var big := kind == WoodScript.Fuel.COAL or kind == WoodScript.Fuel.RESIN
+	shake = maxf(shake, 0.55 if big else 0.3)
+	fire.do_flare()
+	fire.swell(1.0 if big else 0.6)
+	hud.flash = 1.0
+	_burst(pos, Color(col, 1.0), 48 if big else 30, 340.0 if big else 260.0)
+	_burst(fire.position, Color(1.0, 0.85, 0.5, 1.0), 16, 200.0)
+	var txt := "+%d°" % int(heat_gain)
+	if pts >= 20:
+		txt += "  +%d" % pts
+	_popup(pos, txt, Color(col.lightened(0.25), 1.0))
+	sfx.play("pickup", -1.0 if big else -3.0)
+	sfx.play("flare", -6.0, 0.2)
+	if kind == WoodScript.Fuel.WET:
+		sfx.play("hiss", -10.0)
+	_vibrate(45 if big else 25)
+
+
+func _update_powerups(delta: float) -> void:
+	if meters > 8.0:
+		powerup_timer -= delta
+	if powerup_timer <= 0.0:
+		powerup_timer = randf_range(11.0, 18.0)
+		var pu: PowerupScript = PowerupScript.new()
+		world.add_child(pu)
+		pu.position.x = view.x + 60.0
+		pu.setup(randi() % 4, randf_range(260.0, ground_y - 160.0))
+		powerups.append(pu)
+	var reach := 58.0 * progress.reach_mult()
+	for i in range(powerups.size() - 1, -1, -1):
+		var pu := powerups[i]
+		pu.position.x -= speed * delta
+		if pu.position.distance_to(fire.position) < reach:
+			stats["powers"] = int(stats["powers"]) + 1
+			match pu.kind:
+				PowerupScript.Kind.SHIELD:
+					pw_time["shield"] = pu.duration()
+				PowerupScript.Kind.MAGNET:
+					pw_time["magnet"] = pu.duration()
+				PowerupScript.Kind.SLOW:
+					pw_time["slow"] = pu.duration()
+				PowerupScript.Kind.HEAT:
+					temp = minf(temp_max, temp + 40.0)
+					fire.swell(1.2)
+			_popup(pu.position + Vector2(-60, -50), pu.label() + "!", pu.color())
+			_burst(pu.position, Color(pu.color(), 1.0), 36, 300.0)
+			shake = maxf(shake, 0.4)
+			sfx.play("cold", -6.0, 0.0)
+			sfx.play("pickup", -4.0)
+			_vibrate(40)
+			pu.queue_free()
+			powerups.remove_at(i)
+		elif pu.position.x < -80.0:
+			pu.queue_free()
+			powerups.remove_at(i)
 
 
 # ---------------------------------------------------------------- efektler
@@ -954,7 +1110,7 @@ func _popup(pos: Vector2, text: String, col: Color) -> void:
 	tw.chain().tween_callback(l.queue_free)
 
 
-func _burst(pos: Vector2, col: Color, amount: int = 18) -> void:
+func _burst(pos: Vector2, col: Color, amount: int = 18, vmax: float = 220.0) -> void:
 	var p := CPUParticles2D.new()
 	p.one_shot = true
 	p.explosiveness = 0.95
@@ -962,7 +1118,7 @@ func _burst(pos: Vector2, col: Color, amount: int = 18) -> void:
 	p.lifetime = 0.6
 	p.spread = 180.0
 	p.initial_velocity_min = 80.0
-	p.initial_velocity_max = 220.0
+	p.initial_velocity_max = vmax
 	p.gravity = Vector2(-200, 0)
 	p.scale_amount_min = 2.0
 	p.scale_amount_max = 5.0
