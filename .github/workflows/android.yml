@@ -25,11 +25,11 @@ jobs:
 
       - name: APK derle
         env:
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
         run: |
-          # Sabit debug anahtarı: yeni APK eskisinin üzerine güncelleme olarak kurulabilsin
-          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$GITHUB_WORKSPACE/android/debug.keystore"
+          # Küçük boyut için release şablonu (arm64), test modu "testmode" özelliğiyle açık. Sabit debug anahtarı: yeni APK eskisinin üzerine güncelleme olarak kurulabilsin
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$GITHUB_WORKSPACE/android/debug.keystore"
           mkdir -p build
           timeout 300 godot --headless --import || true
           # Duman testi: oyunu 90 sn (oyun zamanı) kendi kendine oynat, betik hatası varsa dur
@@ -39,7 +39,7 @@ jobs:
           # Android 16 (API 36) için SDK bileşenleri
           SDKM=$(find / -name sdkmanager -type f 2>/dev/null | head -1); echo "sdkmanager: $SDKM"
           if [ -n "$SDKM" ]; then yes | "$SDKM" --licenses > /dev/null || true; "$SDKM" "platforms;android-36" "build-tools;36.0.0" > /dev/null || true; fi
-          timeout 1500 godot --headless --install-android-build-template --export-debug "Android" build/kul.apk
+          timeout 1500 godot --headless --install-android-build-template --export-release "Android" build/kul.apk
           AAPT=$(find / -name aapt2 -type f -path "*36*" 2>/dev/null | head -1); [ -z "$AAPT" ] && AAPT=$(find / -name aapt2 -type f 2>/dev/null | head -1)
           "$AAPT" dump badging build/kul.apk | grep -E "^package|targetSdkVersion|sdkVersion" || true
           "$AAPT" dump permissions build/kul.apk || true

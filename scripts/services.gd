@@ -9,7 +9,7 @@ extends CanvasLayer
 signal ad_finished(placement: String, rewarded: bool)
 signal purchase_finished(product_id: String, ok: bool)
 
-var test_mode := OS.is_debug_build()
+var test_mode := OS.is_debug_build() or OS.has_feature("testmode")
 var _overlay: ColorRect
 var _label: Label
 var _busy := false
