@@ -331,7 +331,19 @@ const EN := {
 	"Alev seli %d": "Fire flood %d",
 	"ALEV SELİ!": "FIRE FLOOD!",
 	"10'luk seride 5 saniye boyunca soğumazsın, yakıtlar sana çekilir ve puan iki kat olur.": "At a 10 streak you stop cooling for 5 seconds, fuel flies to you and points double.",
-} mode: "auto", "tr" ya da "en"
+	"yakıt": "fuel",
+	"kömür": "coal",
+	"kıl payı": "near misses",
+	"seri": "streak",
+	"Tur görevi tamam! +%d Kor": "Run goal done! +%d Embers",
+	"\nTur görevi tamam: +%d Kor": "\nRun goal done: +%d Embers",
+	"Görev: %d/%d %s": "Goal: %d/%d %s",
+	"Tur görevi": "Run goal",
+	"Her turun başında küçük bir görev gelir (yakıt, kömür, seri, mesafe…). Tamamlarsan +25 Kor.": "Each run starts with a small goal (fuel, coal, streak, distance…). Complete it for +25 Embers.",
+}
+
+
+## mode: "auto", "tr" ya da "en"
 static func apply(mode: String) -> void:
 	if not _loaded:
 		_loaded = true

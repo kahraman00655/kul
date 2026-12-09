@@ -177,6 +177,17 @@ var pw_time := {"shield": 0.0, "magnet": 0.0, "slow": 0.0}
 var resin_timer := 0.0
 ## Alev seli: 10'luk seride 5 saniye soğumazsın, puan iki kat, yakıt sana çekilir
 var fever_t := 0.0
+## Tur görevi: her turun başında küçük bir hedef, tamamlanınca Kor
+const RUN_GOAL_KOR := 25
+const RUN_GOALS := [
+	{"stat": "fuel", "name": "yakıt", "t": [8, 12, 16]},
+	{"stat": "coal", "name": "kömür", "t": [1, 2]},
+	{"stat": "near", "name": "kıl payı", "t": [2, 3]},
+	{"stat": "combo", "name": "seri", "t": [5, 7, 9]},
+	{"stat": "meters", "name": "m", "t": []},
+]
+var run_goal := {}
+var run_goal_done := false
 const FEVER_COMBO := 10
 const FEVER_TIME := 5.0
 var heart_timer := 0.0
@@ -527,6 +538,7 @@ func _start() -> void:
 	resin_timer = 0.0
 	fever_t = 0.0
 	fire.modulate = Color.WHITE
+	_pick_run_goal()
 	tut_seen = {}
 	tut_time = 0.0
 	death_cause = ""
@@ -688,6 +700,8 @@ func _finalize_run() -> void:
 		lines += tr("\nYeni rekor!")
 	elif old_best > 0 and score >= int(old_best * 0.85):
 		lines += tr("\nÇok az kaldı…")
+	if run_goal_done:
+		lines += tr("\nTur görevi tamam: +%d Kor") % RUN_GOAL_KOR
 	var goal := progress.next_goal(score)
 	if goal != "":
 		lines += "\n\n" + tr("Hedef: ") + goal
@@ -749,6 +763,8 @@ func _update_atmosphere(delta: float) -> void:
 		parts.append(tr("Kaynağa %d m") % int(FINAL_M - meters))
 	if night_event != "" and state == State.PLAYING:
 		parts.append(tr(NIGHT_EVENTS[night_event]["name"]))
+	if state == State.PLAYING and not run_goal_done and not run_goal.is_empty():
+		parts.append(_run_goal_text())
 	if fever_t > 0.0 and state == State.PLAYING:
 		parts.append(tr("Alev seli %d") % int(ceilf(fever_t)))
 	elif resin_timer > 0.0 and state == State.PLAYING:
@@ -1256,6 +1272,7 @@ func _update_play(delta: float) -> void:
 	_update_memory()
 	_collide()
 	_update_landmarks()
+	_update_run_goal()
 	ghost.step(delta, meters, fire.position.y, fire_home_x, PX_PER_METER)
 	trail.feed(delta, fire.position)
 	if meters >= FINAL_M:
@@ -1581,6 +1598,51 @@ func _collide() -> void:
 		_pickup_feedback(w.position, heat_gain, w.score(), w.glow_color(), w.fuel)
 		woods.remove_at(i)
 		_suck_into_fire(w)
+
+
+func _pick_run_goal() -> void:
+	run_goal_done = false
+	var g: Dictionary = RUN_GOALS[randi() % RUN_GOALS.size()]
+	var target := 0
+	if str(g["stat"]) == "meters":
+		target = maxi(100, int(roundf(progress.best_m * 0.7 / 50.0)) * 50)
+	else:
+		var ts: Array = g["t"]
+		target = int(ts[randi() % ts.size()])
+	run_goal = {"stat": g["stat"], "name": g["name"], "target": target}
+
+
+func _run_goal_value() -> int:
+	match str(run_goal.get("stat", "")):
+		"fuel":
+			return int(stats["fuel"])
+		"coal":
+			return int(stats["coal"])
+		"near":
+			return int(stats["near"])
+		"combo":
+			return best_combo
+		"meters":
+			return int(meters)
+	return 0
+
+
+func _update_run_goal() -> void:
+	if run_goal.is_empty() or run_goal_done:
+		return
+	if _run_goal_value() >= int(run_goal["target"]):
+		run_goal_done = true
+		progress.kor += RUN_GOAL_KOR
+		progress.kor_lifetime += RUN_GOAL_KOR
+		_popup(fire.position + Vector2(-90, -170), tr("Tur görevi tamam! +%d Kor") % RUN_GOAL_KOR, Color(1.0, 0.85, 0.4))
+		sfx.play("pickup", -2.0, 0.0)
+		_vibrate(40)
+
+
+func _run_goal_text() -> String:
+	if run_goal.is_empty():
+		return ""
+	return tr("Görev: %d/%d %s") % [mini(_run_goal_value(), int(run_goal["target"])), int(run_goal["target"]), tr(run_goal["name"])]
 
 
 func _start_fever() -> void:
