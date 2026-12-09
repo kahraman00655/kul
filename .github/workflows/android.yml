@@ -6,13 +6,13 @@ on:
   workflow_dispatch:
 
 env:
-  GODOT_VERSION: 4.3
+  GODOT_VERSION: 4.7.2
 
 jobs:
   android:
     runs-on: ubuntu-22.04
     container:
-      image: barichello/godot-ci:4.3
+      image: barichello/godot-ci:4.7.2
     steps:
       - uses: actions/checkout@v4
 
@@ -35,6 +35,8 @@ jobs:
           godot --headless --fixed-fps 60 --quit-after 10800 -- --autoplay 2>&1 | tee smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|ERROR:" smoke.log; then echo "Betik hatası bulundu"; exit 1; fi
           grep AUTOPLAY smoke.log || true
+          godot --headless --install-android-build-template || true
+          ls android/build | head
           godot --headless --verbose --export-debug "Android" build/kul.apk
           ls -la build
 

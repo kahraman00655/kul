@@ -4,3 +4,5 @@ build/
 export_credentials.cfg
 
 !android/debug.keystore
+android/build/
+android/.build_version
