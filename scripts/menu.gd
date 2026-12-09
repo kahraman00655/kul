@@ -24,15 +24,19 @@ func _ready() -> void:
 	theme = _make_theme()
 
 	_buttons = GridContainer.new()
-	_buttons.columns = 2
+	_buttons.columns = 3
 	_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_buttons.add_theme_constant_override("h_separation", 20)
 	_buttons.add_theme_constant_override("v_separation", 16)
 	add_child(_buttons)
-	_buttons.add_child(_btn("Yükseltmeler", func() -> void: open_panel("upgrades"), Vector2(300, 74)))
-	_buttons.add_child(_btn("Görevler", func() -> void: open_panel("tasks"), Vector2(300, 74)))
-	_buttons.add_child(_btn("Mağaza", func() -> void: open_panel("shop"), Vector2(300, 74)))
-	_buttons.add_child(_btn("Kor Yolu", func() -> void: open_panel("pass"), Vector2(300, 74)))
+	_buttons.add_child(_btn("Yükseltmeler", func() -> void: open_panel("upgrades"), Vector2(200, 72)))
+	_buttons.add_child(_btn("Görevler", func() -> void: open_panel("tasks"), Vector2(200, 72)))
+	_buttons.add_child(_btn("Mağaza", func() -> void: open_panel("shop"), Vector2(200, 72)))
+	_buttons.add_child(_btn("Kor Yolu", func() -> void: open_panel("pass"), Vector2(200, 72)))
+	_buttons.add_child(_btn("Ayarlar", func() -> void: open_panel("settings"), Vector2(200, 72)))
+	_buttons.add_child(_btn("Nasıl?", func() -> void: open_panel("help"), Vector2(200, 72)))
+	for b in _buttons.get_children():
+		(b as Button).add_theme_font_size_override("font_size", 24)
 
 	_overlay = ColorRect.new()
 	_overlay.color = Color(0.02, 0.015, 0.02, 0.93)
@@ -64,8 +68,8 @@ func layout(view: Vector2, top_inset: float) -> void:
 	_overlay.position = Vector2.ZERO
 	_overlay.size = view
 	(_overlay.get_child(0) as MarginContainer).add_theme_constant_override("margin_top", int(90 + top_inset))
-	_buttons.size = Vector2(620, 164)
-	_buttons.position = Vector2((view.x - 620.0) * 0.5, view.y - 200.0)
+	_buttons.size = Vector2(640, 160)
+	_buttons.position = Vector2((view.x - 640.0) * 0.5, view.y - 196.0)
 
 
 func show_buttons(on: bool) -> void:
@@ -101,6 +105,10 @@ func _rebuild() -> void:
 			_build_shop()
 		"pass":
 			_build_pass()
+		"settings":
+			_build_settings()
+		"help":
+			_build_help()
 
 
 func _build_upgrades() -> void:
@@ -269,6 +277,60 @@ func _build_pass() -> void:
 				b.text = "Premium: " + str(rw["label"])
 			h.add_child(b)
 		_box.add_child(row)
+
+
+func _build_settings() -> void:
+	_box.add_child(_label("Ayarlar", 52, INK, true))
+	var names := {"sound": "Ses efektleri", "music": "Müzik", "vibration": "Titreşim"}
+	for k: String in names.keys():
+		var row := _row()
+		var h: HBoxContainer = row.get_child(0)
+		var l := _label(names[k], 30, INK, true, HORIZONTAL_ALIGNMENT_LEFT)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(l)
+		var on: bool = progress.settings[k]
+		h.add_child(_btn("Açık" if on else "Kapalı", func() -> void: _toggle_setting(k), Vector2(170, 72)))
+		_box.add_child(row)
+	var reset := _btn("Rehberi tekrar göster", _replay_tutorial, Vector2(0, 72))
+	_box.add_child(reset)
+
+
+func _build_help() -> void:
+	_box.add_child(_label("Nasıl oynanır?", 52, INK, true))
+	var lines := [
+		["Dokun", "Küçük bir sıçrama. Kısa ve sık dokunuşlarla dengede kal."],
+		["Basılı tut", "Güçlü yükseliş, ama alev yana savrulur."],
+		["Sıcaklık", "Sürekli düşer. 0 olursa sönersin. Yere değmek de soğutur."],
+		["Kuru odun", "Isıtır (+17°) ve +10 puan."],
+		["Islak odun", "Soğutur (-14°) ama +30 puan. Riske değer mi?"],
+		["Yağmur", "İçindeyken hızla soğursun. Çabuk geç."],
+		["Rüzgâr", "Seni okun yönüne savurur."],
+		["Buz akımı", "Çarparsan ani -20°. Kaçın."],
+		["Anılar", "Belirli skorlarda parlayan kristal düşer. Topla, yeni alev aç."],
+	]
+	for pair: Array in lines:
+		var row := _row()
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.get_child(0).add_child(v)
+		v.add_child(_label(pair[0], 28, EMBER, true, HORIZONTAL_ALIGNMENT_LEFT))
+		var d := _label(pair[1], 23, INK, false, HORIZONTAL_ALIGNMENT_LEFT)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(d)
+		_box.add_child(row)
+
+
+func _replay_tutorial() -> void:
+	progress.tutorial_done = false
+	progress.save()
+	close()
+
+
+func _toggle_setting(k: String) -> void:
+	progress.settings[k] = not bool(progress.settings[k])
+	progress.save()
+	changed.emit()
+	_rebuild()
 
 
 func _equip(id: String) -> void:

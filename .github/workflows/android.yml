@@ -36,9 +36,10 @@ jobs:
           timeout 300 godot --headless --fixed-fps 60 --quit-after 10800 -- --autoplay 2>&1 | tee smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|ERROR:" smoke.log; then echo "Betik hatası bulundu"; exit 1; fi
           grep AUTOPLAY smoke.log || true
-          timeout 300 godot --headless --install-android-build-template || true
-          ls android/build | head
-          timeout 1200 godot --headless --export-debug "Android" build/kul.apk
+          # Android 16 (API 36) için SDK bileşenleri
+          SDKM=$(find / -name sdkmanager -type f 2>/dev/null | head -1); echo "sdkmanager: $SDKM"
+          if [ -n "$SDKM" ]; then yes | "$SDKM" --licenses > /dev/null || true; "$SDKM" "platforms;android-36" "build-tools;36.0.0" > /dev/null || true; fi
+          timeout 1500 godot --headless --install-android-build-template --export-debug "Android" build/kul.apk
           ls -la build
 
       - uses: actions/upload-artifact@v4

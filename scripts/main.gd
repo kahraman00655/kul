@@ -111,6 +111,11 @@ var revive_box: VBoxContainer
 var revive_label: Label
 var revive_btn_item: Button
 var revive_btn_ad: Button
+var paused := false
+var pause_btn: Button
+var pause_box: ColorRect
+var tut_seen := {}
+var tut_time := 0.0
 
 const SAVE_PATH := "user://kul_save.cfg"
 
@@ -182,12 +187,15 @@ func _ready() -> void:
 	menu.progress = progress
 	menu.sfx = sfx
 	menu.changed.connect(_refresh_ready_text)
+	menu.changed.connect(_apply_settings)
 	services = ServicesScript.new()
 	add_child(services)
 	menu.services = services
 	services.ad_finished.connect(_on_ad_finished)
 	services.purchase_finished.connect(_on_purchase_finished)
 	_build_revive_box()
+	_build_pause()
+	_apply_settings()
 
 	_on_resize()
 	if autoplay:
@@ -244,6 +252,9 @@ func _on_resize() -> void:
 	picker.position = Vector2(0, view.y - 390.0)
 	if menu:
 		menu.layout(view, top_inset)
+	if pause_btn:
+		pause_btn.position = Vector2(34, 74.0 + top_inset)
+		pause_box.size = view
 	if revive_box:
 		revive_box.size = Vector2(520, 0)
 		revive_box.position = Vector2((view.x - 520.0) * 0.5, view.y * 0.56)
@@ -325,6 +336,9 @@ func _start() -> void:
 	picker.hide()
 	menu.show_buttons(false)
 	menu.close()
+	pause_btn.show()
+	tut_seen = {}
+	tut_time = 0.0
 	var active := progress.consume_equipped()
 	shield_hits = 2 if active.has("shield") else 0
 	calm = active.has("calm")
@@ -341,6 +355,7 @@ func _start() -> void:
 
 func _die() -> void:
 	state = State.DEAD
+	pause_btn.hide()
 	dead_time = 0.0
 	pressing = false
 	temp = 0.0
@@ -378,6 +393,8 @@ func _finalize_run() -> void:
 	if not wet_taken:
 		stats["nowet_score"] = score
 	stats["rain_m"] = int(stats["rain_m"])
+	if not progress.tutorial_done and tut_seen.size() >= 3:
+		progress.tutorial_done = true
 	var reward_lines := progress.finish_run(score, stats)
 	best = progress.best
 	unlocked_msg = "\n" + "\n".join(reward_lines)
@@ -416,6 +433,102 @@ func _build_revive_box() -> void:
 	revive_box.hide()
 
 
+func _apply_settings() -> void:
+	sfx.apply_settings(bool(progress.settings["sound"]), bool(progress.settings["music"]))
+
+
+func _build_pause() -> void:
+	pause_btn = Button.new()
+	pause_btn.theme = menu.theme
+	pause_btn.text = "II"
+	pause_btn.focus_mode = Control.FOCUS_NONE
+	pause_btn.custom_minimum_size = Vector2(72, 72)
+	pause_btn.add_theme_font_size_override("font_size", 26)
+	pause_btn.pressed.connect(_set_paused.bind(true))
+	pause_btn.hide()
+	ui_layer.add_child(pause_btn)
+	pause_box = ColorRect.new()
+	pause_box.color = Color(0.02, 0.015, 0.02, 0.8)
+	pause_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	pause_box.theme = menu.theme
+	pause_box.hide()
+	ui_layer.add_child(pause_box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 22)
+	v.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	v.custom_minimum_size = Vector2(440, 0)
+	v.position = Vector2(-220, -150)
+	pause_box.add_child(v)
+	var l := Label.new()
+	l.text = "Duraklatıldı"
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_override("font", FontBold)
+	l.add_theme_font_size_override("font_size", 56)
+	l.add_theme_color_override("font_color", Color(1.0, 0.9, 0.78))
+	v.add_child(l)
+	for pair: Array in [["Devam", _set_paused.bind(false)], ["Turu bitir", _quit_run]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 84)
+		b.pressed.connect(pair[1])
+		v.add_child(b)
+
+
+func _set_paused(on: bool) -> void:
+	if on and state != State.PLAYING:
+		return
+	paused = on
+	pressing = false
+	pause_box.visible = on
+	pause_btn.visible = not on and state == State.PLAYING
+
+
+func _quit_run() -> void:
+	_set_paused(false)
+	revived = true  # devam teklifi çıkmasın
+	temp = 0.0
+	_die()
+
+
+func _tutorial(key: String, text: String) -> void:
+	if progress.tutorial_done or tut_seen.has(key):
+		return
+	tut_seen[key] = true
+	banner_label.text = text
+	var tw := create_tween()
+	tw.tween_property(banner_label, "modulate:a", 1.0, 0.3)
+	tw.tween_interval(2.6)
+	tw.tween_property(banner_label, "modulate:a", 0.0, 0.6)
+
+
+func _update_tutorial(delta: float) -> void:
+	if progress.tutorial_done:
+		return
+	tut_time += delta
+	if tut_time > 0.3:
+		_tutorial("tap", "Dokun: küçük sıçrama")
+	if tut_time > 4.5:
+		_tutorial("hold", "Basılı tut: güçlü yükseliş")
+	if temp < temp_max * 0.45:
+		_tutorial("cold", "Sıcaklık düşüyor! Kuru odun topla")
+	for w in woods:
+		if w.position.x < view.x - 40.0:
+			if w.wet:
+				_tutorial("wet", "Islak odun soğutur ama +30 puan")
+			else:
+				_tutorial("dry", "Kuru odun ısıtır")
+	for h in hazards:
+		if h.position.x < view.x:
+			match h.kind:
+				HazardScript.Kind.RAIN:
+					_tutorial("rain", "Yağmur seni hızla soğutur, çabuk geç")
+				HazardScript.Kind.WIND:
+					_tutorial("wind", "Rüzgâr seni okun yönüne savurur")
+				HazardScript.Kind.COLD:
+					_tutorial("ice", "Buz kristalinden uzak dur!")
+
+
 func _revive_with_ad() -> void:
 	ad_revive_used = true
 	awaiting_revive = false
@@ -429,6 +542,7 @@ func _use_revive_item() -> void:
 
 
 func _revive() -> void:
+	pause_btn.show()
 	revived = true
 	awaiting_revive = false
 	revive_box.hide()
@@ -497,7 +611,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_press() -> void:
-	if menu.is_open():
+	if menu.is_open() or paused:
 		return
 	match state:
 		State.READY:
@@ -562,6 +676,8 @@ func _autoplay_step() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		pressing = false
+		if state == State.PLAYING and pause_btn != null and not autoplay:
+			_set_paused(true)
 
 
 # ---------------------------------------------------------------- döngü
@@ -577,7 +693,9 @@ func _process(delta: float) -> void:
 			fire.heat = 1.0
 			backdrop.scroll(50.0 * delta)
 		State.PLAYING:
-			_update_play(delta)
+			if not paused:
+				_update_play(delta)
+				_update_tutorial(delta)
 		State.DEAD:
 			dead_time += delta
 			if awaiting_revive and not services.is_busy():
@@ -856,7 +974,7 @@ func _burst(pos: Vector2, col: Color, amount: int = 18) -> void:
 
 
 func _vibrate(ms: int) -> void:
-	if OS.has_feature("mobile"):
+	if OS.has_feature("mobile") and bool(progress.settings["vibration"]):
 		Input.vibrate_handheld(ms)
 
 

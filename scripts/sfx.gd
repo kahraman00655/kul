@@ -9,6 +9,9 @@ var _next := 0
 var _crackle: AudioStreamPlayer
 var _wind: AudioStreamPlayer
 var _rain: AudioStreamPlayer
+var _music: AudioStreamPlayer
+var sound_on := true
+var music_on := true
 var _vol_crackle := 0.0
 var _vol_wind := 0.0
 var _vol_rain := 0.0
@@ -32,10 +35,16 @@ func _ready() -> void:
 	_crackle = _loop_player(_gen_crackle_loop())
 	_wind = _loop_player(_gen_wind_loop())
 	_rain = _loop_player(_gen_rain_loop())
+	_music = _loop_player(_gen_music_loop(), 11025)
+
+
+func apply_settings(sound: bool, music: bool) -> void:
+	sound_on = sound
+	music_on = music
 
 
 func play(id: String, vol_db: float = 0.0, pitch_var: float = 0.08) -> void:
-	if not _streams.has(id):
+	if not sound_on or not _streams.has(id):
 		return
 	var p := _pool[_next]
 	_next = (_next + 1) % _pool.size()
@@ -53,10 +62,14 @@ func _process(delta: float) -> void:
 	_crackle.volume_db = linear_to_db(maxf(_vol_crackle * 0.8, 0.0005))
 	_wind.volume_db = linear_to_db(maxf(0.08 + _vol_wind * 0.9, 0.0005))
 	_rain.volume_db = linear_to_db(maxf(_vol_rain * 0.7, 0.0005))
+	if not sound_on:
+		for p: AudioStreamPlayer in [_crackle, _wind, _rain]:
+			p.volume_db = -80.0
+	_music.volume_db = linear_to_db(0.32) if music_on else -80.0
 
 
-func _loop_player(samples: PackedFloat32Array) -> AudioStreamPlayer:
-	var s := _wav(samples)
+func _loop_player(samples: PackedFloat32Array, rate: int = RATE) -> AudioStreamPlayer:
+	var s := _wav(samples, rate)
 	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	s.loop_begin = 0
 	s.loop_end = samples.size()
@@ -68,14 +81,14 @@ func _loop_player(samples: PackedFloat32Array) -> AudioStreamPlayer:
 	return p
 
 
-func _wav(samples: PackedFloat32Array) -> AudioStreamWAV:
+func _wav(samples: PackedFloat32Array, rate: int = RATE) -> AudioStreamWAV:
 	var data := PackedByteArray()
 	data.resize(samples.size() * 2)
 	for i in samples.size():
 		data.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 32000.0))
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
+	w.mix_rate = rate
 	w.stereo = false
 	w.data = data
 	return w
@@ -214,3 +227,37 @@ func _gen_rain_loop() -> PackedFloat32Array:
 		for j in 100:
 			raw[at + j] += sin(j * f) * amp * pow(1.0 - j / 100.0, 2.0)
 	return _seamless(raw, 2000)
+
+
+## Sakin arka plan müziği: yavaş akorlar (Lm - F - C - G), yumuşak çan sesleri
+func _gen_music_loop() -> PackedFloat32Array:
+	var rate := 11025
+	var chord_len := 3.0
+	var chords := [[110.0, 130.81, 164.81], [87.31, 110.0, 130.81], [130.81, 164.81, 196.0], [98.0, 123.47, 146.83]]
+	var n := int(rate * chord_len * chords.size())
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var per := int(rate * chord_len)
+	for ci in chords.size():
+		var notes: Array = chords[ci]
+		for j in per:
+			var i := ci * per + j
+			var t := float(i) / rate
+			var local := float(j) / per
+			# akor geçişleri yumuşak: baş ve sonda kısa iniş-çıkış
+			var env := minf(1.0, local * 6.0) * minf(1.0, (1.0 - local) * 6.0)
+			var v := 0.0
+			for f: float in notes:
+				v += sin(TAU * f * t) + 0.5 * sin(TAU * f * 1.003 * t)
+			out[i] = v * 0.065 * env
+	# Ara sıra yüksek, sönümlenen çan notası
+	var bells := [659.26, 523.25, 783.99, 587.33]
+	for b in bells.size():
+		var start := int(rate * (1.5 + b * chord_len))
+		var f: float = bells[b]
+		for j in int(rate * 2.5):
+			if start + j >= n:
+				break
+			var t := float(j) / rate
+			out[start + j] += sin(TAU * f * t) * 0.06 * exp(-t * 1.8)
+	return out

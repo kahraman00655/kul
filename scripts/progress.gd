@@ -68,6 +68,8 @@ var pass_premium := false
 var pass_claimed_free: Array = []
 var pass_claimed_prem: Array = []
 var ad_day := ""
+var settings := {"sound": true, "music": true, "vibration": true}
+var tutorial_done := false
 var ads_today := 0
 
 
@@ -103,6 +105,10 @@ func load_data() -> void:
 	ads_today = int(cfg.get_value("shop", "ads_today", 0))
 	if pass_premium and not skins_owned.has(PREMIUM_SKIN) and pass_claimed_prem.has(PASS_TIERS):
 		skins_owned.append(PREMIUM_SKIN)
+	var st: Dictionary = cfg.get_value("settings", "values", settings)
+	for k in settings.keys():
+		settings[k] = bool(st.get(k, true))
+	tutorial_done = bool(cfg.get_value("settings", "tutorial_done", false))
 	daily = cfg.get_value("tasks", "daily", daily)
 	weekly = cfg.get_value("tasks", "weekly", weekly)
 	if not skins_owned.has(skin):
@@ -120,6 +126,8 @@ func save() -> void:
 	cfg.set_value("kor", "levels", levels)
 	cfg.set_value("tasks", "daily", daily)
 	cfg.set_value("tasks", "weekly", weekly)
+	cfg.set_value("settings", "values", settings)
+	cfg.set_value("settings", "tutorial_done", tutorial_done)
 	cfg.set_value("shop", "inventory", inventory)
 	cfg.set_value("shop", "equipped", equipped)
 	cfg.set_value("shop", "ad_day", ad_day)
