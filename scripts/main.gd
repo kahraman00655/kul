@@ -9,6 +9,9 @@ const SfxScript := preload("res://scripts/sfx.gd")
 const BackdropScript := preload("res://scripts/backdrop.gd")
 const PickerScript := preload("res://scripts/picker.gd")
 const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
+const ProgressScript := preload("res://scripts/progress.gd")
+const MenuScript := preload("res://scripts/menu.gd")
+const ShardScript := preload("res://scripts/shard.gd")
 
 enum State { READY, PLAYING, DEAD }
 
@@ -89,6 +92,13 @@ var vignette: Sprite2D
 var top_inset := 0.0
 var skin := 0
 var unlocked_msg := ""
+var progress: ProgressScript = ProgressScript.new()
+var menu: MenuScript
+var temp_max := TEMP_START
+var stats := {}
+var wet_taken := false
+var memory_dropped := -1
+var shard: ShardScript = null
 
 const SAVE_PATH := "user://kul_save.cfg"
 
@@ -96,7 +106,9 @@ const SAVE_PATH := "user://kul_save.cfg"
 func _ready() -> void:
 	randomize()
 	autoplay = OS.get_cmdline_user_args().has("--autoplay")
-	_load_best()
+	progress.load_data()
+	best = progress.best
+	skin = progress.skin
 	view = get_viewport_rect().size
 	get_viewport().size_changed.connect(_on_resize)
 
@@ -151,10 +163,23 @@ func _ready() -> void:
 	banner_label.modulate.a = 0.0
 	picker = PickerScript.new()
 	ui_layer.add_child(picker)
-	picker.best = best
+	picker.owned = progress.skins_owned
 	picker.selected = skin
+	menu = MenuScript.new()
+	ui_layer.add_child(menu)
+	menu.progress = progress
+	menu.sfx = sfx
+	menu.changed.connect(_refresh_ready_text)
 
 	_on_resize()
+	if autoplay:
+		# Duman testi: menüleri aç, bir yükseltme al, kapat
+		progress.kor += 500
+		menu.open_panel("upgrades")
+		menu._buy("decay")
+		menu.open_panel("tasks")
+		menu.close()
+		print("AUTOPLAY menus ok, decay level=", progress.level("decay"))
 	_enter_ready()
 
 
@@ -194,7 +219,9 @@ func _on_resize() -> void:
 	center_label.position.y = view.y * 0.2
 	hint_label.position.y = view.y * 0.2 + 110.0
 	banner_label.position.y = view.y * 0.3
-	picker.position = Vector2(0, view.y - 330.0)
+	picker.position = Vector2(0, view.y - 350.0)
+	if menu:
+		menu.layout(view, top_inset)
 	picker.size = Vector2(view.x, 170.0)
 
 
@@ -223,10 +250,19 @@ func _enter_ready() -> void:
 	hazard_timer = 4.0
 	in_rain = false
 	wind_now = Vector2.ZERO
-	temp = TEMP_START
+	temp_max = progress.max_temp()
+	temp = temp_max
+	hud.max_temp = temp_max
+	stats = {"meters": 0, "rain_m": 0.0, "nowet_score": 0, "dry": 0, "cold_dodged": 0, "score": 0}
+	wet_taken = false
+	memory_dropped = -1
+	if shard:
+		shard.queue_free()
+		shard = null
 	backdrop.reset()
-	picker.best = best
+	picker.owned = progress.skins_owned
 	picker.show()
+	menu.show_buttons(true)
 	meters = 0.0
 	bonus = 0
 	speed = SPEED_START
@@ -236,11 +272,23 @@ func _enter_ready() -> void:
 	fire.position = Vector2(fire_home_x, view.y * 0.5)
 	fire.reset()
 	center_label.text = "KÜL"
-	var best_line: String = "En iyi: %d\n\n" % best if best > 0 else ""
-	hint_label.text = best_line + "Dokun: sıçra · Basılı tut: yüksel\nKuru odun ısıtır, ıslak odun puan verir\nYağmur, rüzgâr ve buzdan kaç\n\nAlevini seç, başlamak için dokun"
+	_refresh_ready_text()
 	center_label.show()
 	hint_label.show()
 	score_label.text = ""
+
+
+func _refresh_ready_text() -> void:
+	if state != State.READY:
+		return
+	var top_line := "Kor: %d  ·  Kor seviyesi %d" % [progress.kor, progress.kor_level()]
+	if best > 0:
+		top_line = "En iyi: %d  ·  " % best + top_line
+	hint_label.text = top_line + "\n\nDokun: sıçra · Basılı tut: yüksel\nKuru odun ısıtır, ıslak odun puan verir\nYağmur, rüzgâr ve buzdan kaç\n\nAlevini seç, başlamak için dokun"
+	# Yükseltme sonrası sıcaklık sınırı değişebilir
+	temp_max = progress.max_temp()
+	temp = temp_max
+	hud.max_temp = temp_max
 
 
 func _start() -> void:
@@ -248,6 +296,8 @@ func _start() -> void:
 	center_label.hide()
 	hint_label.hide()
 	picker.hide()
+	menu.show_buttons(false)
+	menu.close()
 
 
 func _die() -> void:
@@ -259,21 +309,21 @@ func _die() -> void:
 	sfx.play("die", 0.0, 0.03)
 	_vibrate(120)
 	var score := _score()
-	var new_best := score > best
 	var old_best := best
-	if new_best:
-		best = score
-		_save_best()
-	unlocked_msg = ""
-	for i in FireScript.SKINS.size():
-		var need := int(FireScript.SKINS[i]["unlock"])
-		if old_best < need and best >= need:
-			unlocked_msg = "\nYeni alev açıldı: %s!" % FireScript.SKINS[i]["name"]
+	var new_best := score > best
+	stats["meters"] = int(meters)
+	stats["score"] = score
+	if not wet_taken:
+		stats["nowet_score"] = score
+	stats["rain_m"] = int(stats["rain_m"])
+	var reward_lines := progress.finish_run(score, stats)
+	best = progress.best
+	unlocked_msg = "\n" + "\n".join(reward_lines)
 	center_label.text = "Söndün"
 	var lines := "Skor: %d\nMesafe: %d m\nEn iyi: %d" % [score, int(meters), best]
 	if new_best and score > 0:
 		lines += "\nYeni rekor!"
-	elif best > 0 and score >= int(best * 0.85):
+	elif old_best > 0 and score >= int(old_best * 0.85):
 		lines += "\nÇok az kaldı…"
 	hint_label.text = lines + unlocked_msg + "\n\nTekrar için dokun"
 	center_label.show()
@@ -308,6 +358,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_press() -> void:
+	if menu.is_open():
+		return
 	match state:
 		State.READY:
 			_start()
@@ -328,7 +380,8 @@ func _pick_skin(i: int) -> void:
 	fire.set_skin(i)
 	fire.do_flare()
 	sfx.play("flare", -8.0)
-	_save_best()
+	progress.skin = i
+	progress.save()
 
 
 func _on_release() -> void:
@@ -405,7 +458,7 @@ func _update_play(delta: float) -> void:
 	# Hız ve zorluk mesafeyle artar
 	speed = minf(SPEED_MAX, SPEED_START + meters * 0.22)
 	var decay := minf(DECAY_MAX, DECAY_BASE + meters * 0.0016)
-	temp -= decay * delta
+	temp -= decay * progress.decay_mult() * delta
 
 	# Engel bölgeleri
 	in_rain = false
@@ -417,7 +470,7 @@ func _update_play(delta: float) -> void:
 			HazardScript.Kind.RAIN:
 				in_rain = true
 			HazardScript.Kind.WIND:
-				wind_target += h.dir * h.strength
+				wind_target += h.dir * h.strength * progress.wind_mult()
 			HazardScript.Kind.COLD:
 				h.used = true
 				temp -= COLD_HIT
@@ -435,6 +488,7 @@ func _update_play(delta: float) -> void:
 	fire.wet = in_rain
 	if in_rain:
 		temp -= RAIN_DRAIN * delta
+		stats["rain_m"] = float(stats["rain_m"]) + speed * delta / PX_PER_METER
 		steam_timer -= delta
 		if steam_timer <= 0.0:
 			steam_timer = 0.12
@@ -467,6 +521,7 @@ func _update_play(delta: float) -> void:
 	_scroll(delta, speed)
 	_spawn(delta)
 	_spawn_hazard(delta)
+	_update_memory()
 	_collide()
 
 	fire.heat = clampf(temp / 100.0, 0.0, 1.0)
@@ -489,6 +544,8 @@ func _scroll(delta: float, spd: float) -> void:
 		var h := hazards[i]
 		h.position.x -= spd * delta
 		if h.right_edge() < -80.0:
+			if h.kind == HazardScript.Kind.COLD and not h.used and state == State.PLAYING:
+				stats["cold_dodged"] = int(stats["cold_dodged"]) + 1
 			h.queue_free()
 			hazards.remove_at(i)
 
@@ -506,6 +563,7 @@ func _spawn(delta: float) -> void:
 	var wet_chance: float = WET_CHANCE
 	if temp < 30.0:
 		wet_chance -= 0.12
+	wet_chance = maxf(0.05, wet_chance + progress.wet_chance_delta())
 	w.setup(randf() < wet_chance, randf_range(220.0, ground_y - 60.0))
 	woods.append(w)
 
@@ -537,6 +595,39 @@ func _spawn_hazard(delta: float) -> void:
 	hazard_timer += h.width / maxf(speed, 1.0) if h.kind != HazardScript.Kind.COLD else 0.0
 
 
+## Skor eşiğine ulaşınca anı parçası düşer; kaçırılırsa bir sonraki turda yine gelir
+func _update_memory() -> void:
+	if shard == null:
+		var mi := progress.next_memory(_score(), memory_dropped)
+		if mi < 0:
+			return
+		memory_dropped = mi
+		shard = ShardScript.new()
+		world.add_child(shard)
+		shard.position.x = view.x + 70.0
+		var sk: Dictionary = FireScript.SKINS[int(ProgressScript.MEMORIES[mi]["skin"])]
+		shard.setup(mi, randf_range(320.0, ground_y - 220.0), sk["mid"])
+		_popup(Vector2(view.x - 330.0, 260.0), "Bir anı belirdi!", Color(1.0, 0.9, 0.6))
+		sfx.play("cold", -8.0, 0.0)
+		return
+	shard.position.x -= speed * get_process_delta_time()
+	if shard.position.distance_to(fire.position) < 60.0:
+		var m: Dictionary = ProgressScript.MEMORIES[shard.memory_index]
+		progress.collect_memory(shard.memory_index)
+		picker.owned = progress.skins_owned
+		_popup(shard.position + Vector2(-80, 0), "Anı: %s!" % m["name"], Color(1.0, 0.92, 0.65))
+		_burst(shard.position, Color(1.0, 0.95, 0.7, 1.0), 40)
+		fire.do_flare()
+		hud.flash = 1.0
+		sfx.play("pickup", 0.0, 0.0)
+		_vibrate(60)
+		shard.queue_free()
+		shard = null
+	elif shard.position.x < -80.0:
+		shard.queue_free()
+		shard = null
+
+
 func _collide() -> void:
 	for i in range(woods.size() - 1, -1, -1):
 		var w := woods[i]
@@ -544,17 +635,22 @@ func _collide() -> void:
 			if w.wet:
 				temp -= WET_COLD
 				bonus += WET_SCORE
+				if not wet_taken:
+					wet_taken = true
+					stats["nowet_score"] = _score() - WET_SCORE
 				shake = 0.5
 				_popup(w.position, "-%d°  +%d" % [int(WET_COLD), WET_SCORE], Color(0.6, 0.8, 1.0))
 				_burst(w.position, Color(0.75, 0.85, 1.0, 0.8))
 				sfx.play("hiss", -4.0)
 				_vibrate(40)
 			else:
-				temp = minf(100.0, temp + DRY_HEAT)
+				var heat_gain := DRY_HEAT + progress.dry_heat_bonus()
+				temp = minf(temp_max, temp + heat_gain)
 				bonus += DRY_SCORE
+				stats["dry"] = int(stats["dry"]) + 1
 				fire.do_flare()
 				hud.flash = 1.0
-				_popup(w.position, "+%d°" % int(DRY_HEAT), Color(1.0, 0.75, 0.3))
+				_popup(w.position, "+%d°" % int(heat_gain), Color(1.0, 0.75, 0.3))
 				_burst(w.position, Color(1.0, 0.6, 0.2, 1.0))
 				sfx.play("pickup", -3.0)
 				_vibrate(20)
@@ -604,15 +700,3 @@ func _vibrate(ms: int) -> void:
 		Input.vibrate_handheld(ms)
 
 
-func _load_best() -> void:
-	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) == OK:
-		best = int(cfg.get_value("score", "best", 0))
-		skin = int(cfg.get_value("look", "skin", 0))
-
-
-func _save_best() -> void:
-	var cfg := ConfigFile.new()
-	cfg.set_value("score", "best", best)
-	cfg.set_value("look", "skin", skin)
-	cfg.save(SAVE_PATH)

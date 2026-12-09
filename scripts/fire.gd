@@ -7,6 +7,7 @@ const SKINS := [
 	{"name": "Altın", "unlock": 200, "outer": Color(1.0, 0.62, 0.05), "mid": Color(1.0, 0.86, 0.3), "core": Color(1.0, 1.0, 0.9), "glow": Color(1.0, 0.95, 0.55), "spark": Color(1.0, 0.85, 0.3)},
 	{"name": "Mavi", "unlock": 400, "outer": Color(0.18, 0.45, 1.0), "mid": Color(0.45, 0.75, 1.0), "core": Color(0.92, 0.97, 1.0), "glow": Color(0.35, 0.6, 1.4), "spark": Color(0.5, 0.8, 1.0)},
 	{"name": "Mor", "unlock": 700, "outer": Color(0.62, 0.2, 0.95), "mid": Color(0.88, 0.5, 1.0), "core": Color(1.0, 0.9, 1.0), "glow": Color(0.85, 0.45, 1.3), "spark": Color(0.9, 0.5, 1.0)},
+	{"name": "Kıvılcım", "unlock": 1500, "outer": Color(1.0, 0.3, 0.12), "mid": Color(1.0, 0.75, 0.3), "core": Color(1.0, 1.0, 0.95), "glow": Color(1.2, 0.8, 0.5), "spark": Color(1.0, 0.8, 0.35), "rain": true},
 ]
 
 var skin: int = 0
@@ -23,6 +24,7 @@ var wind: Vector2 = Vector2.ZERO
 ## Yağmurdayken cızırdar, rengi soluklaşır
 var wet: bool = false
 
+var _spark_rain: bool = false
 var _chill: float = 0.0
 var _ember_glow: float = 0.0
 var _smoke: CPUParticles2D
@@ -103,6 +105,10 @@ func set_skin(i: int) -> void:
 	ramp.add_point(0.4, Color(spark, 0.9))
 	_embers.color_ramp = ramp
 	_glow.self_modulate = sk["glow"]
+	_spark_rain = sk.get("rain", false)
+	_embers.amount = 70 if _spark_rain else 28
+	_embers.lifetime = 1.3 if _spark_rain else 0.9
+	_embers.initial_velocity_max = 230.0 if _spark_rain else 150.0
 
 
 func reset() -> void:
@@ -172,7 +178,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	flare = maxf(0.0, flare - delta * 3.0)
 	_chill = maxf(0.0, _chill - delta * 1.5)
-	_embers.gravity = Vector2(-220.0, -40.0) + wind * 0.35
+	_embers.gravity = (Vector2(-200.0, 380.0) if _spark_rain else Vector2(-220.0, -40.0)) + wind * 0.35
 	# Düşük sıcaklıkta, yağmurda ve rüzgârda titreme artar
 	var shakiness := 0.06 + (1.0 - heat) * 0.35 + (0.12 if wet else 0.0) + minf(wind.length() / 6000.0, 0.15)
 	_jitter = lerpf(_jitter, randf_range(-1.0, 1.0) * shakiness, 0.35)

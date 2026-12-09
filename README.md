@@ -1,4 +1,4 @@
-# Kül (Ash) — prototip v0.3
+# Kül (Ash) — prototip v0.4
 
 Karanlık ve rüzgârlı bir dünyada sönmemeye çalışan küçük bir ateş. Godot 4.3+ (GDScript), Android hedefli, dikey ekran.
 
@@ -24,6 +24,13 @@ Karanlık ve rüzgârlı bir dünyada sönmemeye çalışan küçük bir ateş. 
 - Alev renkleri: Klasik, Altın (200), Mavi (400), Mor (700). Başlangıç ekranından seçilir (`scripts/picker.gd`).
 - Outfit yazı tipi (`fonts/`, SIL Open Font License), uzun yazılar satır kaydırıyor, çentikli ekranlarda üst bilgi güvenli alana iniyor.
 
+## v0.4: ilerleme (3. adım)
+- **Kor Puanı:** her tur sonunda skor/8 kadar Kor kazanılır. Toplam kazanca göre Kor seviyesi yükselir.
+- **Yükseltmeler** (5'er seviye): Sıcak başlangıç (+10° en yüksek sıcaklık), Yavaş soğuma (-%6 kayıp), İyi odun (daha az ıslak odun, kuru odun +1.5°), Rüzgâr direnci (-%10 itiş).
+- **Anılar:** 250 / 600 / 1000 / 1500 skora ulaşınca turda parlayan bir anı parçası düşer. Toplayınca Altın, Mavi, Mor alev ve Kıvılcım yağmuru açılır. Kaçırırsan sonraki turda yine çıkar.
+- **Görevler:** her gün ve her hafta değişen görev (+60 / +200 Kor). İlerleme `scripts/progress.gd` içinde.
+- Kayıt dosyası: `user://kul_save.cfg` (eski rekor ve açılmış alevler korunur).
+
 Tüm denge değerleri `scripts/main.gd` dosyasının başında (`GRAVITY`, `DECAY_BASE`, `DRY_HEAT` ...).
 
 ## Bilgisayarda çalıştırma
@@ -48,3 +55,6 @@ Play Store'a yüklemek için ileride AAB + kendi imza anahtarın gerekecek (4. a
 - `scripts/hud.gd` — sıcaklık çubuğu
 - `scripts/hazard.gd` — yağmur, rüzgâr ve soğuk akım bölgeleri
 - `scripts/sfx.gd` — kodla üretilen sesler
+- `scripts/progress.gd` — Kor, yükseltmeler, anılar, görevler, kayıt
+- `scripts/menu.gd` — Yükseltmeler ve Görevler ekranları
+- `scripts/shard.gd` — anı parçası

@@ -3,9 +3,11 @@ extends Control
 
 const FireScript := preload("res://scripts/fire.gd")
 const SLOT := 128.0
+const ProgressScript := preload("res://scripts/progress.gd")
 
 var selected: int = 0
-var best: int = 0
+## Sahip olunan alevlerin sıraları (progress.skins_owned)
+var owned: Array = [0]
 var _t: float = 0.0
 var _font: Font
 
@@ -29,7 +31,7 @@ func slot_at(p: Vector2) -> int:
 
 
 func is_unlocked(i: int) -> bool:
-	return best >= int(FireScript.SKINS[i]["unlock"])
+	return owned.has(i)
 
 
 func _process(delta: float) -> void:
@@ -57,9 +59,16 @@ func _draw() -> void:
 		_flame(c + Vector2(0, 4), 20.0, 34.0, sway, Color(co, a))
 		_flame(c + Vector2(0, 4 + 34.0 * 0.3), 13.0, 34.0 * 0.7, sway * 0.8, Color(cm, a))
 		_flame(c + Vector2(0, 4 + 34.0 * 0.58), 7.0, 34.0 * 0.42, sway * 0.5, Color(cc, a))
-		var label: String = sk["name"] if open else "%d skor" % int(sk["unlock"])
+		var label: String = sk["name"] if open else "Anı %d" % _memory_score(i)
 		var col := Color(1.0, 0.9, 0.78, 0.9 if open else 0.45)
 		draw_string(_font, Vector2(c.x - SLOT * 0.5, 146.0), label, HORIZONTAL_ALIGNMENT_CENTER, SLOT, 22, col)
+
+
+func _memory_score(skin_i: int) -> int:
+	for m: Dictionary in ProgressScript.MEMORIES:
+		if int(m["skin"]) == skin_i:
+			return int(m["score"])
+	return 0
 
 
 func _flame(c: Vector2, w: float, h: float, sway: float, col: Color) -> void:

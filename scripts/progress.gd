@@ -1,0 +1,221 @@
+extends RefCounted
+## Kalıcı ilerleme: Kor Puanı, yükseltmeler, anılar, görevler ve kayıt.
+
+const SAVE_PATH := "user://kul_save.cfg"
+
+## Yükseltmeler: her biri 5 seviye
+const UPGRADES := [
+	{"id": "start", "name": "Sıcak başlangıç", "desc": "Her seviye en yüksek sıcaklığı +10° artırır", "base": 40},
+	{"id": "decay", "name": "Yavaş soğuma", "desc": "Her seviye sıcaklık kaybını %6 azaltır", "base": 60},
+	{"id": "wood", "name": "İyi odun", "desc": "Islak odun azalır, kuru odun daha çok ısıtır", "base": 50},
+	{"id": "wind", "name": "Rüzgâr direnci", "desc": "Her seviye rüzgârın itişini %10 azaltır", "base": 45},
+]
+const MAX_LEVEL := 5
+
+## Anılar: bu skora ulaşınca turda bir anı parçası düşer, toplayınca alev görünümü açılır
+const MEMORIES := [
+	{"score": 250, "skin": 1, "name": "Altın alev"},
+	{"score": 600, "skin": 2, "name": "Mavi alev"},
+	{"score": 1000, "skin": 3, "name": "Mor alev"},
+	{"score": 1500, "skin": 4, "name": "Kıvılcım yağmuru"},
+]
+
+## Görev şablonları. "run": tek turda, "sum": turlar boyunca toplam
+const CHALLENGES := [
+	{"id": "dist", "fmt": "Bir turda %d m git", "stat": "meters", "kind": "run", "day": 250, "week": 700},
+	{"id": "rain", "fmt": "Bir turda yağmurda %d m git", "stat": "rain_m", "kind": "run", "day": 40, "week": 120},
+	{"id": "nowet", "fmt": "Hiç ıslak odun almadan %d skor yap", "stat": "nowet_score", "kind": "run", "day": 200, "week": 550},
+	{"id": "dry", "fmt": "Toplam %d kuru odun topla", "stat": "dry", "kind": "sum", "day": 30, "week": 150},
+	{"id": "cold", "fmt": "Bir turda %d buz akımından kaç", "stat": "cold_dodged", "kind": "run", "day": 3, "week": 8},
+	{"id": "score", "fmt": "Bir turda %d skor yap", "stat": "score", "kind": "run", "day": 300, "week": 900},
+]
+const DAILY_REWARD := 60
+const WEEKLY_REWARD := 200
+
+var best := 0
+var skin := 0
+var kor := 0
+var kor_lifetime := 0
+var levels := {"start": 0, "decay": 0, "wood": 0, "wind": 0}
+var skins_owned: Array = [0]
+var daily := {"key": "", "progress": 0, "done": false}
+var weekly := {"key": "", "progress": 0, "done": false}
+
+
+func load_data() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) != OK:
+		_refresh_challenges()
+		return
+	best = int(cfg.get_value("score", "best", 0))
+	skin = int(cfg.get_value("look", "skin", 0))
+	kor = int(cfg.get_value("kor", "total", 0))
+	kor_lifetime = int(cfg.get_value("kor", "lifetime", 0))
+	var lv: Dictionary = cfg.get_value("kor", "levels", {})
+	for k in levels.keys():
+		levels[k] = int(lv.get(k, 0))
+	skins_owned = cfg.get_value("look", "owned", [0])
+	# Eski sürümde rekorla açılan alevler korunur
+	var legacy := [0, 200, 400, 700]
+	for i in legacy.size():
+		if best >= legacy[i] and not skins_owned.has(i):
+			skins_owned.append(i)
+	daily = cfg.get_value("tasks", "daily", daily)
+	weekly = cfg.get_value("tasks", "weekly", weekly)
+	if not skins_owned.has(skin):
+		skin = 0
+	_refresh_challenges()
+
+
+func save() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("score", "best", best)
+	cfg.set_value("look", "skin", skin)
+	cfg.set_value("look", "owned", skins_owned)
+	cfg.set_value("kor", "total", kor)
+	cfg.set_value("kor", "lifetime", kor_lifetime)
+	cfg.set_value("kor", "levels", levels)
+	cfg.set_value("tasks", "daily", daily)
+	cfg.set_value("tasks", "weekly", weekly)
+	cfg.save(SAVE_PATH)
+
+
+# ------------------------------------------------------------ Kor ve seviye
+
+func kor_level() -> int:
+	return int(floorf(sqrt(kor_lifetime / 40.0))) + 1
+
+
+func kor_for_run(score: int) -> int:
+	return int(score / 8.0)
+
+
+func level(id: String) -> int:
+	return int(levels.get(id, 0))
+
+
+func cost(id: String) -> int:
+	for u: Dictionary in UPGRADES:
+		if u["id"] == id:
+			return int(u["base"] * pow(level(id) + 1, 1.6))
+	return 999999
+
+
+func can_buy(id: String) -> bool:
+	return level(id) < MAX_LEVEL and kor >= cost(id)
+
+
+func buy(id: String) -> bool:
+	if not can_buy(id):
+		return false
+	kor -= cost(id)
+	levels[id] = level(id) + 1
+	save()
+	return true
+
+
+# Oyun değerlerine etkileri
+func max_temp() -> float:
+	return 100.0 + level("start") * 10.0
+
+
+func decay_mult() -> float:
+	return 1.0 - level("decay") * 0.06
+
+
+func wet_chance_delta() -> float:
+	return -level("wood") * 0.035
+
+
+func dry_heat_bonus() -> float:
+	return level("wood") * 1.5
+
+
+func wind_mult() -> float:
+	return 1.0 - level("wind") * 0.1
+
+
+# ------------------------------------------------------------ anılar
+
+## Bu turda düşmesi gereken bir sonraki anı (yoksa -1)
+func next_memory(run_score: int, already_dropped: int) -> int:
+	for i in MEMORIES.size():
+		var m: Dictionary = MEMORIES[i]
+		if skins_owned.has(int(m["skin"])) or i <= already_dropped:
+			continue
+		if run_score >= int(m["score"]):
+			return i
+		return -1
+	return -1
+
+
+func collect_memory(i: int) -> void:
+	var s := int(MEMORIES[i]["skin"])
+	if not skins_owned.has(s):
+		skins_owned.append(s)
+	save()
+
+
+# ------------------------------------------------------------ görevler
+
+func _day_key() -> String:
+	var d := Time.get_date_dict_from_system()
+	return "%04d-%02d-%02d" % [d["year"], d["month"], d["day"]]
+
+
+func _week_key() -> String:
+	var days := int(Time.get_unix_time_from_system() / 86400.0)
+	return "w%d" % int((days + 3) / 7)  # 1970-01-01 perşembe; hafta pazartesi başlar
+
+
+func _day_index() -> int:
+	return int(Time.get_unix_time_from_system() / 86400.0)
+
+
+func _refresh_challenges() -> void:
+	if daily.get("key", "") != _day_key():
+		daily = {"key": _day_key(), "progress": 0, "done": false}
+	if weekly.get("key", "") != _week_key():
+		weekly = {"key": _week_key(), "progress": 0, "done": false}
+
+
+func daily_def() -> Dictionary:
+	return CHALLENGES[_day_index() % CHALLENGES.size()]
+
+
+func weekly_def() -> Dictionary:
+	var w := int(String(_week_key()).substr(1).to_int())
+	return CHALLENGES[(w * 3 + 2) % CHALLENGES.size()]
+
+
+func describe(def: Dictionary, which: String) -> String:
+	return String(def["fmt"]) % int(def[which])
+
+
+## Tur bitince çağrılır. Dönüş: ekranda gösterilecek satırlar
+func finish_run(score: int, stats: Dictionary) -> PackedStringArray:
+	_refresh_challenges()
+	var lines := PackedStringArray()
+	var earned := kor_for_run(score)
+	var pairs := [[daily, daily_def(), "day", DAILY_REWARD, "Günlük"], [weekly, weekly_def(), "week", WEEKLY_REWARD, "Haftalık"]]
+	for p: Array in pairs:
+		var st: Dictionary = p[0]
+		var def: Dictionary = p[1]
+		if st["done"]:
+			continue
+		var v := int(stats.get(def["stat"], 0))
+		if def["kind"] == "sum":
+			st["progress"] = int(st["progress"]) + v
+		else:
+			st["progress"] = maxi(int(st["progress"]), v)
+		if int(st["progress"]) >= int(def[p[2]]):
+			st["done"] = true
+			earned += int(p[3])
+			lines.append("%s görev tamam! +%d Kor" % [p[4], p[3]])
+	kor += earned
+	kor_lifetime += earned
+	if score > best:
+		best = score
+	save()
+	lines.insert(0, "+%d Kor" % earned)
+	return lines
