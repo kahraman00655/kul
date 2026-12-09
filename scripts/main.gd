@@ -1,0 +1,533 @@
+extends Node2D
+## Kül — ana oyun döngüsü. Sahne ağacı tamamen burada kuruluyor.
+
+const FireScript := preload("res://scripts/fire.gd")
+const WoodScript := preload("res://scripts/wood.gd")
+const HudScript := preload("res://scripts/hud.gd")
+const HazardScript := preload("res://scripts/hazard.gd")
+const SfxScript := preload("res://scripts/sfx.gd")
+
+enum State { READY, PLAYING, DEAD }
+
+# --- Ayarlar (denge) ---
+const GRAVITY := 980.0
+const TAP_IMPULSE := 430.0        # kısa dokunuş sıçraması
+const TAP_PUSH_X := 70.0          # dokununca hafif yana itme
+const HOLD_DELAY := 0.14          # bu süreden uzun basış = "basılı tutma"
+const HOLD_THRUST := 1550.0       # basılı tutarken yukarı itiş
+const HOLD_WOBBLE := 1100.0       # basılı tutarken yana savrulma (kontrol zorlaşır)
+const MAX_RISE := 720.0
+const CENTER_PULL := 3.0          # ateşi yatayda merkeze çeken yay
+const X_DAMP := 1.6
+
+const TEMP_START := 100.0
+const DECAY_BASE := 3.6           # saniyede sıcaklık kaybı
+const DECAY_MAX := 7.0
+const GROUND_DRAIN := 22.0        # yerdeyken ek kayıp
+const TAP_COST := 0.6             # her parlama biraz ısı yakar
+const DRY_HEAT := 17.0
+const DRY_SCORE := 10
+const WET_COLD := 14.0
+const WET_SCORE := 30
+
+const SPEED_START := 240.0
+const SPEED_MAX := 520.0
+const PX_PER_METER := 50.0
+const HIT_DIST := 46.0
+const WET_CHANCE := 0.3
+
+const HAZARD_START_M := 12.0      # engeller bu mesafeden sonra başlar
+const RAIN_DRAIN := 9.0           # yağmurda saniyede ek kayıp
+const COLD_HIT := 20.0            # soğuk akıma çarpınca ani kayıp
+const WIND_MIN := 850.0
+const WIND_MAX := 1350.0
+
+var state: State = State.READY
+var view: Vector2
+var ground_y: float
+var fire_home_x: float
+
+var fire: FireScript
+var world: Node2D
+var vel := Vector2.ZERO
+var pressing := false
+var press_time := 0.0
+var temp := TEMP_START
+var meters := 0.0
+var bonus := 0
+var best := 0
+var speed := SPEED_START
+var spawn_timer := 0.6
+var dead_time := 0.0
+var shake := 0.0
+var ready_t := 0.0
+var woods: Array[WoodScript] = []
+var hazards: Array[HazardScript] = []
+var hazard_timer := 4.0
+var hazard_layer: Node2D
+var sfx: SfxScript
+var in_rain := false
+var wind_now := Vector2.ZERO
+var steam_timer := 0.0
+
+var hud: HudScript
+var score_label: Label
+var temp_label: Label
+var center_label: Label
+var hint_label: Label
+var ui_layer: CanvasLayer
+var dust: CPUParticles2D
+
+const SAVE_PATH := "user://kul_save.cfg"
+
+
+func _ready() -> void:
+	randomize()
+	_load_best()
+	view = get_viewport_rect().size
+	get_viewport().size_changed.connect(_on_resize)
+
+	world = Node2D.new()
+	add_child(world)
+
+	dust = CPUParticles2D.new()
+	dust.amount = 40
+	dust.lifetime = 6.0
+	dust.preprocess = 6.0
+	dust.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	dust.direction = Vector2(-1, 0)
+	dust.spread = 8.0
+	dust.gravity = Vector2.ZERO
+	dust.initial_velocity_min = 60.0
+	dust.initial_velocity_max = 160.0
+	dust.scale_amount_min = 1.0
+	dust.scale_amount_max = 3.0
+	dust.color = Color(1.0, 0.8, 0.6, 0.18)
+	world.add_child(dust)
+
+	hazard_layer = Node2D.new()
+	world.add_child(hazard_layer)
+
+	fire = FireScript.new()
+	world.add_child(fire)
+
+	sfx = SfxScript.new()
+	add_child(sfx)
+
+	ui_layer = CanvasLayer.new()
+	add_child(ui_layer)
+	hud = HudScript.new()
+	ui_layer.add_child(hud)
+	temp_label = _make_label(26, HORIZONTAL_ALIGNMENT_RIGHT)
+	temp_label.position = Vector2(0, 66)
+	score_label = _make_label(64, HORIZONTAL_ALIGNMENT_CENTER)
+	score_label.position = Vector2(0, 90)
+	center_label = _make_label(56, HORIZONTAL_ALIGNMENT_CENTER)
+	hint_label = _make_label(26, HORIZONTAL_ALIGNMENT_CENTER)
+	hint_label.modulate = Color(1, 1, 1, 0.7)
+
+	_on_resize()
+	_enter_ready()
+
+
+func _make_label(font_size: int, align: HorizontalAlignment) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", Color(1.0, 0.9, 0.78))
+	l.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.03))
+	l.add_theme_constant_override("outline_size", 8)
+	l.horizontal_alignment = align
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_layer.add_child(l)
+	return l
+
+
+func _on_resize() -> void:
+	view = get_viewport_rect().size
+	ground_y = view.y - 110.0
+	fire_home_x = view.x * 0.42
+	dust.position = Vector2(view.x + 20.0, view.y * 0.5)
+	dust.emission_rect_extents = Vector2(10.0, view.y * 0.5)
+	for l: Label in [temp_label, score_label, center_label, hint_label]:
+		l.size.x = view.x - 80.0
+		l.position.x = 40.0
+	center_label.position.y = view.y * 0.24
+	hint_label.position.y = view.y * 0.24 + 110.0
+
+
+# ---------------------------------------------------------------- durumlar
+
+func _enter_ready() -> void:
+	state = State.READY
+	for w in woods:
+		w.queue_free()
+	woods.clear()
+	for h in hazards:
+		h.queue_free()
+	hazards.clear()
+	hazard_timer = 4.0
+	in_rain = false
+	wind_now = Vector2.ZERO
+	temp = TEMP_START
+	meters = 0.0
+	bonus = 0
+	speed = SPEED_START
+	spawn_timer = 0.8
+	vel = Vector2.ZERO
+	pressing = false
+	fire.position = Vector2(fire_home_x, view.y * 0.5)
+	fire.reset()
+	center_label.text = "KÜL"
+	hint_label.text = "Dokun: küçük sıçrama\nBasılı tut: güçlü ama savruk yükseliş\n\nKuru odun ısıtır · Islak odun soğutur ama puan verir\nYağmur, rüzgâr ve buz akımına dikkat\n\nBaşlamak için dokun"
+	center_label.show()
+	hint_label.show()
+	score_label.text = ""
+
+
+func _start() -> void:
+	state = State.PLAYING
+	center_label.hide()
+	hint_label.hide()
+
+
+func _die() -> void:
+	state = State.DEAD
+	dead_time = 0.0
+	pressing = false
+	temp = 0.0
+	fire.extinguish()
+	sfx.play("die", 0.0, 0.03)
+	_vibrate(120)
+	var score := _score()
+	var new_best := score > best
+	if new_best:
+		best = score
+		_save_best()
+	center_label.text = "Söndün"
+	var lines := "Skor: %d\nMesafe: %d m\nEn iyi: %d" % [score, int(meters), best]
+	if new_best and score > 0:
+		lines += "\nYeni rekor!"
+	elif best > 0 and score >= int(best * 0.85):
+		lines += "\nÇok az kaldı…"
+	hint_label.text = lines + "\n\nTekrar için dokun"
+	center_label.show()
+	hint_label.show()
+
+
+func _score() -> int:
+	return int(meters) + bonus
+
+
+# ---------------------------------------------------------------- girdi
+
+func _unhandled_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb != null and mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.pressed:
+			_on_press()
+		else:
+			_on_release()
+		return
+	var key := event as InputEventKey
+	if key != null and key.keycode == KEY_SPACE and not key.echo:
+		if key.pressed:
+			_on_press()
+		else:
+			_on_release()
+
+
+func _on_press() -> void:
+	match state:
+		State.READY:
+			_start()
+			_tap()
+		State.PLAYING:
+			_tap()
+		State.DEAD:
+			if dead_time > 0.8:
+				_enter_ready()
+
+
+func _on_release() -> void:
+	pressing = false
+
+
+func _tap() -> void:
+	pressing = true
+	press_time = 0.0
+	vel.y = -TAP_IMPULSE
+	vel.x += TAP_PUSH_X
+	temp = maxf(0.0, temp - TAP_COST)
+	fire.do_flare()
+	sfx.play("flare", -8.0, 0.15)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		pressing = false
+
+
+# ---------------------------------------------------------------- döngü
+
+func _process(delta: float) -> void:
+	delta = minf(delta, 1.0 / 30.0)
+	match state:
+		State.READY:
+			ready_t += delta
+			fire.position = Vector2(fire_home_x, view.y * 0.5 + sin(ready_t * 2.0) * 14.0)
+			fire.heat = 1.0
+		State.PLAYING:
+			_update_play(delta)
+		State.DEAD:
+			dead_time += delta
+			_scroll(delta, speed * maxf(0.0, 1.0 - dead_time * 1.5))
+
+	shake = maxf(0.0, shake - delta * 3.0)
+	world.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 14.0
+	hud.temp = temp
+	sfx.crackle_level = 0.0 if state == State.DEAD else clampf(0.35 + fire.heat * 0.65, 0.0, 1.0)
+	sfx.wind_level = clampf(wind_now.length() / WIND_MAX, 0.0, 1.0) if state == State.PLAYING else 0.0
+	sfx.rain_level = 1.0 if in_rain and state == State.PLAYING else 0.0
+	temp_label.text = "%d°" % int(ceilf(temp))
+	if state != State.READY:
+		score_label.text = str(_score())
+	queue_redraw()
+
+
+func _update_play(delta: float) -> void:
+	# Hız ve zorluk mesafeyle artar
+	speed = minf(SPEED_MAX, SPEED_START + meters * 0.22)
+	var decay := minf(DECAY_MAX, DECAY_BASE + meters * 0.0016)
+	temp -= decay * delta
+
+	# Engel bölgeleri
+	in_rain = false
+	var wind_target := Vector2.ZERO
+	for h in hazards:
+		if not h.contains(fire.position):
+			continue
+		match h.kind:
+			HazardScript.Kind.RAIN:
+				in_rain = true
+			HazardScript.Kind.WIND:
+				wind_target += h.dir * h.strength
+			HazardScript.Kind.COLD:
+				h.used = true
+				temp -= COLD_HIT
+				shake = 0.8
+				fire.chill()
+				hud.flash = 1.0
+				_popup(fire.position, "-%d°" % int(COLD_HIT), Color(0.65, 0.85, 1.0))
+				_burst(fire.position, Color(0.8, 0.92, 1.0, 0.9))
+				sfx.play("cold", -2.0)
+				_vibrate(70)
+	# Rüzgâr aniden değil, birkaç karede bastırır
+	wind_now = wind_now.lerp(wind_target, minf(1.0, delta * 5.0))
+	vel += wind_now * delta
+	fire.wind = wind_now
+	fire.wet = in_rain
+	if in_rain:
+		temp -= RAIN_DRAIN * delta
+		steam_timer -= delta
+		if steam_timer <= 0.0:
+			steam_timer = 0.12
+			_burst(fire.position + Vector2(0, -20), Color(0.75, 0.75, 0.8, 0.35), 4)
+
+	# Hareket
+	if pressing:
+		press_time += delta
+		if press_time > HOLD_DELAY:
+			var hold := minf(1.0, (press_time - HOLD_DELAY) * 2.5)
+			vel.y -= HOLD_THRUST * hold * delta
+			vel.x += randf_range(-1.0, 1.0) * HOLD_WOBBLE * delta
+			fire.flare = maxf(fire.flare, 0.5)
+	vel.y += GRAVITY * delta
+	vel.y = maxf(vel.y, -MAX_RISE)
+	vel.x += ((fire_home_x - fire.position.x) * CENTER_PULL - vel.x * X_DAMP) * delta
+	fire.position += vel * delta
+	fire.position.x = clampf(fire.position.x, 50.0, view.x - 50.0)
+
+	# Tavan ve zemin
+	var top := 170.0
+	if fire.position.y < top:
+		fire.position.y = top
+		vel.y = maxf(vel.y, 0.0)
+	if fire.position.y > ground_y - 30.0:
+		fire.position.y = ground_y - 30.0
+		vel.y = -absf(vel.y) * 0.25
+		temp -= GROUND_DRAIN * delta
+
+	_scroll(delta, speed)
+	_spawn(delta)
+	_spawn_hazard(delta)
+	_collide()
+
+	fire.heat = clampf(temp / 100.0, 0.0, 1.0)
+	if temp <= 0.0:
+		_die()
+
+
+func _scroll(delta: float, spd: float) -> void:
+	if state == State.PLAYING:
+		meters += spd * delta / PX_PER_METER
+	_ground_offset = fmod(_ground_offset + spd * delta, 80.0)
+	for i in range(woods.size() - 1, -1, -1):
+		var w := woods[i]
+		w.position.x -= spd * delta
+		if w.position.x < -80.0:
+			w.queue_free()
+			woods.remove_at(i)
+	for i in range(hazards.size() - 1, -1, -1):
+		var h := hazards[i]
+		h.position.x -= spd * delta
+		if h.right_edge() < -80.0:
+			h.queue_free()
+			hazards.remove_at(i)
+
+
+func _spawn(delta: float) -> void:
+	spawn_timer -= delta
+	if spawn_timer > 0.0:
+		return
+	var factor := SPEED_START / speed
+	spawn_timer = randf_range(0.65, 1.35) * lerpf(1.0, 1.25, 1.0 - factor)
+	var w: WoodScript = WoodScript.new()
+	world.add_child(w)
+	w.position.x = view.x + 60.0
+	# Sıcaklık düşükken kuru odun biraz daha sık (değişken ödül ama acımasız değil)
+	var wet_chance: float = WET_CHANCE
+	if temp < 30.0:
+		wet_chance -= 0.12
+	w.setup(randf() < wet_chance, randf_range(220.0, ground_y - 60.0))
+	woods.append(w)
+
+
+func _spawn_hazard(delta: float) -> void:
+	if meters < HAZARD_START_M:
+		return
+	hazard_timer -= delta
+	if hazard_timer > 0.0:
+		return
+	var progress := clampf(meters / 1500.0, 0.0, 1.0)
+	hazard_timer = randf_range(3.2, 5.5) * lerpf(1.0, 0.6, progress)
+	var h: HazardScript = HazardScript.new()
+	hazard_layer.add_child(h)
+	h.position.x = view.x + 40.0
+	var roll := randf()
+	if roll < 0.4:
+		h.setup_band(HazardScript.Kind.RAIN, randf_range(300.0, 480.0) + progress * 200.0, 170.0, ground_y)
+	elif roll < 0.75:
+		h.setup_band(HazardScript.Kind.WIND, randf_range(320.0, 440.0), 170.0, ground_y)
+		var up := -1.0 if randf() < 0.5 else 1.0
+		h.dir = Vector2(randf_range(-0.6, 0.25), up).normalized()
+		h.strength = randf_range(WIND_MIN, WIND_MAX) * lerpf(1.0, 1.15, progress)
+	else:
+		h.position.x = view.x + 80.0
+		h.setup_cold(randf_range(300.0, ground_y - 160.0))
+	hazards.append(h)
+	# Bant tipindeki bölgeler üst üste binmesin
+	hazard_timer += h.width / maxf(speed, 1.0) if h.kind != HazardScript.Kind.COLD else 0.0
+
+
+func _collide() -> void:
+	for i in range(woods.size() - 1, -1, -1):
+		var w := woods[i]
+		if w.position.distance_to(fire.position) < HIT_DIST:
+			if w.wet:
+				temp -= WET_COLD
+				bonus += WET_SCORE
+				shake = 0.5
+				_popup(w.position, "-%d°  +%d" % [int(WET_COLD), WET_SCORE], Color(0.6, 0.8, 1.0))
+				_burst(w.position, Color(0.75, 0.85, 1.0, 0.8))
+				sfx.play("hiss", -4.0)
+				_vibrate(40)
+			else:
+				temp = minf(100.0, temp + DRY_HEAT)
+				bonus += DRY_SCORE
+				fire.do_flare()
+				hud.flash = 1.0
+				_popup(w.position, "+%d°" % int(DRY_HEAT), Color(1.0, 0.75, 0.3))
+				_burst(w.position, Color(1.0, 0.6, 0.2, 1.0))
+				sfx.play("pickup", -3.0)
+				_vibrate(20)
+			w.queue_free()
+			woods.remove_at(i)
+
+
+# ---------------------------------------------------------------- efektler
+
+func _popup(pos: Vector2, text: String, col: Color) -> void:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 34)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	l.add_theme_constant_override("outline_size", 6)
+	l.position = pos + Vector2(-40, -70)
+	world.add_child(l)
+	var tw := l.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(l, "position:y", l.position.y - 70.0, 0.8)
+	tw.tween_property(l, "modulate:a", 0.0, 0.8).set_delay(0.2)
+	tw.chain().tween_callback(l.queue_free)
+
+
+func _burst(pos: Vector2, col: Color, amount: int = 18) -> void:
+	var p := CPUParticles2D.new()
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.amount = amount
+	p.lifetime = 0.6
+	p.spread = 180.0
+	p.initial_velocity_min = 80.0
+	p.initial_velocity_max = 220.0
+	p.gravity = Vector2(-200, 0)
+	p.scale_amount_min = 2.0
+	p.scale_amount_max = 5.0
+	p.color = col
+	world.add_child(p)
+	p.position = pos
+	p.emitting = true
+	get_tree().create_timer(1.0).timeout.connect(p.queue_free)
+
+
+func _vibrate(ms: int) -> void:
+	if OS.has_feature("mobile"):
+		Input.vibrate_handheld(ms)
+
+
+# ---------------------------------------------------------------- arka plan
+
+var _ground_offset := 0.0
+
+
+func _draw() -> void:
+	# Ateşin etrafı hafifçe aydınlanıyor; geri kalan karanlık
+	draw_rect(Rect2(Vector2.ZERO, view), Color(0.035, 0.03, 0.04))
+	var fp := fire.position + world.position
+	var heat := clampf(temp / 100.0, 0.0, 1.0)
+	for i in 6:
+		var r := (420.0 - i * 60.0) * (0.55 + heat * 0.45)
+		draw_circle(fp, r, Color(0.35, 0.14, 0.05, 0.035 + heat * 0.02))
+	# Zemin
+	var gy := ground_y + world.position.y
+	draw_rect(Rect2(0, gy, view.x, view.y - gy), Color(0.06, 0.045, 0.045))
+	draw_line(Vector2(0, gy), Vector2(view.x, gy), Color(0.4, 0.2, 0.1, 0.5), 2.0)
+	var x := -_ground_offset
+	while x < view.x:
+		var d := absf(x - fp.x)
+		var a := clampf(1.0 - d / 500.0, 0.05, 1.0) * 0.35
+		draw_line(Vector2(x, gy + 14), Vector2(x + 30, gy + 14), Color(0.6, 0.3, 0.15, a), 2.0)
+		x += 80.0
+
+
+func _load_best() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) == OK:
+		best = int(cfg.get_value("score", "best", 0))
+
+
+func _save_best() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("score", "best", best)
+	cfg.save(SAVE_PATH)

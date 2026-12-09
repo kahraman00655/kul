@@ -1,0 +1,207 @@
+extends Node2D
+## Oyuncu: küçük ateş. Görseli tamamen kodla çiziliyor (doku dosyası yok).
+
+## 0..1 arası sıcaklık oranı (main.gd her karede ayarlar)
+var heat: float = 1.0
+## Dokununca kısa süreli parlama, 0..1
+var flare: float = 0.0
+## Ölüm animasyonu için küçülme çarpanı
+var shrink: float = 1.0
+var dead: bool = false
+## Rüzgâr kuvveti (main.gd ayarlar): alev ve kıvılcımlar bu yöne eğilir
+var wind: Vector2 = Vector2.ZERO
+## Yağmurdayken cızırdar, rengi soluklaşır
+var wet: bool = false
+
+var _chill: float = 0.0
+var _ember_glow: float = 0.0
+var _smoke: CPUParticles2D
+
+var _t: float = 0.0
+var _jitter: float = 0.0
+var _glow: Sprite2D
+var _embers: CPUParticles2D
+
+
+func _ready() -> void:
+	_glow = Sprite2D.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.62, 0.25, 0.42))
+	g.set_color(1, Color(1.0, 0.25, 0.05, 0.0))
+	g.add_point(0.35, Color(1.0, 0.45, 0.12, 0.18))
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 256
+	tex.height = 256
+	_glow.texture = tex
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_glow.material = mat
+	_glow.show_behind_parent = true
+	add_child(_glow)
+
+	_embers = CPUParticles2D.new()
+	_embers.amount = 28
+	_embers.lifetime = 0.9
+	_embers.local_coords = false
+	_embers.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+	_embers.emission_sphere_radius = 10.0
+	_embers.direction = Vector2(-0.3, -1.0)
+	_embers.spread = 25.0
+	_embers.initial_velocity_min = 60.0
+	_embers.initial_velocity_max = 150.0
+	_embers.gravity = Vector2(-220.0, -40.0)
+	_embers.scale_amount_min = 2.0
+	_embers.scale_amount_max = 4.5
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 0.9, 0.5, 1.0))
+	ramp.set_color(1, Color(0.8, 0.15, 0.05, 0.0))
+	ramp.add_point(0.4, Color(1.0, 0.5, 0.1, 0.9))
+	_embers.color_ramp = ramp
+	_embers.position = Vector2(0, -10)
+	add_child(_embers)
+
+	# Sönünce yükselen ince duman
+	_smoke = CPUParticles2D.new()
+	_smoke.emitting = false
+	_smoke.amount = 30
+	_smoke.lifetime = 2.0
+	_smoke.local_coords = false
+	_smoke.direction = Vector2(0, -1)
+	_smoke.spread = 12.0
+	_smoke.initial_velocity_min = 30.0
+	_smoke.initial_velocity_max = 60.0
+	_smoke.gravity = Vector2(-90.0, -20.0)
+	_smoke.scale_amount_min = 6.0
+	_smoke.scale_amount_max = 14.0
+	var sramp := Gradient.new()
+	sramp.set_color(0, Color(0.5, 0.48, 0.47, 0.35))
+	sramp.set_color(1, Color(0.3, 0.3, 0.3, 0.0))
+	_smoke.color_ramp = sramp
+	add_child(_smoke)
+
+
+func reset() -> void:
+	dead = false
+	shrink = 1.0
+	flare = 0.0
+	heat = 1.0
+	_chill = 0.0
+	_ember_glow = 0.0
+	wind = Vector2.ZERO
+	wet = false
+	_embers.emitting = true
+	_smoke.emitting = false
+
+
+func do_flare() -> void:
+	flare = 1.0
+
+
+## Soğuk akım çarpınca alev bir an mavileşip büzülür
+func chill() -> void:
+	_chill = 1.0
+
+
+## Sönme: alev küçülür, kül parçacıkları savrulur.
+func extinguish() -> void:
+	dead = true
+	_embers.emitting = false
+	var ash := CPUParticles2D.new()
+	ash.one_shot = true
+	ash.explosiveness = 0.85
+	ash.amount = 70
+	ash.lifetime = 2.2
+	ash.local_coords = false
+	ash.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+	ash.emission_sphere_radius = 14.0
+	ash.direction = Vector2(0, -1)
+	ash.spread = 180.0
+	ash.initial_velocity_min = 30.0
+	ash.initial_velocity_max = 170.0
+	ash.gravity = Vector2(-60.0, 70.0)
+	ash.damping_min = 20.0
+	ash.damping_max = 60.0
+	ash.scale_amount_min = 2.0
+	ash.scale_amount_max = 5.0
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 0.55, 0.2, 1.0))
+	ramp.set_color(1, Color(0.35, 0.33, 0.32, 0.0))
+	ramp.add_point(0.15, Color(0.75, 0.7, 0.66, 1.0))
+	ash.color_ramp = ramp
+	get_parent().add_child(ash)
+	ash.global_position = global_position
+	ash.emitting = true
+	get_tree().create_timer(2.6).timeout.connect(ash.queue_free)
+
+	_smoke.emitting = true
+	get_tree().create_timer(1.4).timeout.connect(func() -> void: _smoke.emitting = false)
+	_ember_glow = 1.0
+	var tw2 := create_tween()
+	tw2.tween_interval(0.5)
+	tw2.tween_property(self, "_ember_glow", 0.0, 1.8)
+	var tw := create_tween()
+	tw.tween_property(self, "shrink", 0.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	flare = maxf(0.0, flare - delta * 3.0)
+	_chill = maxf(0.0, _chill - delta * 1.5)
+	_embers.gravity = Vector2(-220.0, -40.0) + wind * 0.35
+	# Düşük sıcaklıkta, yağmurda ve rüzgârda titreme artar
+	var shakiness := 0.06 + (1.0 - heat) * 0.35 + (0.12 if wet else 0.0) + minf(wind.length() / 6000.0, 0.15)
+	_jitter = lerpf(_jitter, randf_range(-1.0, 1.0) * shakiness, 0.35)
+
+	var s := _size()
+	_glow.scale = Vector2.ONE * s * (1.6 + flare * 0.8)
+	_glow.modulate.a = clampf(0.35 + heat * 0.75 + flare * 0.4, 0.0, 1.0) * shrink
+	_embers.modulate.a = clampf(0.3 + heat * 0.7 + flare, 0.0, 1.0)
+	queue_redraw()
+
+
+func _size() -> float:
+	return lerpf(0.42, 1.15, heat) * (1.0 + flare * 0.35) * (1.0 + _jitter) * (1.0 - _chill * 0.3) * shrink
+
+
+func _draw() -> void:
+	var s := _size()
+	if _ember_glow > 0.0:
+		# Sönmüş: geriye kalan küçük kor yavaşça kararır
+		var pulse := 0.75 + 0.25 * sin(_t * 7.0)
+		draw_circle(Vector2(0, 30), 9.0 * _ember_glow, Color(1.0, 0.3, 0.08, 0.25 * _ember_glow * pulse))
+		draw_circle(Vector2(0, 30), 4.0, Color(1.0, 0.4 * _ember_glow, 0.1, _ember_glow * pulse))
+	if s <= 0.01:
+		return
+	var lean := clampf(wind.x / 900.0, -1.2, 1.2)
+	var sway := sin(_t * 9.0) * 0.25 + sin(_t * 23.0) * 0.12 + _jitter * 2.0 + lean
+	var cold := clampf(1.0 - heat + _chill * 0.8 + (0.15 if wet else 0.0), 0.0, 1.0)
+	var outer := Color(1.0, 0.36 - cold * 0.15, 0.08, 0.92).lerp(Color(0.6, 0.12, 0.08, 0.9), cold * 0.6)
+	var mid := Color(1.0, 0.66, 0.18, 0.95).lerp(Color(0.95, 0.35, 0.1, 0.9), cold * 0.7)
+	var core := Color(1.0, 0.95, 0.78, 1.0).lerp(Color(1.0, 0.7, 0.35, 0.9), cold)
+	if _chill > 0.0:
+		var ice := Color(0.55, 0.8, 1.0, 0.95)
+		outer = outer.lerp(ice, _chill * 0.6)
+		mid = mid.lerp(ice, _chill * 0.5)
+		core = core.lerp(Color(0.9, 0.97, 1.0), _chill * 0.5)
+	var base_h := 50.0 * s
+	_flame(26.0 * s, base_h, sway, outer, 0.0)
+	_flame(18.0 * s, base_h * 0.7, sway * 0.8, mid, base_h - base_h * 0.7)
+	_flame(10.0 * s, base_h * 0.42, sway * 0.5, core, base_h - base_h * 0.42 + 2.0 * s)
+
+
+## Damla biçimli alev katmanı. Alt kısmı yuvarlak, ucu yukarıda.
+func _flame(w: float, h: float, sway: float, col: Color, y_off: float) -> void:
+	var pts := PackedVector2Array()
+	var n := 28
+	for i in n:
+		var t := TAU * float(i) / float(n)
+		var x := w * sin(t) * sin(t * 0.5)
+		var y := -h * cos(t)
+		var k := (h - y) / (2.0 * h)  # üstte 1, altta 0
+		x += sway * w * k * k
+		pts.append(Vector2(x, y + y_off))
+	draw_colored_polygon(pts, col)
