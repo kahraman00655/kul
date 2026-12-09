@@ -31,8 +31,8 @@ const CENTER_PULL := 3.0          # ateşi yatayda merkeze çeken yay
 const X_DAMP := 1.6
 
 const TEMP_START := 100.0
-const DECAY_BASE := 4.2           # saniyede sıcaklık kaybı
-const DECAY_MAX := 7.0
+const DECAY_BASE := 5.0           # saniyede sıcaklık kaybı
+const DECAY_MAX := 8.5
 const GROUND_DRAIN := 22.0        # yerdeyken ek kayıp
 const TAP_COST := 0.6             # her parlama biraz ısı yakar
 const DRY_HEAT := 17.0
@@ -991,9 +991,9 @@ func _spawn(delta: float) -> void:
 	if spawn_timer > 0.0:
 		return
 	var factor := SPEED_START / speed
-	spawn_timer = randf_range(1.0, 1.8) * lerpf(1.0, 1.4, 1.0 - factor)
+	spawn_timer = randf_range(1.7, 2.9) * lerpf(1.0, 1.4, 1.0 - factor)
 	# Ara sıra odunlar dizilim halinde gelir: yay, merdiven ya da düz sıra
-	if meters > 40.0 and randf() < 0.14:
+	if meters > 60.0 and randf() < 0.08:
 		_spawn_formation()
 		return
 	_add_wood(view.x + 60.0, randf_range(220.0, ground_y - 60.0), _pick_fuel(view.x + 60.0))
@@ -1008,7 +1008,7 @@ func _add_wood(x: float, y: float, kind: WoodScript.Fuel) -> void:
 
 
 func _spawn_formation() -> void:
-	var n := randi_range(4, 6)
+	var n := randi_range(3, 5)
 	var gap := 78.0
 	var y0 := randf_range(320.0, ground_y - 260.0)
 	var shape := randi() % 3
@@ -1077,9 +1077,9 @@ func _pick_fuel(x: float) -> WoodScript.Fuel:
 	var wet_p := (0.6 if raining else 0.08) + progress.wet_chance_delta()
 	var dry_p := 0.22 + progress.level("wood") * 0.03 + (0.12 if temp < 30.0 else 0.0)
 	var roll := randf()
-	if roll < 0.05:
+	if roll < 0.03:
 		return WoodScript.Fuel.COAL
-	if roll < 0.10:
+	if roll < 0.06:
 		return WoodScript.Fuel.RESIN
 	roll = randf()
 	if roll < maxf(0.03, wet_p):
