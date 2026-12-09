@@ -42,6 +42,7 @@ jobs:
           timeout 1500 godot --headless --install-android-build-template --export-debug "Android" build/kul.apk
           AAPT=$(find / -name aapt2 -type f -path "*36*" 2>/dev/null | head -1); [ -z "$AAPT" ] && AAPT=$(find / -name aapt2 -type f 2>/dev/null | head -1)
           "$AAPT" dump badging build/kul.apk | grep -E "^package|targetSdkVersion|sdkVersion" || true
+          "$AAPT" dump permissions build/kul.apk || true
           # İmza kontrolü: APK, depodaki sabit debug anahtarıyla imzalanmış olmalı
           SIGNER=$(find / -name apksigner -type f 2>/dev/null | head -1)
           "$SIGNER" verify --print-certs build/kul.apk | grep -i "SHA-256" | head -1
