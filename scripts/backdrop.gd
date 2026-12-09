@@ -249,6 +249,7 @@ func _draw() -> void:
 	draw_circle(mp, 40.0, Color(moon.r, moon.g, moon.b, 0.9))
 	draw_circle(mp + Vector2(12, -6), 36.0, Color(top.r, top.g, top.b, 0.55))
 
+	CrashlogScript.mark("arka plan katman")
 	# Siluet katmanları (uzaktan yakına), aralarında sis
 	var bases := [ground_y - 330.0, ground_y - 150.0, ground_y + 6.0]
 	for li in 3:
@@ -266,6 +267,7 @@ func _draw() -> void:
 	for i in 6:
 		draw_circle(light_pos, lr * (1.0 - i * 0.15), Color(1.0, 0.45, 0.15, 0.018 + light_heat * 0.012))
 
+	CrashlogScript.mark("arka plan zemin")
 	# Zemin
 	var g := _col("ground")
 	draw_rect(Rect2(0, ground_y, view.x, view.y - ground_y + 40.0), g)
@@ -278,6 +280,7 @@ func _draw() -> void:
 		draw_line(Vector2(x + 44, ground_y + 38), Vector2(x + 58, ground_y + 38), Color(0.6, 0.3, 0.15, a * 0.6), 2.0)
 		x += 80.0
 
+	CrashlogScript.mark("arka plan parçacık")
 	_draw_ambient()
 
 
@@ -288,12 +291,20 @@ func _draw_layer(data: Dictionary, base: float, off: float, col: Color, shape: S
 		var x0 := -o + rep * TILE
 		if x0 > view.x or x0 + TILE < 0.0:
 			continue
+		# Sırt çizgisi ile zemin arası şerit üçgenlerle doğrudan çizilir.
+		# (draw_colored_polygon her karede üçgenleme yapar; bazı cihazlarda çökmeye yol açtı.)
+		var bottom := ground_y + 40.0
 		var pts := PackedVector2Array()
+		var idx := PackedInt32Array()
 		for i in h.size():
-			pts.append(Vector2(x0 + i * STEP, base - h[i]))
-		pts.append(Vector2(x0 + TILE, ground_y + 2.0))
-		pts.append(Vector2(x0, ground_y + 2.0))
-		draw_colored_polygon(pts, col)
+			var x := x0 + i * STEP
+			var y := minf(base - h[i], bottom - 1.0)
+			pts.append(Vector2(x, y))
+			pts.append(Vector2(x, bottom))
+			if i > 0:
+				var k := (i - 1) * 2
+				idx.append_array([k, k + 1, k + 2, k + 1, k + 3, k + 2])
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, PackedColorArray([col]))
 		for pr: Dictionary in data["props"]:
 			var px: float = x0 + pr["x"]
 			if px < -200.0 or px > view.x + 200.0:
@@ -339,7 +350,7 @@ func _draw_pine(x: float, gy: float, ht: float, col: Color) -> void:
 		var tb := gy - ht * (0.12 + tier * 0.26)
 		var tw := w * (1.0 - tier * 0.25)
 		var tt := tb - ht * 0.42
-		draw_colored_polygon(PackedVector2Array([Vector2(x - tw, tb), Vector2(x + tw, tb), Vector2(x, tt)]), col)
+		draw_primitive(PackedVector2Array([Vector2(x - tw, tb), Vector2(x + tw, tb), Vector2(x, tt)]), PackedColorArray([col, col, col]), PackedVector2Array())
 
 
 func _draw_tree(x: float, gy: float, s: float, col: Color) -> void:
