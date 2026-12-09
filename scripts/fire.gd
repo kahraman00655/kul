@@ -8,6 +8,7 @@ const SKINS := [
 	{"name": "Mavi", "unlock": 400, "outer": Color(0.18, 0.45, 1.0), "mid": Color(0.45, 0.75, 1.0), "core": Color(0.92, 0.97, 1.0), "glow": Color(0.35, 0.6, 1.4), "spark": Color(0.5, 0.8, 1.0)},
 	{"name": "Mor", "unlock": 700, "outer": Color(0.62, 0.2, 0.95), "mid": Color(0.88, 0.5, 1.0), "core": Color(1.0, 0.9, 1.0), "glow": Color(0.85, 0.45, 1.3), "spark": Color(0.9, 0.5, 1.0)},
 	{"name": "Kıvılcım", "unlock": 1500, "outer": Color(1.0, 0.3, 0.12), "mid": Color(1.0, 0.75, 0.3), "core": Color(1.0, 1.0, 0.95), "glow": Color(1.2, 0.8, 0.5), "spark": Color(1.0, 0.8, 0.35), "rain": true},
+	{"name": "Zümrüt", "unlock": 0, "outer": Color(0.05, 0.75, 0.45), "mid": Color(0.4, 1.0, 0.65), "core": Color(0.92, 1.0, 0.95), "glow": Color(0.4, 1.3, 0.75), "spark": Color(0.5, 1.0, 0.7)},
 ]
 
 var skin: int = 0
@@ -25,6 +26,7 @@ var wind: Vector2 = Vector2.ZERO
 var wet: bool = false
 
 var _spark_rain: bool = false
+var _tweens: Array[Tween] = []
 var _chill: float = 0.0
 var _ember_glow: float = 0.0
 var _smoke: CPUParticles2D
@@ -112,6 +114,10 @@ func set_skin(i: int) -> void:
 
 
 func reset() -> void:
+	for tw in _tweens:
+		if tw.is_valid():
+			tw.kill()
+	_tweens.clear()
 	dead = false
 	shrink = 1.0
 	flare = 0.0
@@ -168,9 +174,11 @@ func extinguish() -> void:
 	get_tree().create_timer(1.4).timeout.connect(func() -> void: _smoke.emitting = false)
 	_ember_glow = 1.0
 	var tw2 := create_tween()
+	_tweens.append(tw2)
 	tw2.tween_interval(0.5)
 	tw2.tween_property(self, "_ember_glow", 0.0, 1.8)
 	var tw := create_tween()
+	_tweens.append(tw)
 	tw.tween_property(self, "shrink", 0.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 

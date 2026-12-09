@@ -12,6 +12,7 @@ const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
 const ProgressScript := preload("res://scripts/progress.gd")
 const MenuScript := preload("res://scripts/menu.gd")
 const ShardScript := preload("res://scripts/shard.gd")
+const ServicesScript := preload("res://scripts/services.gd")
 
 enum State { READY, PLAYING, DEAD }
 
@@ -99,6 +100,17 @@ var stats := {}
 var wet_taken := false
 var memory_dropped := -1
 var shard: ShardScript = null
+var services: ServicesScript
+var shield_hits := 0
+var calm := false
+var revived := false
+var ad_revive_used := false
+var awaiting_revive := false
+var revive_timer := 0.0
+var revive_box: VBoxContainer
+var revive_label: Label
+var revive_btn_item: Button
+var revive_btn_ad: Button
 
 const SAVE_PATH := "user://kul_save.cfg"
 
@@ -170,6 +182,12 @@ func _ready() -> void:
 	menu.progress = progress
 	menu.sfx = sfx
 	menu.changed.connect(_refresh_ready_text)
+	services = ServicesScript.new()
+	add_child(services)
+	menu.services = services
+	services.ad_finished.connect(_on_ad_finished)
+	services.purchase_finished.connect(_on_purchase_finished)
+	_build_revive_box()
 
 	_on_resize()
 	if autoplay:
@@ -178,6 +196,10 @@ func _ready() -> void:
 		menu.open_panel("upgrades")
 		menu._buy("decay")
 		menu.open_panel("tasks")
+		progress.buy_power("shield")
+		progress.toggle_equip("shield")
+		menu.open_panel("shop")
+		menu.open_panel("pass")
 		menu.close()
 		print("AUTOPLAY menus ok, decay level=", progress.level("decay"))
 	_enter_ready()
@@ -219,9 +241,12 @@ func _on_resize() -> void:
 	center_label.position.y = view.y * 0.2
 	hint_label.position.y = view.y * 0.2 + 110.0
 	banner_label.position.y = view.y * 0.3
-	picker.position = Vector2(0, view.y - 350.0)
+	picker.position = Vector2(0, view.y - 390.0)
 	if menu:
 		menu.layout(view, top_inset)
+	if revive_box:
+		revive_box.size = Vector2(520, 0)
+		revive_box.position = Vector2((view.x - 520.0) * 0.5, view.y * 0.56)
 	picker.size = Vector2(view.x, 170.0)
 
 
@@ -241,6 +266,8 @@ func _on_theme_changed(theme_name: String) -> void:
 
 func _enter_ready() -> void:
 	state = State.READY
+	awaiting_revive = false
+	revive_box.hide()
 	for w in woods:
 		w.queue_free()
 	woods.clear()
@@ -298,6 +325,18 @@ func _start() -> void:
 	picker.hide()
 	menu.show_buttons(false)
 	menu.close()
+	var active := progress.consume_equipped()
+	shield_hits = 2 if active.has("shield") else 0
+	calm = active.has("calm")
+	revived = false
+	ad_revive_used = false
+	var notes := PackedStringArray()
+	if shield_hits > 0:
+		notes.append("Kalkan açık")
+	if calm:
+		notes.append("Rüzgâr yavaş")
+	if notes.size() > 0:
+		_popup(fire.position + Vector2(-90, -120), " · ".join(notes), Color(1.0, 0.85, 0.6))
 
 
 func _die() -> void:
@@ -308,6 +347,29 @@ func _die() -> void:
 	fire.extinguish()
 	sfx.play("die", 0.0, 0.03)
 	_vibrate(120)
+	center_label.text = "Söndün"
+	center_label.show()
+	var has_item := int(progress.inventory["revive"]) > 0
+	var can_ad := not ad_revive_used
+	if not revived and (has_item or can_ad):
+		awaiting_revive = true
+		revive_timer = 6.0
+		revive_btn_item.visible = has_item
+		revive_btn_item.text = "Koruma kullan (%d)" % int(progress.inventory["revive"])
+		revive_btn_ad.visible = can_ad
+		revive_box.show()
+		hint_label.text = "Skor: %d" % _score()
+		hint_label.show()
+		if autoplay and has_item:
+			_use_revive_item()
+	else:
+		_finalize_run()
+
+
+func _finalize_run() -> void:
+	awaiting_revive = false
+	revive_box.hide()
+	dead_time = minf(dead_time, 0.3)
 	var score := _score()
 	var old_best := best
 	var new_best := score > best
@@ -328,6 +390,83 @@ func _die() -> void:
 	hint_label.text = lines + unlocked_msg + "\n\nTekrar için dokun"
 	center_label.show()
 	hint_label.show()
+
+
+func _build_revive_box() -> void:
+	revive_box = VBoxContainer.new()
+	revive_box.theme = menu.theme
+	revive_box.add_theme_constant_override("separation", 16)
+	ui_layer.add_child(revive_box)
+	revive_label = Label.new()
+	revive_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	revive_label.add_theme_font_size_override("font_size", 30)
+	revive_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.78))
+	revive_box.add_child(revive_label)
+	revive_btn_item = Button.new()
+	revive_btn_item.custom_minimum_size = Vector2(0, 84)
+	revive_btn_item.focus_mode = Control.FOCUS_NONE
+	revive_btn_item.pressed.connect(_use_revive_item)
+	revive_box.add_child(revive_btn_item)
+	revive_btn_ad = Button.new()
+	revive_btn_ad.text = "Reklam izle, devam et"
+	revive_btn_ad.custom_minimum_size = Vector2(0, 84)
+	revive_btn_ad.focus_mode = Control.FOCUS_NONE
+	revive_btn_ad.pressed.connect(_revive_with_ad)
+	revive_box.add_child(revive_btn_ad)
+	revive_box.hide()
+
+
+func _revive_with_ad() -> void:
+	ad_revive_used = true
+	awaiting_revive = false
+	revive_box.hide()
+	services.show_rewarded_ad("revive")
+
+
+func _use_revive_item() -> void:
+	if progress.use_revive():
+		_revive()
+
+
+func _revive() -> void:
+	revived = true
+	awaiting_revive = false
+	revive_box.hide()
+	center_label.hide()
+	hint_label.hide()
+	for h in hazards:
+		h.queue_free()
+	hazards.clear()
+	hazard_timer = 3.0
+	state = State.PLAYING
+	fire.reset()
+	fire.set_skin(skin)
+	fire.position = Vector2(fire_home_x, view.y * 0.45)
+	vel = Vector2.ZERO
+	temp = minf(60.0, temp_max)
+	fire.do_flare()
+	sfx.play("pickup", 0.0, 0.0)
+	_popup(fire.position + Vector2(-60, -110), "Yeniden alevlendin!", Color(1.0, 0.85, 0.5))
+
+
+func _on_ad_finished(placement: String, rewarded: bool) -> void:
+	if placement == "revive":
+		if rewarded and state == State.DEAD:
+			_revive()
+		elif state == State.DEAD:
+			_finalize_run()
+	elif placement == "kor" and rewarded:
+		progress.reward_kor_ad()
+		menu.refresh()
+		_refresh_ready_text()
+
+
+func _on_purchase_finished(product_id: String, ok: bool) -> void:
+	if ok:
+		progress.grant_iap(product_id)
+		sfx.play("pickup", 0.0, 0.0)
+	menu.refresh()
+	_refresh_ready_text()
 
 
 func _score() -> int:
@@ -367,7 +506,10 @@ func _on_press() -> void:
 		State.PLAYING:
 			_tap()
 		State.DEAD:
-			if dead_time > 0.8:
+			if awaiting_revive:
+				if dead_time > 0.8 and not services.is_busy():
+					_finalize_run()
+			elif dead_time > 0.8:
 				_enter_ready()
 
 
@@ -411,7 +553,7 @@ func _autoplay_step() -> void:
 			if _autoplay_runs > 0 and meters < 1000.0 and temp < 25.0:
 				temp = 60.0
 		State.DEAD:
-			if dead_time > 1.0:
+			if dead_time > 1.0 and not awaiting_revive:
 				_autoplay_runs += 1
 				print("AUTOPLAY run over: score=%d meters=%d theme=%s" % [_score(), int(meters), backdrop.current_name()])
 				_on_press()
@@ -438,6 +580,11 @@ func _process(delta: float) -> void:
 			_update_play(delta)
 		State.DEAD:
 			dead_time += delta
+			if awaiting_revive and not services.is_busy():
+				revive_timer -= delta
+				revive_label.text = "Devam etmek ister misin? %d" % int(ceilf(revive_timer))
+				if revive_timer <= 0.0:
+					_finalize_run()
 			_scroll(delta, speed * maxf(0.0, 1.0 - dead_time * 1.5))
 
 	shake = maxf(0.0, shake - delta * 3.0)
@@ -470,9 +617,11 @@ func _update_play(delta: float) -> void:
 			HazardScript.Kind.RAIN:
 				in_rain = true
 			HazardScript.Kind.WIND:
-				wind_target += h.dir * h.strength * progress.wind_mult()
+				wind_target += h.dir * h.strength * progress.wind_mult() * (0.5 if calm else 1.0)
 			HazardScript.Kind.COLD:
 				h.used = true
+				if _shield_blocks(h.position):
+					continue
 				temp -= COLD_HIT
 				shake = 0.8
 				fire.chill()
@@ -596,6 +745,16 @@ func _spawn_hazard(delta: float) -> void:
 
 
 ## Skor eşiğine ulaşınca anı parçası düşer; kaçırılırsa bir sonraki turda yine gelir
+func _shield_blocks(pos: Vector2) -> bool:
+	if shield_hits <= 0:
+		return false
+	shield_hits -= 1
+	_popup(pos + Vector2(-50, -60), "Kalkan!", Color(1.0, 0.9, 0.5))
+	_burst(fire.position, Color(1.0, 0.85, 0.4, 0.9), 24)
+	sfx.play("flare", -4.0, 0.0)
+	return true
+
+
 func _update_memory() -> void:
 	if shard == null:
 		var mi := progress.next_memory(_score(), memory_dropped)
@@ -633,7 +792,8 @@ func _collide() -> void:
 		var w := woods[i]
 		if w.position.distance_to(fire.position) < HIT_DIST:
 			if w.wet:
-				temp -= WET_COLD
+				if not _shield_blocks(w.position):
+					temp -= WET_COLD
 				bonus += WET_SCORE
 				if not wet_taken:
 					wet_taken = true

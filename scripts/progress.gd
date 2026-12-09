@@ -29,6 +29,27 @@ const CHALLENGES := [
 	{"id": "cold", "fmt": "Bir turda %d buz akımından kaç", "stat": "cold_dodged", "kind": "run", "day": 3, "week": 8},
 	{"id": "score", "fmt": "Bir turda %d skor yap", "stat": "score", "kind": "run", "day": 300, "week": 900},
 ]
+## Tek kullanımlık güçler (Kor ile alınır)
+const POWERS := [
+	{"id": "shield", "name": "Sıcaklık kalkanı", "desc": "Turun ilk 2 soğuk darbesini (ıslak odun, buz) engeller", "price": 80, "equip": true},
+	{"id": "calm", "name": "Rüzgâr yavaşlatma", "desc": "Bu turda rüzgâr yarı güçte eser", "price": 60, "equip": true},
+	{"id": "revive", "name": "Sönmeme koruması", "desc": "Sönünce bir kez 60° ile devam et", "price": 150, "equip": false},
+]
+
+## Gerçek parayla satılacak ürünler. "id"ler Play Console'daki ürün kimlikleriyle aynı olmalı.
+const IAP := [
+	{"id": "kor_500", "name": "500 Kor", "kor": 500, "price_hint": "29,99 TL"},
+	{"id": "kor_1500", "name": "1500 Kor", "kor": 1500, "price_hint": "69,99 TL"},
+	{"id": "kor_4000", "name": "4000 Kor", "kor": 4000, "price_hint": "149,99 TL"},
+	{"id": "pass_premium", "name": "Kor Yolu Premium", "kor": 0, "price_hint": "99,99 TL"},
+]
+
+const PASS_TIERS := 25
+const PASS_XP := 300        # bir kademe için gereken skor
+const PREMIUM_SKIN := 5     # Kor Yolu premium son ödülü
+const AD_KOR := 30          # ödüllü reklam başına Kor
+const ADS_PER_DAY := 3
+
 const DAILY_REWARD := 60
 const WEEKLY_REWARD := 200
 
@@ -40,6 +61,14 @@ var levels := {"start": 0, "decay": 0, "wood": 0, "wind": 0}
 var skins_owned: Array = [0]
 var daily := {"key": "", "progress": 0, "done": false}
 var weekly := {"key": "", "progress": 0, "done": false}
+var inventory := {"shield": 0, "calm": 0, "revive": 1}
+var equipped := {"shield": false, "calm": false}
+var pass_xp := 0
+var pass_premium := false
+var pass_claimed_free: Array = []
+var pass_claimed_prem: Array = []
+var ad_day := ""
+var ads_today := 0
 
 
 func load_data() -> void:
@@ -60,6 +89,20 @@ func load_data() -> void:
 	for i in legacy.size():
 		if best >= legacy[i] and not skins_owned.has(i):
 			skins_owned.append(i)
+	var inv: Dictionary = cfg.get_value("shop", "inventory", inventory)
+	for k in inventory.keys():
+		inventory[k] = int(inv.get(k, inventory[k]))
+	var eq: Dictionary = cfg.get_value("shop", "equipped", equipped)
+	for k in equipped.keys():
+		equipped[k] = bool(eq.get(k, false))
+	pass_xp = int(cfg.get_value("pass", "xp", 0))
+	pass_premium = bool(cfg.get_value("pass", "premium", false))
+	pass_claimed_free = cfg.get_value("pass", "free", [])
+	pass_claimed_prem = cfg.get_value("pass", "prem", [])
+	ad_day = str(cfg.get_value("shop", "ad_day", ""))
+	ads_today = int(cfg.get_value("shop", "ads_today", 0))
+	if pass_premium and not skins_owned.has(PREMIUM_SKIN) and pass_claimed_prem.has(PASS_TIERS):
+		skins_owned.append(PREMIUM_SKIN)
 	daily = cfg.get_value("tasks", "daily", daily)
 	weekly = cfg.get_value("tasks", "weekly", weekly)
 	if not skins_owned.has(skin):
@@ -77,6 +120,14 @@ func save() -> void:
 	cfg.set_value("kor", "levels", levels)
 	cfg.set_value("tasks", "daily", daily)
 	cfg.set_value("tasks", "weekly", weekly)
+	cfg.set_value("shop", "inventory", inventory)
+	cfg.set_value("shop", "equipped", equipped)
+	cfg.set_value("shop", "ad_day", ad_day)
+	cfg.set_value("shop", "ads_today", ads_today)
+	cfg.set_value("pass", "xp", pass_xp)
+	cfg.set_value("pass", "premium", pass_premium)
+	cfg.set_value("pass", "free", pass_claimed_free)
+	cfg.set_value("pass", "prem", pass_claimed_prem)
 	cfg.save(SAVE_PATH)
 
 
@@ -214,8 +265,129 @@ func finish_run(score: int, stats: Dictionary) -> PackedStringArray:
 			lines.append("%s görev tamam! +%d Kor" % [p[4], p[3]])
 	kor += earned
 	kor_lifetime += earned
+	pass_xp += score
 	if score > best:
 		best = score
 	save()
 	lines.insert(0, "+%d Kor" % earned)
 	return lines
+
+
+# ------------------------------------------------------------ güçler
+
+func power_def(id: String) -> Dictionary:
+	for p: Dictionary in POWERS:
+		if p["id"] == id:
+			return p
+	return {}
+
+
+func buy_power(id: String) -> bool:
+	var price := int(power_def(id).get("price", 999999))
+	if kor < price:
+		return false
+	kor -= price
+	inventory[id] = int(inventory[id]) + 1
+	save()
+	return true
+
+
+func toggle_equip(id: String) -> void:
+	if not equipped.has(id):
+		return
+	equipped[id] = not bool(equipped[id]) and int(inventory[id]) > 0
+	save()
+
+
+## Tur başında takılı güçleri harcar. Dönüş: bu turda etkin olanlar
+func consume_equipped() -> Dictionary:
+	var active := {}
+	for id in equipped.keys():
+		if bool(equipped[id]) and int(inventory[id]) > 0:
+			inventory[id] = int(inventory[id]) - 1
+			active[id] = true
+			if int(inventory[id]) == 0:
+				equipped[id] = false
+	save()
+	return active
+
+
+func use_revive() -> bool:
+	if int(inventory["revive"]) <= 0:
+		return false
+	inventory["revive"] = int(inventory["revive"]) - 1
+	save()
+	return true
+
+
+# ------------------------------------------------------------ reklam ve satın alma
+
+func can_watch_kor_ad() -> bool:
+	if ad_day != _day_key():
+		ad_day = _day_key()
+		ads_today = 0
+	return ads_today < ADS_PER_DAY
+
+
+func reward_kor_ad() -> void:
+	can_watch_kor_ad()
+	ads_today += 1
+	kor += AD_KOR
+	save()
+
+
+func grant_iap(id: String) -> void:
+	for p: Dictionary in IAP:
+		if p["id"] == id:
+			kor += int(p["kor"])
+	if id == "pass_premium":
+		pass_premium = true
+	save()
+
+
+# ------------------------------------------------------------ Kor Yolu
+
+func pass_tier() -> int:
+	return mini(PASS_TIERS, int(pass_xp / PASS_XP))
+
+
+func pass_reward(tier: int, premium: bool) -> Dictionary:
+	if premium:
+		if tier == PASS_TIERS:
+			return {"type": "skin", "skin": PREMIUM_SKIN, "label": "Zümrüt alev"}
+		if tier % 3 == 0:
+			var pid: String = ["shield", "calm", "revive"][(tier / 3) % 3]
+			return {"type": "power", "id": pid, "count": 2, "label": "2 × " + str(power_def(pid)["name"])}
+		return {"type": "kor", "amount": 40 + tier * 8, "label": "%d Kor" % (40 + tier * 8)}
+	if tier % 5 == 0:
+		var pid: String = ["shield", "calm", "revive"][(tier / 5) % 3]
+		return {"type": "power", "id": pid, "count": 1, "label": str(power_def(pid)["name"])}
+	return {"type": "kor", "amount": 20 + tier * 4, "label": "%d Kor" % (20 + tier * 4)}
+
+
+func can_claim(tier: int, premium: bool) -> bool:
+	if tier > pass_tier():
+		return false
+	if premium:
+		return pass_premium and not pass_claimed_prem.has(tier)
+	return not pass_claimed_free.has(tier)
+
+
+func claim(tier: int, premium: bool) -> bool:
+	if not can_claim(tier, premium):
+		return false
+	var rw := pass_reward(tier, premium)
+	match rw["type"]:
+		"kor":
+			kor += int(rw["amount"])
+		"power":
+			inventory[rw["id"]] = int(inventory[rw["id"]]) + int(rw["count"])
+		"skin":
+			if not skins_owned.has(int(rw["skin"])):
+				skins_owned.append(int(rw["skin"]))
+	if premium:
+		pass_claimed_prem.append(tier)
+	else:
+		pass_claimed_free.append(tier)
+	save()
+	return true

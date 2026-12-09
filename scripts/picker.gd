@@ -2,7 +2,7 @@ extends Control
 ## Başlangıç ekranındaki alev seçici. Kilitli alevler gereken skoru gösterir.
 
 const FireScript := preload("res://scripts/fire.gd")
-const SLOT := 128.0
+const SLOT := 112.0
 const ProgressScript := preload("res://scripts/progress.gd")
 
 var selected: int = 0
@@ -47,10 +47,10 @@ func _draw() -> void:
 		var c := Vector2(x0 + SLOT * (i + 0.5), 62.0)
 		var open := is_unlocked(i)
 		if i == selected:
-			draw_circle(c, 54.0, Color(1.0, 0.8, 0.5, 0.10))
-			draw_arc(c, 54.0, 0.0, TAU, 40, Color(1.0, 0.85, 0.6, 0.8), 3.0)
+			draw_circle(c, 50.0, Color(1.0, 0.8, 0.5, 0.10))
+			draw_arc(c, 50.0, 0.0, TAU, 40, Color(1.0, 0.85, 0.6, 0.8), 3.0)
 		else:
-			draw_arc(c, 50.0, 0.0, TAU, 40, Color(1, 1, 1, 0.12), 2.0)
+			draw_arc(c, 46.0, 0.0, TAU, 40, Color(1, 1, 1, 0.12), 2.0)
 		var a := 1.0 if open else 0.22
 		var sway := sin(_t * 6.0 + i) * 0.2
 		var co: Color = sk["outer"]
@@ -59,9 +59,12 @@ func _draw() -> void:
 		_flame(c + Vector2(0, 4), 20.0, 34.0, sway, Color(co, a))
 		_flame(c + Vector2(0, 4 + 34.0 * 0.3), 13.0, 34.0 * 0.7, sway * 0.8, Color(cm, a))
 		_flame(c + Vector2(0, 4 + 34.0 * 0.58), 7.0, 34.0 * 0.42, sway * 0.5, Color(cc, a))
-		var label: String = sk["name"] if open else "Anı %d" % _memory_score(i)
+		var label: String = sk["name"]
+		if not open:
+			var ms := _memory_score(i)
+			label = "Anı %d" % ms if ms > 0 else "Kor Yolu"
 		var col := Color(1.0, 0.9, 0.78, 0.9 if open else 0.45)
-		draw_string(_font, Vector2(c.x - SLOT * 0.5, 146.0), label, HORIZONTAL_ALIGNMENT_CENTER, SLOT, 22, col)
+		draw_string(_font, Vector2(c.x - SLOT * 0.5, 146.0), label, HORIZONTAL_ALIGNMENT_CENTER, SLOT, 20, col)
 
 
 func _memory_score(skin_i: int) -> int:

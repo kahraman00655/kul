@@ -10,8 +10,9 @@ const EMBER := Color(1.0, 0.55, 0.2)
 
 var progress: ProgressScript  # main.gd verir
 var sfx  # sfx.gd örneği
+var services  # services.gd örneği
 
-var _buttons: HBoxContainer
+var _buttons: GridContainer
 var _overlay: ColorRect
 var _box: VBoxContainer
 var _open := ""
@@ -22,13 +23,16 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = _make_theme()
 
-	_buttons = HBoxContainer.new()
-	_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	_buttons = GridContainer.new()
+	_buttons.columns = 2
 	_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_buttons.add_theme_constant_override("separation", 24)
+	_buttons.add_theme_constant_override("h_separation", 20)
+	_buttons.add_theme_constant_override("v_separation", 16)
 	add_child(_buttons)
-	_buttons.add_child(_btn("Yükseltmeler", func() -> void: open_panel("upgrades"), Vector2(300, 84)))
-	_buttons.add_child(_btn("Görevler", func() -> void: open_panel("tasks"), Vector2(240, 84)))
+	_buttons.add_child(_btn("Yükseltmeler", func() -> void: open_panel("upgrades"), Vector2(300, 74)))
+	_buttons.add_child(_btn("Görevler", func() -> void: open_panel("tasks"), Vector2(300, 74)))
+	_buttons.add_child(_btn("Mağaza", func() -> void: open_panel("shop"), Vector2(300, 74)))
+	_buttons.add_child(_btn("Kor Yolu", func() -> void: open_panel("pass"), Vector2(300, 74)))
 
 	_overlay = ColorRect.new()
 	_overlay.color = Color(0.02, 0.015, 0.02, 0.93)
@@ -42,17 +46,26 @@ func _ready() -> void:
 	margin.add_theme_constant_override("margin_top", 110)
 	margin.add_theme_constant_override("margin_bottom", 60)
 	_overlay.add_child(margin)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 16)
+	margin.add_child(outer)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(scroll)
 	_box = VBoxContainer.new()
+	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_box.add_theme_constant_override("separation", 18)
-	margin.add_child(_box)
+	scroll.add_child(_box)
+	outer.add_child(_btn("Geri", close, Vector2(0, 84)))
 
 
 func layout(view: Vector2, top_inset: float) -> void:
 	_overlay.position = Vector2.ZERO
 	_overlay.size = view
 	(_overlay.get_child(0) as MarginContainer).add_theme_constant_override("margin_top", int(90 + top_inset))
-	_buttons.size = Vector2(view.x, 84)
-	_buttons.position = Vector2(0, view.y - 150.0)
+	_buttons.size = Vector2(620, 164)
+	_buttons.position = Vector2((view.x - 620.0) * 0.5, view.y - 200.0)
 
 
 func show_buttons(on: bool) -> void:
@@ -79,15 +92,15 @@ func open_panel(which: String) -> void:
 func _rebuild() -> void:
 	for c in _box.get_children():
 		c.queue_free()
-	if _open == "upgrades":
-		_build_upgrades()
-	else:
-		_build_tasks()
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_box.add_child(spacer)
-	var back := _btn("Geri", close, Vector2(0, 84))
-	_box.add_child(back)
+	match _open:
+		"upgrades":
+			_build_upgrades()
+		"tasks":
+			_build_tasks()
+		"shop":
+			_build_shop()
+		"pass":
+			_build_pass()
 
 
 func _build_upgrades() -> void:
@@ -108,10 +121,7 @@ func _build_upgrades() -> void:
 		var d := _label(u["desc"], 21, Color(INK, 0.65), false, HORIZONTAL_ALIGNMENT_LEFT)
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(d)
-		var pips := ""
-		for i in ProgressScript.MAX_LEVEL:
-			pips += "● " if i < lv else "○ "
-		v.add_child(_label(pips.strip_edges(), 24, EMBER, false, HORIZONTAL_ALIGNMENT_LEFT))
+		v.add_child(_level_bar(lv, ProgressScript.MAX_LEVEL))
 		var txt := "Tam" if lv >= ProgressScript.MAX_LEVEL else "%d Kor" % progress.cost(id)
 		var b := _btn(txt, func() -> void: _buy(id), Vector2(150, 76))
 		b.disabled = not progress.can_buy(id)
@@ -165,7 +175,150 @@ func _task_row(title: String, def: Dictionary, which: String, st: Dictionary, re
 	_box.add_child(row)
 
 
+func _build_shop() -> void:
+	_box.add_child(_label("Mağaza", 52, INK, true))
+	_box.add_child(_label("Kor: %d" % progress.kor, 28, EMBER))
+	if services and services.test_mode:
+		var tm := _label("Test modu: ödeme alınmaz, reklamlar sahte", 20, Color(INK, 0.5))
+		_box.add_child(tm)
+	_box.add_child(_label("Güçler", 34, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
+	for pw: Dictionary in ProgressScript.POWERS:
+		var id: String = pw["id"]
+		var row := _row()
+		var h: HBoxContainer = row.get_child(0)
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(v)
+		v.add_child(_label("%s  (elinde %d)" % [pw["name"], int(progress.inventory[id])], 28, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
+		var d := _label(pw["desc"], 21, Color(INK, 0.65), false, HORIZONTAL_ALIGNMENT_LEFT)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(d)
+		if bool(pw["equip"]):
+			var on: bool = progress.equipped[id]
+			var eb := _btn("Sonraki turda: açık" if on else "Sonraki turda: kapalı", func() -> void: _equip(id), Vector2(0, 56))
+			eb.add_theme_font_size_override("font_size", 22)
+			eb.disabled = int(progress.inventory[id]) <= 0
+			v.add_child(eb)
+		var b := _btn("%d Kor" % int(pw["price"]), func() -> void: _buy_power(id), Vector2(150, 76))
+		b.disabled = progress.kor < int(pw["price"])
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(b)
+		_box.add_child(row)
+
+	_box.add_child(_label("Ücretsiz Kor", 34, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
+	var arow := _row()
+	var ah: HBoxContainer = arow.get_child(0)
+	var al := _label("Reklam izle, +%d Kor kazan (günde %d kez)" % [ProgressScript.AD_KOR, ProgressScript.ADS_PER_DAY], 24, INK, false, HORIZONTAL_ALIGNMENT_LEFT)
+	al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ah.add_child(al)
+	var ab := _btn("İzle", func() -> void: services.show_rewarded_ad("kor"), Vector2(150, 76))
+	ab.disabled = not progress.can_watch_kor_ad() or services == null
+	ah.add_child(ab)
+	_box.add_child(arow)
+
+	_box.add_child(_label("Kor paketleri", 34, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
+	for it: Dictionary in ProgressScript.IAP:
+		var pid: String = it["id"]
+		if pid == "pass_premium":
+			continue
+		var row := _row()
+		var h: HBoxContainer = row.get_child(0)
+		var l := _label(it["name"], 30, INK, true, HORIZONTAL_ALIGNMENT_LEFT)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(l)
+		h.add_child(_btn(it["price_hint"], func() -> void: services.purchase(pid), Vector2(200, 76)))
+		_box.add_child(row)
+
+
+func _build_pass() -> void:
+	_box.add_child(_label("Kor Yolu", 52, INK, true))
+	var tier: int = progress.pass_tier()
+	var into := progress.pass_xp - tier * ProgressScript.PASS_XP
+	var sub := "Kademe %d / %d" % [tier, ProgressScript.PASS_TIERS]
+	if tier < ProgressScript.PASS_TIERS:
+		sub += "   ·   sonraki: %d / %d skor" % [into, ProgressScript.PASS_XP]
+	_box.add_child(_label(sub, 26, EMBER))
+	_box.add_child(_label("Her turun skoru Kor Yolu'nda ilerletir", 21, Color(INK, 0.6)))
+	if not progress.pass_premium:
+		var pr := _row()
+		var ph: HBoxContainer = pr.get_child(0)
+		var pl := _label("Premium: her kademede ek ödül ve 25. kademede Zümrüt alev", 22, INK, false, HORIZONTAL_ALIGNMENT_LEFT)
+		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ph.add_child(pl)
+		ph.add_child(_btn(ProgressScript.IAP[3]["price_hint"], func() -> void: services.purchase("pass_premium"), Vector2(200, 76)))
+		_box.add_child(pr)
+	for t in range(1, ProgressScript.PASS_TIERS + 1):
+		var row := _row()
+		var h: HBoxContainer = row.get_child(0)
+		var reached: bool = t <= tier
+		h.add_child(_label(str(t), 30, EMBER if reached else Color(INK, 0.35), true))
+		h.get_child(0).custom_minimum_size = Vector2(52, 0)
+		for prem in [false, true]:
+			var rw: Dictionary = progress.pass_reward(t, prem)
+			var claimed: bool = progress.pass_claimed_prem.has(t) if prem else progress.pass_claimed_free.has(t)
+			var txt: String = str(rw["label"])
+			var b := _btn(txt, func() -> void: _claim(t, prem), Vector2(0, 64))
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.add_theme_font_size_override("font_size", 20)
+			b.disabled = not progress.can_claim(t, prem)
+			if claimed:
+				b.text = "Alındı"
+			elif prem and not progress.pass_premium:
+				b.text = "Premium: " + str(rw["label"])
+			h.add_child(b)
+		_box.add_child(row)
+
+
+func _equip(id: String) -> void:
+	progress.toggle_equip(id)
+	_rebuild()
+
+
+func _buy_power(id: String) -> void:
+	if progress.buy_power(id):
+		if sfx:
+			sfx.play("pickup", -2.0)
+		changed.emit()
+		_rebuild()
+
+
+func _claim(t: int, prem: bool) -> void:
+	if progress.claim(t, prem):
+		if sfx:
+			sfx.play("pickup", -2.0)
+		changed.emit()
+		_rebuild()
+
+
+## main.gd reklam / satın alma sonucunu bildirince paneli tazeler
+func refresh() -> void:
+	if is_open():
+		_rebuild()
+
+
 # ------------------------------------------------------------ yardımcılar
+
+func _row() -> PanelContainer:
+	var row := PanelContainer.new()
+	row.add_theme_stylebox_override("panel", _box_style(Color(1, 1, 1, 0.05), 18))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	row.add_child(h)
+	return row
+
+
+func _level_bar(lv: int, max_lv: int) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	for i in max_lv:
+		var c := ColorRect.new()
+		c.custom_minimum_size = Vector2(34, 12)
+		c.color = EMBER if i < lv else Color(1, 1, 1, 0.12)
+		h.add_child(c)
+	return h
+
 
 func _label(t: String, size_px: int, col: Color, bold := false, align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
 	var l := Label.new()

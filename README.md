@@ -1,4 +1,4 @@
-# Kül (Ash) — prototip v0.4
+# Kül (Ash) — prototip v0.5
 
 Karanlık ve rüzgârlı bir dünyada sönmemeye çalışan küçük bir ateş. Godot 4.3+ (GDScript), Android hedefli, dikey ekran.
 
@@ -31,6 +31,14 @@ Karanlık ve rüzgârlı bir dünyada sönmemeye çalışan küçük bir ateş. 
 - **Görevler:** her gün ve her hafta değişen görev (+60 / +200 Kor). İlerleme `scripts/progress.gd` içinde.
 - Kayıt dosyası: `user://kul_save.cfg` (eski rekor ve açılmış alevler korunur).
 
+## v0.5: mağaza ve yayın hazırlığı (4. adım)
+- **Güçler** (Kor ile): Sıcaklık kalkanı (ilk 2 soğuk darbeyi engeller), Rüzgâr yavaşlatma, Sönmeme koruması (sönünce 60° ile devam). İlk koruma hediye.
+- **Sönünce devam:** koruma kullan ya da ödüllü reklam izle (turda bir kez).
+- **Mağaza:** güçler, günde 3 kez reklamla +30 Kor, Kor paketleri.
+- **Kor Yolu:** 25 kademe, her turun skoru ilerletir; ücretsiz ve premium ödüller, son premium ödül Zümrüt alev.
+- Reklam ve satın alma şimdilik **test modunda** (`scripts/services.gd`): ödeme alınmaz. Gerçek bağlantı için `docs/yayin.md`.
+- Play Store metinleri `docs/play-store.md`, gizlilik politikası taslağı `docs/gizlilik.md`.
+
 Tüm denge değerleri `scripts/main.gd` dosyasının başında (`GRAVITY`, `DECAY_BASE`, `DRY_HEAT` ...).
 
 ## Bilgisayarda çalıştırma
@@ -58,3 +66,4 @@ Play Store'a yüklemek için ileride AAB + kendi imza anahtarın gerekecek (4. a
 - `scripts/progress.gd` — Kor, yükseltmeler, anılar, görevler, kayıt
 - `scripts/menu.gd` — Yükseltmeler ve Görevler ekranları
 - `scripts/shard.gd` — anı parçası
+- `scripts/services.gd` — reklam ve satın alma (test modu)
