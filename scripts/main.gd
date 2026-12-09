@@ -356,6 +356,7 @@ func _crash_status() -> String:
 
 func _on_theme_changed(theme_name: String) -> void:
 	crashlog.note("biyom " + theme_name)
+	sfx.set_biome(backdrop.theme_index)
 	if autoplay:
 		print("AUTOPLAY theme: ", theme_name)
 	if state != State.PLAYING:
@@ -371,6 +372,8 @@ func _on_theme_changed(theme_name: String) -> void:
 
 func _enter_ready() -> void:
 	state = State.READY
+	if sfx != null:
+		sfx.set_biome(0)
 	Engine.time_scale = 1.0
 	if daily_run:
 		randomize()

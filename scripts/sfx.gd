@@ -8,7 +8,32 @@ var _players := {}   # ses adı -> kendi oynatıcısı (akış hiç değiştiril
 var _crackle: AudioStreamPlayer
 var _wind: AudioStreamPlayer
 var _rain: AudioStreamPlayer
-var _music: AudioStreamPlayer
+var _music: AudioStreamPlayer      # şu an çalan müzik (A/B arasında geçiş yapılır)
+var _music_b: AudioStreamPlayer
+var _amb: AudioStreamPlayer        # biyom ortam sesi
+var _amb_b: AudioStreamPlayer
+var _fade := 1.0                   # 1 = geçiş bitti
+var _biome := 0
+var _pending := -1                 # hazır olunca geçilecek biyom
+var _biome_music := {}             # biyom -> AudioStreamWAV (arka planda üretilir)
+var _biome_amb := {}
+var _mutex := Mutex.new()
+
+## Her biyomun müziği: akorlar (Hz) ve çan notaları. Ton ve renk biyoma göre değişir.
+const BIOME_MUSIC := [
+	# Orman: La minör, sakin
+	{"chords": [[110.0, 130.81, 164.81], [87.31, 110.0, 130.81], [130.81, 164.81, 196.0], [98.0, 123.47, 146.83]], "bells": [659.26, 523.25, 783.99, 587.33], "len": 3.0},
+	# Bozkır: açık beşliler, geniş ve yalnız
+	{"chords": [[73.42, 110.0, 146.83], [65.41, 98.0, 130.81], [73.42, 110.0, 146.83], [55.0, 82.41, 110.0]], "bells": [587.33, 440.0, 659.26, 523.25], "len": 3.6},
+	# Çöl: hicaz renkli (Mi - Fa - Sol# gerilimi)
+	{"chords": [[82.41, 103.83, 123.47], [87.31, 110.0, 130.81], [82.41, 103.83, 123.47], [73.42, 87.31, 110.0]], "bells": [659.26, 698.46, 830.61, 587.33], "len": 2.8},
+	# Bataklık: koyu, alçak Do minör
+	{"chords": [[65.41, 77.78, 98.0], [51.91, 65.41, 77.78], [43.65, 51.91, 65.41], [49.0, 61.74, 73.42]], "bells": [392.0, 311.13, 349.23, 293.66], "len": 3.8},
+	# Karlı Dağ: yüksek, havadar Mi minör
+	{"chords": [[164.81, 196.0, 246.94], [130.81, 164.81, 196.0], [196.0, 246.94, 293.66], [146.83, 185.0, 220.0]], "bells": [987.77, 783.99, 1174.66, 880.0], "len": 3.2},
+	# Harabe: gergin Si minör
+	{"chords": [[123.47, 146.83, 185.0], [98.0, 123.47, 146.83], [82.41, 98.0, 123.47], [92.5, 116.54, 138.59]], "bells": [739.99, 587.33, 698.46, 554.37], "len": 2.6},
+]
 var sound_on := true
 var music_on := true
 var _vol_crackle := 0.0
@@ -40,6 +65,68 @@ func _ready() -> void:
 	_wind = _loop_player(_gen_wind_loop())
 	_rain = _loop_player(_gen_rain_loop())
 	_music = _loop_player(_gen_music_loop(), 11025)
+	_music_b = _loop_player(PackedFloat32Array([0.0, 0.0, 0.0, 0.0]), 11025)
+	_amb = _loop_player(_gen_ambient(0, RandomNumberGenerator.new()), 11025)
+	_amb_b = _loop_player(PackedFloat32Array([0.0, 0.0, 0.0, 0.0]), 11025)
+	_biome_music[0] = _music.stream
+	_biome_amb[0] = _amb.stream
+	# Diğer biyomların müzik ve ortam sesleri arka planda üretilir (açılış yavaşlamasın)
+	for i in range(1, BIOME_MUSIC.size()):
+		WorkerThreadPool.add_task(_gen_biome.bind(i))
+
+
+func _gen_biome(i: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1000 + i
+	var m := _wav(_gen_music_loop(i), 11025)
+	_set_loop(m)
+	var a := _wav(_gen_ambient(i, rng), 11025)
+	_set_loop(a)
+	_mutex.lock()
+	_biome_music[i] = m
+	_biome_amb[i] = a
+	_mutex.unlock()
+
+
+func _set_loop(w: AudioStreamWAV) -> void:
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = w.data.size() / 2 - 2
+
+
+## Biyom değişince müzik ve ortam sesi yumuşakça geçer
+func set_biome(i: int) -> void:
+	if i == _biome and _pending < 0:
+		return
+	_pending = i
+
+
+func _try_switch() -> void:
+	if _pending < 0 or _fade < 1.0:
+		return
+	_mutex.lock()
+	var ready := _biome_music.has(_pending)
+	var m: AudioStreamWAV = _biome_music.get(_pending)
+	var a: AudioStreamWAV = _biome_amb.get(_pending)
+	_mutex.unlock()
+	if not ready:
+		return
+	_biome = _pending
+	_pending = -1
+	# B oynatıcısı boşta: yeni sesi oraya koy, sonra A ile yer değiştir
+	_music_b.stop()
+	_music_b.stream = m
+	_music_b.play()
+	_amb_b.stop()
+	_amb_b.stream = a
+	_amb_b.play()
+	var t := _music
+	_music = _music_b
+	_music_b = t
+	t = _amb
+	_amb = _amb_b
+	_amb_b = t
+	_fade = 0.0
 
 
 func apply_settings(sound: bool, music: bool) -> void:
@@ -67,7 +154,17 @@ func _process(delta: float) -> void:
 	if not sound_on:
 		for p: AudioStreamPlayer in [_crackle, _wind, _rain]:
 			p.volume_db = -80.0
-	_music.volume_db = linear_to_db(0.32) if music_on else -80.0
+	_try_switch()
+	_fade = minf(1.0, _fade + delta / 2.5)
+	var mv := 0.32 if music_on else 0.0
+	_music.volume_db = linear_to_db(maxf(mv * _fade, 0.0001))
+	_music_b.volume_db = linear_to_db(maxf(mv * (1.0 - _fade), 0.0001))
+	var av := 0.55 if sound_on else 0.0
+	_amb.volume_db = linear_to_db(maxf(av * _fade, 0.0001))
+	_amb_b.volume_db = linear_to_db(maxf(av * (1.0 - _fade), 0.0001))
+	if _fade >= 1.0 and _music_b.playing:
+		_music_b.stop()
+		_amb_b.stop()
 
 
 func _loop_player(samples: PackedFloat32Array, rate: int = RATE) -> AudioStreamPlayer:
@@ -232,10 +329,11 @@ func _gen_rain_loop() -> PackedFloat32Array:
 
 
 ## Sakin arka plan müziği: yavaş akorlar (Lm - F - C - G), yumuşak çan sesleri
-func _gen_music_loop() -> PackedFloat32Array:
+func _gen_music_loop(biome: int = 0) -> PackedFloat32Array:
 	var rate := 11025
-	var chord_len := 3.0
-	var chords := [[110.0, 130.81, 164.81], [87.31, 110.0, 130.81], [130.81, 164.81, 196.0], [98.0, 123.47, 146.83]]
+	var def: Dictionary = BIOME_MUSIC[biome]
+	var chord_len: float = def["len"]
+	var chords: Array = def["chords"]
 	var n := int(rate * chord_len * chords.size())
 	var out := PackedFloat32Array()
 	out.resize(n)
@@ -253,7 +351,7 @@ func _gen_music_loop() -> PackedFloat32Array:
 				v += sin(TAU * f * t) + 0.5 * sin(TAU * f * 1.003 * t)
 			out[i] = v * 0.065 * env
 	# Ara sıra yüksek, sönümlenen çan notası
-	var bells := [659.26, 523.25, 783.99, 587.33]
+	var bells: Array = def["bells"]
 	for b in bells.size():
 		var start := int(rate * (1.5 + b * chord_len))
 		var f: float = bells[b]
@@ -278,3 +376,71 @@ func _gen_heart() -> PackedFloat32Array:
 			if start + j < n:
 				out[start + j] += sin(TAU * (62.0 - t * 80.0) * t) * amp * exp(-t * 28.0) * minf(1.0, t * 400.0)
 	return out
+
+
+## Biyom ortam sesleri (11025 Hz, ~4 sn döngü)
+func _gen_ambient(biome: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var rate := 11025
+	var fade := 2000
+	var n := rate * 4 + fade
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	var lp2 := 0.0
+	match biome:
+		0:  # Orman: cırcır böcekleri ve uzak baykuş
+			for c in 40:
+				var at := rng.randi_range(0, n - 900)
+				var f := rng.randf_range(3600.0, 4200.0)
+				var amp := rng.randf_range(0.03, 0.08)
+				for k in 3:
+					for j in 220:
+						var t := float(j) / rate
+						out[at + k * 260 + j] += sin(TAU * f * t) * amp * sin(PI * j / 220.0)
+			for h in 2:
+				var at2 := int(rate * (0.8 + h * 2.1))
+				for j in int(rate * 0.35):
+					var t := float(j) / rate
+					out[at2 + j] += sin(TAU * (420.0 - h * 40.0) * t) * 0.09 * sin(PI * t / 0.35)
+		1:  # Bozkır: ot hışırtısı, hafif esinti
+			for i in n:
+				var t := float(i) / rate
+				lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.05
+				out[i] = lp * 0.6 * (0.5 + 0.5 * sin(t * 1.3))
+		2:  # Çöl: kum tıslaması
+			for i in n:
+				var t := float(i) / rate
+				var w := rng.randf_range(-1.0, 1.0)
+				lp += (w - lp) * 0.6
+				lp2 += (lp - lp2) * 0.08
+				out[i] = (lp - lp2) * 0.22 * (0.4 + 0.6 * absf(sin(t * 0.9)))
+		3:  # Bataklık: kurbağalar ve damlalar
+			for c in 9:
+				var at := rng.randi_range(0, n - 2500)
+				var f := rng.randf_range(110.0, 180.0)
+				for j in 2200:
+					var t := float(j) / rate
+					out[at + j] += sin(TAU * f * t) * (0.5 + 0.5 * sin(TAU * 28.0 * t)) * 0.12 * sin(PI * j / 2200.0)
+			for c in 14:
+				var at := rng.randi_range(0, n - 400)
+				var f := rng.randf_range(700.0, 1100.0)
+				for j in 350:
+					var t := float(j) / rate
+					out[at + j] += sin(TAU * (f + t * 2500.0) * t) * 0.07 * exp(-t * 30.0)
+		4:  # Karlı Dağ: uğuldayan rüzgâr
+			for i in n:
+				var t := float(i) / rate
+				lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.03
+				var whistle := sin(TAU * (520.0 + 140.0 * sin(t * 0.8)) * t) * 0.035 * (0.5 + 0.5 * sin(t * 1.6))
+				out[i] = lp * 0.7 + whistle
+		_:  # Harabe: alçak uğultu ve uzak çanlar
+			for i in n:
+				var t := float(i) / rate
+				out[i] = (sin(TAU * 55.0 * t) + 0.5 * sin(TAU * 82.5 * t)) * 0.05 * (0.7 + 0.3 * sin(t * 0.7))
+			for c in 3:
+				var at := rng.randi_range(0, n - rate)
+				var f := rng.randf_range(900.0, 1300.0)
+				for j in rate:
+					var t := float(j) / rate
+					out[at + j] += sin(TAU * f * t) * 0.04 * exp(-t * 3.0)
+	return _seamless(out, fade)
