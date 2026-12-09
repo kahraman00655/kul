@@ -211,13 +211,15 @@ func _build_streak() -> void:
 		var done := d < shown or (d == shown and pending == 0)
 		var today_tile := d == pending
 		var tile := PanelContainer.new()
-		tile.custom_minimum_size = Vector2(146, 150)
+		tile.custom_minimum_size = Vector2(148, 140)
 		var bg := Color(1, 1, 1, 0.05)
 		if done:
 			bg = Color(1.0, 0.5, 0.18, 0.28)
 		elif today_tile:
 			bg = Color(1.0, 0.7, 0.3, 0.22)
 		var st := _box_style(bg, 20)
+		st.content_margin_left = 4
+		st.content_margin_right = 4
 		if today_tile:
 			st.border_color = EMBER
 			st.set_border_width_all(3)
@@ -225,9 +227,9 @@ func _build_streak() -> void:
 		var v := VBoxContainer.new()
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		tile.add_child(v)
-		v.add_child(_label(tr("%d. gün") % d, 22, Color(INK, 0.8), true))
+		v.add_child(_label(tr("%d. gün") % d, 21, Color(INK, 0.8), true))
 		var k: int = ProgressScript.STREAK_KOR[i]
-		v.add_child(_label(tr("+%d Kor") % k, 26, EMBER if (done or today_tile) else Color(INK, 0.5), true))
+		v.add_child(_label(tr("+%d Kor") % k, 21, EMBER if (done or today_tile) else Color(INK, 0.5), true))
 		if d == 7:
 			v.add_child(_label(tr("+ Şafak alevi"), 18, Color(1.0, 0.6, 0.7)))
 		elif done:
@@ -239,7 +241,9 @@ func _build_streak() -> void:
 		b.add_theme_color_override("font_color", EMBER)
 		_box.add_child(b)
 	else:
-		_box.add_child(_label(tr("Bugünkü ödül alındı. Yarın gel: %d. gün") % (progress.streak_day % 7 + 1), 24, Color(INK, 0.7)))
+		var done_l := _label(tr("Bugünkü ödül alındı. Yarın gel: %d. gün") % (progress.streak_day % 7 + 1), 24, Color(INK, 0.7))
+		done_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_box.add_child(done_l)
 
 
 func _claim_streak() -> void:
@@ -250,7 +254,9 @@ func _claim_streak() -> void:
 		sfx.play("pickup", -6.0)
 	changed.emit()
 	_rebuild()
-	_box.add_child(_label(line, 30, EMBER, true))
+	var got := _label(line, 28, EMBER, true)
+	got.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_box.add_child(got)
 
 
 func _task_row(title: String, def: Dictionary, which: String, st: Dictionary, reward: int) -> void:
