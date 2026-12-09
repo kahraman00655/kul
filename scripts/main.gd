@@ -69,6 +69,8 @@ var sfx: SfxScript
 var in_rain := false
 var wind_now := Vector2.ZERO
 var steam_timer := 0.0
+## Test için: `godot -- --autoplay` oyunu kendi kendine oynatır (CI duman testi)
+var autoplay := false
 
 var hud: HudScript
 var score_label: Label
@@ -83,6 +85,7 @@ const SAVE_PATH := "user://kul_save.cfg"
 
 func _ready() -> void:
 	randomize()
+	autoplay = OS.get_cmdline_user_args().has("--autoplay")
 	_load_best()
 	view = get_viewport_rect().size
 	get_viewport().size_changed.connect(_on_resize)
@@ -262,6 +265,21 @@ func _tap() -> void:
 	sfx.play("flare", -8.0, 0.15)
 
 
+func _autoplay_step() -> void:
+	match state:
+		State.READY:
+			_on_press()
+			_on_release()
+		State.PLAYING:
+			if fire.position.y > view.y * 0.55 and vel.y > 0.0:
+				_on_press()
+				_on_release()
+		State.DEAD:
+			if dead_time > 1.0:
+				print("AUTOPLAY run over: score=%d meters=%d" % [_score(), int(meters)])
+				_on_press()
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		pressing = false
@@ -271,6 +289,8 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 1.0 / 30.0)
+	if autoplay:
+		_autoplay_step()
 	match state:
 		State.READY:
 			ready_t += delta

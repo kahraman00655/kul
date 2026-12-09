@@ -35,6 +35,10 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$RUNNER_TEMP/debug.keystore"
           mkdir -p build
           godot --headless --import || true
+          # Duman testi: oyunu 90 sn (oyun zamanı) kendi kendine oynat, betik hatası varsa dur
+          godot --headless --fixed-fps 60 --quit-after 5400 -- --autoplay 2>&1 | tee smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|ERROR:" smoke.log; then echo "Betik hatası bulundu"; exit 1; fi
+          grep AUTOPLAY smoke.log || true
           godot --headless --verbose --export-debug "Android" build/kul.apk
           ls -la build
 
