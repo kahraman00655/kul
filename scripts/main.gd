@@ -69,6 +69,7 @@ const WET_CHANCE := 0.3
 const HAZARD_START_M := 12.0      # engeller bu mesafeden sonra başlar
 const RAIN_DRAIN := 9.0           # yağmurda saniyede ek kayıp
 const COLD_HIT := 20.0            # soğuk akıma çarpınca ani kayıp
+const ICICLE_HIT := 16.0
 const MOTH_HIT := 14.0            # güve alevi kemirir
 const MOTH_START_M := 150.0       # güveler bu mesafeden sonra gelir
 const GUST_START_M := 25.0        # genel esintiler bu mesafeden sonra başlar
@@ -92,6 +93,7 @@ var bonus := 0
 var combo := 0           # art arda toplanan yakıt sayısı
 var combo_timer := 0.0   # seri bu süre dolmadan sürdürülmeli
 var best_combo := 0
+var icicle_announced := false
 var moth_announced := false
 var gust: GustScript
 var campfires: Array[Node2D] = []
@@ -1205,6 +1207,19 @@ func _update_play(delta: float) -> void:
 				_burst(fire.position, Color(0.8, 0.92, 1.0, 0.9))
 				sfx.play("cold", -2.0)
 				_vibrate(70)
+			HazardScript.Kind.ICICLE:
+				h.used = true
+				if _shield_blocks(h.position):
+					continue
+				temp -= ICICLE_HIT
+				vel.y += 320.0
+				shake = 0.8
+				fire.chill()
+				hud.flash = 1.0
+				_popup(fire.position, "-%d°" % int(ICICLE_HIT), Color(0.75, 0.9, 1.0))
+				_burst(fire.position, Color(0.85, 0.95, 1.0, 0.95), 26, 260.0)
+				sfx.play("cold", 0.0)
+				_vibrate(80)
 			HazardScript.Kind.MOTH:
 				h.used = true
 				if _shield_blocks(h.position):
@@ -1495,7 +1510,16 @@ func _spawn_hazard(delta: float) -> void:
 	hazard_layer.add_child(h)
 	h.position.x = view.x + 40.0
 	var roll := randf()
-	if meters > MOTH_START_M and randf() < 0.22 + prog * 0.13:
+	var th_name: String = th["name"]
+	if (th_name == "Karlı Dağ" or th_name == "Harabe" or th_name == "Kaynak") and randf() < 0.3:
+		# Buz sarkıtı: alevin bulunduğu sütuna yakın bir yere düşer
+		h.position.x = fire_home_x + speed * (HazardScript.ICICLE_WARN + 0.35) * randf_range(0.7, 1.3) + randf_range(-60.0, 60.0)
+		h.setup_icicle(150.0, ground_y)
+		sfx.play("cold", -14.0)
+		if not icicle_announced:
+			icicle_announced = true
+			_show_banner(tr("Buz sarkıtı! İşaretin altından çekil"))
+	elif meters > MOTH_START_M and randf() < 0.22 + prog * 0.13:
 		h.setup_moth(randf_range(280.0, ground_y - 160.0))
 		h.target_y = fire.position.y
 		if not moth_announced:

@@ -340,6 +340,9 @@ const EN := {
 	"Görev: %d/%d %s": "Goal: %d/%d %s",
 	"Tur görevi": "Run goal",
 	"Her turun başında küçük bir görev gelir (yakıt, kömür, seri, mesafe…). Tamamlarsan +25 Kor.": "Each run starts with a small goal (fuel, coal, streak, distance…). Complete it for +25 Embers.",
+	"Buz sarkıtı! İşaretin altından çekil": "Icicle! Move out from under the marker",
+	"Buz sarkıtı": "Icicle",
+	"Karlı Dağ, Harabe ve Kaynak'ta üstte yanıp sönen işaret çıkar, ardından buz düşer. Altından çekil: -16° ve aşağı iter.": "In Snowy Peak, Ruins and the Source a blinking marker appears above, then ice falls. Get out from under it: -16° and it pushes you down.",
 }
 
 

@@ -1,7 +1,7 @@
 extends Node2D
 ## Sağdan gelen engel bölgeleri: yağmur, rüzgâr, soğuk hava akımı.
 
-enum Kind { RAIN, WIND, COLD, MOTH }
+enum Kind { RAIN, WIND, COLD, MOTH, ICICLE }
 
 var kind: Kind = Kind.RAIN
 ## RAIN/WIND için bölge genişliği
@@ -40,6 +40,21 @@ func setup_moth(y: float) -> void:
 	_t = randf() * TAU
 
 
+## Düşen buz sarkıtı: önce üstte uyarı yanıp söner, sonra hızla düşer
+const ICICLE_WARN := 1.1
+const ICICLE_FALL := 1150.0
+var ground: float = 1170.0
+
+
+func setup_icicle(top_y: float, ground_y: float) -> void:
+	kind = Kind.ICICLE
+	radius = 22.0
+	top = top_y
+	ground = ground_y
+	position.y = top_y
+	_t = 0.0
+
+
 func setup_cold(y: float) -> void:
 	kind = Kind.COLD
 	_base_y = y
@@ -49,19 +64,23 @@ func setup_cold(y: float) -> void:
 
 ## Ateş bu bölgenin içinde mi? (global x/y, dünya koordinatı)
 func contains(p: Vector2) -> bool:
+	if kind == Kind.ICICLE:
+		return not used and _t > ICICLE_WARN and absf(p.x - position.x) < radius + 14.0 and absf(p.y - (position.y - 30.0)) < 52.0
 	if kind == Kind.COLD or kind == Kind.MOTH:
 		return not used and p.distance_to(position) < radius + 18.0
 	return p.x > position.x and p.x < position.x + width and p.y > top - 40.0 and p.y < bottom
 
 
 func right_edge() -> float:
-	return position.x + (radius if kind == Kind.COLD or kind == Kind.MOTH else width)
+	return position.x + (radius if kind == Kind.COLD or kind == Kind.MOTH or kind == Kind.ICICLE else width)
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	if kind == Kind.COLD:
 		position.y = _base_y + sin(_t * 1.4) * 90.0
+	elif kind == Kind.ICICLE and _t > ICICLE_WARN:
+		position.y = minf(ground + 40.0, position.y + ICICLE_FALL * delta)
 	elif kind == Kind.MOTH and not used:
 		# Kaydırmadan biraz daha hızlı gelir, yavaşça alevin yüksekliğine döner
 		position.x -= 90.0 * delta
@@ -79,6 +98,8 @@ func _draw() -> void:
 			_draw_wind()
 		Kind.COLD:
 			_draw_cold()
+		Kind.ICICLE:
+			_draw_icicle()
 
 
 func _draw_rain() -> void:
@@ -155,3 +176,24 @@ func _draw_moth() -> void:
 	draw_circle(Vector2(14, 0), 5.0, body)
 	draw_line(Vector2(17, -2), Vector2(26, -9), body, 1.5)
 	draw_line(Vector2(17, 2), Vector2(26, 9), body, 1.5)
+
+
+func _draw_icicle() -> void:
+	if used:
+		return
+	if _t <= ICICLE_WARN:
+		# Uyarı: düşeceği sütunda yanıp sönen işaret ve ince çizgi
+		var blink := 0.5 + 0.5 * sin(_t * 22.0)
+		var c := Color(0.7, 0.88, 1.0, 0.35 + 0.5 * blink)
+		draw_line(Vector2(0, 8), Vector2(0, ground - top), Color(0.7, 0.88, 1.0, 0.06 + 0.06 * blink), 26.0)
+		draw_colored_polygon(PackedVector2Array([Vector2(-16, -4), Vector2(16, -4), Vector2(0, 22)]), c)
+		return
+	var ice := Color(0.82, 0.93, 1.0, 0.95)
+	var edge := Color(0.5, 0.75, 1.0, 0.9)
+	# Arkasında hız izi
+	draw_line(Vector2(0, -90), Vector2(0, -40), Color(0.8, 0.9, 1.0, 0.15), 10.0)
+	var pts := PackedVector2Array([Vector2(-13, -60), Vector2(13, -60), Vector2(4, -10), Vector2(0, 8), Vector2(-4, -10)])
+	draw_colored_polygon(pts, ice)
+	pts.append(pts[0])
+	draw_polyline(pts, edge, 2.0)
+	draw_line(Vector2(-4, -54), Vector2(-1, -18), Color(1, 1, 1, 0.8), 2.0)
