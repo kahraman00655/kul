@@ -862,8 +862,11 @@ func _autoplay_step() -> void:
 				_on_press()
 				_on_release()
 			# 2. turdan sonra 1000 m'ye kadar sönmez: temaların hepsi denenmiş olur
-			if _autoplay_runs > 0 and meters < 1000.0 and temp < 25.0:
+			# Test oyuncusu 1000 m'ye kadar sönmez: biyomlar, kamp ateşleri, bayrak denenmiş olur
+			if meters < 1000.0 and temp < 25.0:
 				temp = 60.0
+			if meters < 1000.0 and fire.position.y > ground_y - 120.0:
+				vel.y = -400.0
 		State.DEAD:
 			if dead_time > 1.0 and not awaiting_revive:
 				_autoplay_runs += 1
