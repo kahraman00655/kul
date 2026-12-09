@@ -324,7 +324,8 @@ func _build_help() -> void:
 	var lines := [
 		["Dokun", "Küçük bir sıçrama. Kısa ve sık dokunuşlarla dengede kal."],
 		["Basılı tut", "Güçlü yükseliş, ama alev yana savrulur."],
-		["Sıcaklık", "Sürekli düşer. 0 olursa sönersin. Yere değmek de soğutur."],
+		["Sıcaklık", "Sürekli düşer. 0 olursa sönersin."],
+		["Yer", "Yere değersen sönersin. Sadece Koruma açıkken yerden sekersin."],
 		["Odun", "+17° ve +10 puan."],
 		["Kuru odun", "Açık renkli, çatlak. +27° ve +15 puan."],
 		["Islak odun", "Yağmurda çıkar. Sadece +9° ama +20 puan."],
