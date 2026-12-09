@@ -1,4 +1,4 @@
-# Kül (Ash) — prototip v0.5
+# Kül (Ash) — prototip v0.6
 
 Karanlık ve rüzgârlı bir dünyada sönmemeye çalışan küçük bir ateş. Godot 4.3+ (GDScript), Android hedefli, dikey ekran.
 
@@ -38,6 +38,14 @@ Karanlık ve rüzgârlı bir dünyada sönmemeye çalışan küçük bir ateş. 
 - **Kor Yolu:** 25 kademe, her turun skoru ilerletir; ücretsiz ve premium ödüller, son premium ödül Zümrüt alev.
 - Reklam ve satın alma şimdilik **test modunda** (`scripts/services.gd`): ödeme alınmaz. Gerçek bağlantı için `docs/yayin.md`.
 - Play Store metinleri `docs/play-store.md`, gizlilik politikası taslağı `docs/gizlilik.md`.
+
+## v0.6: his ve derinlik
+- Toplama hissi (sarsıntı, kıvılcım, alev şişmesi), düşük sıcaklıkta kırmızı uyarı ve kalp atışı.
+- Yakıtlar (`scripts/wood.gd`): Odun +17°, Kuru +27°, Islak +9° (yağmurda), Kömür +45°, Reçine +35° ve 2.5 sn soğumama.
+- Güçlendiriciler (`scripts/powerup.gd`): Koruma, Mıknatıs, Yavaşlatma, Anlık ısı.
+- Yeni yükseltmeler: Toplama alanı, Karanlıkta görüş. İlerledikçe ekran kararıyor.
+- 6 biyom: Orman, Bozkır, Çöl, Bataklık, Karlı Dağ, Harabe; her birinin tehlike ağırlıkları `scripts/backdrop.gd` → THEMES.
+- 12 başarım, kişisel en iyi 10 skor, ilk turda oklu öğretici (`scripts/tuthint.gd`).
 
 Tüm denge değerleri `scripts/main.gd` dosyasının başında (`GRAVITY`, `DECAY_BASE`, `DRY_HEAT` ...).
 
