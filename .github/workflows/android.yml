@@ -22,17 +22,13 @@ jobs:
           cp -r /root/.config/godot ~/.config/godot || true
           cp -r /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/
 
-      - name: Debug anahtarı oluştur
-        run: |
-          keytool -genkeypair -v -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey \
-            -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-
       - name: APK derle
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
-          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$RUNNER_TEMP/debug.keystore"
+          # Sabit debug anahtarı: yeni APK eskisinin üzerine güncelleme olarak kurulabilsin
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$GITHUB_WORKSPACE/android/debug.keystore"
           mkdir -p build
           godot --headless --import || true
           # Duman testi: oyunu 90 sn (oyun zamanı) kendi kendine oynat, betik hatası varsa dur
