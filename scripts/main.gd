@@ -330,7 +330,7 @@ func _on_resize() -> void:
 	center_label.position.y = view.y * 0.2
 	hint_label.position.y = view.y * 0.2 + 110.0
 	banner_label.position.y = view.y * 0.3
-	picker.position = Vector2(0, view.y - 390.0)
+	picker.position = Vector2(0, view.y - 470.0)
 	if menu:
 		menu.layout(view, top_inset)
 	if pause_btn:
