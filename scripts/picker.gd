@@ -64,7 +64,11 @@ func _draw() -> void:
 			var ms := _memory_score(i)
 			label = tr("Anı %d") % ms if ms > 0 else tr("Kor Yolu")
 		var col := Color(1.0, 0.9, 0.78, 0.9 if open else 0.45)
-		draw_string(_font, Vector2(c.x - SLOT * 0.5, 146.0), label, HORIZONTAL_ALIGNMENT_CENTER, SLOT, 20, col)
+		# Uzun etiketler (ör. İngilizce) yuvaya sığsın diye yazı küçülür
+		var fs := 20
+		while fs > 13 and _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > SLOT - 6.0:
+			fs -= 1
+		draw_string(_font, Vector2(c.x - SLOT * 0.5, 146.0), label, HORIZONTAL_ALIGNMENT_CENTER, SLOT, fs, col)
 
 
 func _memory_score(skin_i: int) -> int:
