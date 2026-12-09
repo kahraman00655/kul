@@ -121,6 +121,8 @@ var settings := {"sound": true, "music": true, "vibration": true}
 var lang := "auto"
 var finale_done := false   # Kaynağa en az bir kez ulaşıldı   # "auto", "tr" ya da "en"
 var tutorial_done := false
+var trail := 0             # seçili alev izi
+var trails_owned: Array = [0]
 var streak_day := 0        # serinin kaçıncı günü alındı (1..7)
 var streak_last := ""      # son ödül alınan gün
 var achieved: Array = []
@@ -170,6 +172,10 @@ func load_data() -> void:
 	for k in settings.keys():
 		settings[k] = bool(st.get(k, true))
 	tutorial_done = bool(cfg.get_value("settings", "tutorial_done", false))
+	trail = int(cfg.get_value("look", "trail", 0))
+	trails_owned = cfg.get_value("look", "trails", [0])
+	if not trails_owned.has(trail):
+		trail = 0
 	streak_day = int(cfg.get_value("streak", "day", 0))
 	streak_last = str(cfg.get_value("streak", "last", ""))
 	lang = str(cfg.get_value("settings", "lang", "auto"))
@@ -201,6 +207,8 @@ func save() -> void:
 	cfg.set_value("tasks", "weekly", weekly)
 	cfg.set_value("settings", "values", settings)
 	cfg.set_value("settings", "tutorial_done", tutorial_done)
+	cfg.set_value("look", "trail", trail)
+	cfg.set_value("look", "trails", trails_owned)
 	cfg.set_value("streak", "day", streak_day)
 	cfg.set_value("streak", "last", streak_last)
 	cfg.set_value("settings", "lang", lang)
@@ -570,6 +578,18 @@ func _achieved_now(id: String, st: Dictionary) -> bool:
 		"source":
 			return bool(st.get("finale", false))
 	return false
+
+
+## Alev izi al ya da seç
+func use_trail(i: int, price: int) -> bool:
+	if not trails_owned.has(i):
+		if kor < price:
+			return false
+		kor -= price
+		trails_owned.append(i)
+	trail = i
+	save()
+	return true
 
 
 func rank_index() -> int:

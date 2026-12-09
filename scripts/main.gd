@@ -22,6 +22,7 @@ const GhostScript := preload("res://scripts/ghost.gd")
 const FINAL_M := 2400.0           # Kaynak'ın sonu: final sahnesi
 const CampfireScript := preload("res://scripts/campfire.gd")
 const RecordFlagScript := preload("res://scripts/recordflag.gd")
+const TrailScript := preload("res://scripts/trail.gd")
 
 const CAMP_FIRST_M := 300.0       # ilk kamp ateşi
 const CAMP_EVERY_M := 400.0       # sonra her 400 m'de bir
@@ -97,6 +98,7 @@ var campfires: Array[Node2D] = []
 var next_camp_m := CAMP_FIRST_M
 var camp_announced := false
 var flag: RecordFlagScript
+var trail: TrailScript
 var death_cause := ""
 var night_event := ""
 var daily_run := false
@@ -260,6 +262,10 @@ func _ready() -> void:
 	combo_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
 	gust = GustScript.new()
 	ui_layer.add_child(gust)
+	trail = TrailScript.new()
+	world.add_child(trail)
+	trail.z_index = -1
+	trail.kind = progress.trail
 	ghost = GhostScript.new()
 	world.add_child(ghost)
 	ghost.z_index = -1
@@ -304,6 +310,10 @@ func _ready() -> void:
 		progress.buy_power("shield")
 		progress.toggle_equip("shield")
 		menu.open_panel("shop")
+		progress.kor += 200
+		menu._use_trail(1)
+		trail.kind = progress.trail
+		print("AUTOPLAY trail=", progress.trail)
 		menu.open_panel("pass")
 		menu.open_panel("streak")
 		if not shots_mode:
@@ -402,6 +412,9 @@ func _enter_ready() -> void:
 		menu_btn.hide()
 	if ghost != null:
 		ghost.hide()
+	if trail != null:
+		trail.reset()
+		trail.kind = progress.trail
 	if sfx != null:
 		sfx.set_biome(0)
 	Engine.time_scale = 1.0
@@ -463,10 +476,11 @@ func _enter_ready() -> void:
 func _refresh_ready_text() -> void:
 	if state != State.READY:
 		return
-	var top_line := tr("Unvan: %s  ·  Kor: %d") % [progress.rank_name(), progress.kor]
-	top_line += "\n" + tr("Haftanın olayı") + ": " + tr(ProgressScript.week_event()["name"])
+	var top_line := tr("Unvan: %s") % progress.rank_name() + "\n"
 	if best > 0:
-		top_line = tr("En iyi: %d  ·  ") % best + top_line
+		top_line += tr("En iyi: %d  ·  ") % best
+	top_line += tr("Kor: %d") % progress.kor
+	top_line += "\n" + tr("Haftanın olayı") + ": " + tr(ProgressScript.week_event()["name"])
 	if crashlog.previous_report != "":
 		top_line = tr("Önceki oturum beklenmedik kapandı.\nAyarlar > Hata raporu'nu kopyalayıp gönder.\n\n") + top_line
 	hint_label.text = top_line + tr("\n\nDokun: sıçra · Basılı tut: yüksel\nYakıt topla, ısın · Güçlendiricileri kap\nYağmur, rüzgâr ve buzdan kaç\n\nAlevini seç, başlamak için dokun")
@@ -1229,6 +1243,7 @@ func _update_play(delta: float) -> void:
 	_collide()
 	_update_landmarks()
 	ghost.step(delta, meters, fire.position.y, fire_home_x, PX_PER_METER)
+	trail.feed(delta, fire.position)
 	if meters >= FINAL_M:
 		_start_finale()
 		return
@@ -1248,6 +1263,8 @@ func _scroll(delta: float, spd: float) -> void:
 		meters += spd * delta / PX_PER_METER
 		backdrop.update_meters(meters)
 	backdrop.scroll(spd * delta)
+	if trail != null:
+		trail.shift(spd * delta)
 	for i in range(woods.size() - 1, -1, -1):
 		var w := woods[i]
 		w.position.x -= spd * delta

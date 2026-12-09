@@ -7,6 +7,7 @@ signal daily_pressed  # "Günün turu" düğmesi
 const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
 const ProgressScript := preload("res://scripts/progress.gd")
 const LangScript := preload("res://scripts/lang.gd")
+const TrailScript := preload("res://scripts/trail.gd")
 const INK := Color(1.0, 0.9, 0.78)
 const EMBER := Color(1.0, 0.55, 0.2)
 
@@ -259,6 +260,14 @@ func _build_streak() -> void:
 		_box.add_child(done_l)
 
 
+func _use_trail(i: int) -> void:
+	if progress.use_trail(i, int(TrailScript.TRAILS[i]["price"])):
+		if sfx:
+			sfx.play("pickup", -4.0)
+		changed.emit()
+		_rebuild()
+
+
 func _claim_streak() -> void:
 	var line := progress.claim_streak()
 	if line == "":
@@ -324,6 +333,21 @@ func _build_shop() -> void:
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(b)
 		_box.add_child(row)
+
+	_box.add_child(_label(tr("Alev izleri"), 34, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
+	for i in TrailScript.TRAILS.size():
+		var td: Dictionary = TrailScript.TRAILS[i]
+		var trow := _row()
+		var th: HBoxContainer = trow.get_child(0)
+		var tl := _label(tr(td["name"]), 28, EMBER if progress.trail == i else INK, true, HORIZONTAL_ALIGNMENT_LEFT)
+		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		th.add_child(tl)
+		var owned: bool = progress.trails_owned.has(i)
+		var bt := tr("Seçili") if progress.trail == i else (tr("Seç") if owned else tr("%d Kor") % int(td["price"]))
+		var tb := _btn(bt, func() -> void: _use_trail(i), Vector2(150, 70))
+		tb.disabled = progress.trail == i or (not owned and progress.kor < int(td["price"]))
+		th.add_child(tb)
+		_box.add_child(trow)
 
 	# Reklam ve satın alma yalnızca bağlıysa (şimdilik test modu) gösterilir
 	if services == null or not services.test_mode:

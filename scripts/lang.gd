@@ -303,7 +303,7 @@ const EN := {
 	"Sonraki unvan %s: %d m (%d m kaldı)": "Next title %s: %d m (%d m to go)",
 	"%s için bir turda %d skor": "%s: score %d in one run",
 	"Hedef: ": "Goal: ",
-	"Unvan: %s  ·  Kor: %d": "Title: %s  ·  Embers: %d",
+	"Unvan: %s": "Title: %s",
 	"Unvanlar": "Titles",
 	"   +%d Kor": "   +%d Embers",
 	"En uzun mesafen arttıkça unvanın yükselir: Köz, Alev, Ocak, Meşale… Her yeni unvan Kor verir.": "Your title rises with your longest distance: Ember, Flame, Hearth, Torch… Each new title gives Embers.",
@@ -317,7 +317,15 @@ const EN := {
 	"Güve haftası": "Moth week",
 	"Engeller daha sık gelir. Kor x1.5": "Hazards come more often. Embers x1.5",
 	"Her hafta herkese aynı bir olay: sert rüzgâr, bol kömür, ayaz ya da güve akını. Olay haftasında turlar daha çok Kor verir.": "Each week everyone gets the same event: strong wind, plenty of coal, frost or a moth swarm. Runs give more Embers during the event.",
-}## mode: "auto", "tr" ya da "en"
+	"Alev izleri": "Flame trails",
+	"İz yok": "No trail",
+	"Kor izi": "Ember trail",
+	"Duman": "Smoke",
+	"Yıldız tozu": "Stardust",
+	"Kutup ışığı": "Aurora",
+	"Seçili": "Selected",
+	"Seç": "Select",
+}# mode: "auto", "tr" ya da "en"
 static func apply(mode: String) -> void:
 	if not _loaded:
 		_loaded = true
