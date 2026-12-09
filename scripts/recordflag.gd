@@ -18,4 +18,4 @@ func _draw() -> void:
 	var wave := sin(_t * 5.0) * 6.0
 	draw_primitive(PackedVector2Array([Vector2(0, -170), Vector2(70, -150 + wave), Vector2(0, -130)]),
 		PackedColorArray([col, col, col]), PackedVector2Array())
-	draw_string(_font, Vector2(-80, -184), "Rekor %d m" % meters, HORIZONTAL_ALIGNMENT_CENTER, 160, 22, Color(1, 0.92, 0.8, 0.85))
+	draw_string(_font, Vector2(-80, -184), tr("Rekor %d m") % meters, HORIZONTAL_ALIGNMENT_CENTER, 160, 22, Color(1, 0.92, 0.8, 0.85))

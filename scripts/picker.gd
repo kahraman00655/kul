@@ -59,10 +59,10 @@ func _draw() -> void:
 		_flame(c + Vector2(0, 4), 20.0, 34.0, sway, Color(co, a))
 		_flame(c + Vector2(0, 4 + 34.0 * 0.3), 13.0, 34.0 * 0.7, sway * 0.8, Color(cm, a))
 		_flame(c + Vector2(0, 4 + 34.0 * 0.58), 7.0, 34.0 * 0.42, sway * 0.5, Color(cc, a))
-		var label: String = sk["name"]
+		var label: String = tr(sk["name"])
 		if not open:
 			var ms := _memory_score(i)
-			label = "Anı %d" % ms if ms > 0 else "Kor Yolu"
+			label = tr("Anı %d") % ms if ms > 0 else tr("Kor Yolu")
 		var col := Color(1.0, 0.9, 0.78, 0.9 if open else 0.45)
 		draw_string(_font, Vector2(c.x - SLOT * 0.5, 146.0), label, HORIZONTAL_ALIGNMENT_CENTER, SLOT, 20, col)
 

@@ -96,6 +96,7 @@ var pass_claimed_free: Array = []
 var pass_claimed_prem: Array = []
 var ad_day := ""
 var settings := {"sound": true, "music": true, "vibration": true}
+var lang := "auto"   # "auto", "tr" ya da "en"
 var tutorial_done := false
 var achieved: Array = []
 var life := {"runs": 0, "fuel": 0, "coal": 0, "powers": 0}
@@ -144,6 +145,7 @@ func load_data() -> void:
 	for k in settings.keys():
 		settings[k] = bool(st.get(k, true))
 	tutorial_done = bool(cfg.get_value("settings", "tutorial_done", false))
+	lang = str(cfg.get_value("settings", "lang", "auto"))
 	achieved = cfg.get_value("stats", "achieved", [])
 	var lf: Dictionary = cfg.get_value("stats", "life", life)
 	for k in life.keys():
@@ -171,6 +173,7 @@ func save() -> void:
 	cfg.set_value("tasks", "weekly", weekly)
 	cfg.set_value("settings", "values", settings)
 	cfg.set_value("settings", "tutorial_done", tutorial_done)
+	cfg.set_value("settings", "lang", lang)
 	cfg.set_value("stats", "achieved", achieved)
 	cfg.set_value("stats", "life", life)
 	cfg.set_value("stats", "top", top_scores)
@@ -303,7 +306,7 @@ func weekly_def() -> Dictionary:
 
 
 func describe(def: Dictionary, which: String) -> String:
-	return String(def["fmt"]) % int(def[which])
+	return tr(String(def["fmt"])) % int(def[which])
 
 
 ## Tur bitince çağrılır. Dönüş: ekranda gösterilecek satırlar
@@ -312,7 +315,7 @@ func finish_run(score: int, stats: Dictionary) -> PackedStringArray:
 	best_m = maxi(best_m, int(stats.get("meters", 0)))
 	var lines := PackedStringArray()
 	var earned := kor_for_run(score)
-	var pairs := [[daily, daily_def(), "day", DAILY_REWARD, "Günlük"], [weekly, weekly_def(), "week", WEEKLY_REWARD, "Haftalık"]]
+	var pairs := [[daily, daily_def(), "day", DAILY_REWARD, tr("Günlük")], [weekly, weekly_def(), "week", WEEKLY_REWARD, tr("Haftalık")]]
 	for p: Array in pairs:
 		var st: Dictionary = p[0]
 		var def: Dictionary = p[1]
@@ -326,7 +329,7 @@ func finish_run(score: int, stats: Dictionary) -> PackedStringArray:
 		if int(st["progress"]) >= int(def[p[2]]):
 			st["done"] = true
 			earned += int(p[3])
-			lines.append("%s görev tamam! +%d Kor" % [p[4], p[3]])
+			lines.append(tr("%s görev tamam! +%d Kor") % [p[4], p[3]])
 	# yaşam boyu sayaçlar, skor tablosu, başarımlar
 	life["runs"] = int(life["runs"]) + 1
 	life["fuel"] = int(life["fuel"]) + int(stats.get("fuel", 0))
@@ -342,14 +345,14 @@ func finish_run(score: int, stats: Dictionary) -> PackedStringArray:
 			continue
 		achieved.append(id)
 		earned += int(a["kor"])
-		lines.append("Başarım: %s +%d Kor" % [a["name"], a["kor"]])
+		lines.append(tr("Başarım: %s +%d Kor") % [tr(a["name"]), a["kor"]])
 	kor += earned
 	kor_lifetime += earned
 	pass_xp += score
 	if score > best:
 		best = score
 	save()
-	lines.insert(0, "+%d Kor" % earned)
+	lines.insert(0, tr("+%d Kor") % earned)
 	return lines
 
 
@@ -434,15 +437,15 @@ func pass_tier() -> int:
 func pass_reward(tier: int, premium: bool) -> Dictionary:
 	if premium:
 		if tier == PASS_TIERS:
-			return {"type": "skin", "skin": PREMIUM_SKIN, "label": "Zümrüt alev"}
+			return {"type": "skin", "skin": PREMIUM_SKIN, "label": tr("Zümrüt alev")}
 		if tier % 3 == 0:
 			var pid: String = ["shield", "calm", "revive"][(tier / 3) % 3]
-			return {"type": "power", "id": pid, "count": 2, "label": "2 × " + str(power_def(pid)["name"])}
-		return {"type": "kor", "amount": 40 + tier * 8, "label": "%d Kor" % (40 + tier * 8)}
+			return {"type": "power", "id": pid, "count": 2, "label": "2 × " + tr(str(power_def(pid)["name"]))}
+		return {"type": "kor", "amount": 40 + tier * 8, "label": tr("%d Kor") % (40 + tier * 8)}
 	if tier % 5 == 0:
 		var pid: String = ["shield", "calm", "revive"][(tier / 5) % 3]
 		return {"type": "power", "id": pid, "count": 1, "label": str(power_def(pid)["name"])}
-	return {"type": "kor", "amount": 20 + tier * 4, "label": "%d Kor" % (20 + tier * 4)}
+	return {"type": "kor", "amount": 20 + tier * 4, "label": tr("%d Kor") % (20 + tier * 4)}
 
 
 func can_claim(tier: int, premium: bool) -> bool:
@@ -525,9 +528,9 @@ func finish_daily(score: int) -> String:
 		daily_best = 0
 		kor += DAILY_RUN_REWARD
 		kor_lifetime += DAILY_RUN_REWARD
-		line = "Günün turu ödülü: +%d Kor" % DAILY_RUN_REWARD
+		line = tr("Günün turu ödülü: +%d Kor") % DAILY_RUN_REWARD
 	if score > daily_best:
 		daily_best = score
-		line += ("\n" if line != "" else "") + "Günün turunda yeni en iyi: %d" % score
+		line += ("\n" if line != "" else "") + tr("Günün turunda yeni en iyi: %d") % score
 	save()
 	return line

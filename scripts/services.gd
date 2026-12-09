@@ -48,7 +48,7 @@ func show_rewarded_ad(placement: String) -> void:
 	_busy = true
 	_overlay.visible = true
 	for i in range(3, 0, -1):
-		_label.text = "Reklam (test modu)\n\n%d" % i
+		_label.text = tr("Reklam (test modu)\n\n%d") % i
 		await get_tree().create_timer(1.0).timeout
 	_overlay.visible = false
 	_busy = false
@@ -65,7 +65,7 @@ func purchase(product_id: String) -> void:
 		return
 	_busy = true
 	_overlay.visible = true
-	_label.text = "Satın alma (test modu)\n\nÖdeme alınmadı, ürün verildi."
+	_label.text = tr("Satın alma (test modu)\n\nÖdeme alınmadı, ürün verildi.")
 	await get_tree().create_timer(1.2).timeout
 	_overlay.visible = false
 	_busy = false

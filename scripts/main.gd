@@ -16,6 +16,7 @@ const ServicesScript := preload("res://scripts/services.gd")
 const PowerupScript := preload("res://scripts/powerup.gd")
 const CrashlogScript := preload("res://scripts/crashlog.gd")
 const GustScript := preload("res://scripts/gust.gd")
+const LangScript := preload("res://scripts/lang.gd")
 const CampfireScript := preload("res://scripts/campfire.gd")
 const RecordFlagScript := preload("res://scripts/recordflag.gd")
 
@@ -183,6 +184,7 @@ func _ready() -> void:
 	autoplay = OS.get_cmdline_user_args().has("--autoplay") or OS.get_cmdline_user_args().has("--shots")
 	shots_mode = OS.get_cmdline_user_args().has("--shots")
 	progress.load_data()
+	LangScript.apply(progress.lang)
 	best = progress.best
 	skin = progress.skin
 	view = get_viewport_rect().size
@@ -358,7 +360,7 @@ func _on_theme_changed(theme_name: String) -> void:
 		print("AUTOPLAY theme: ", theme_name)
 	if state != State.PLAYING:
 		return
-	banner_label.text = theme_name
+	banner_label.text = tr(theme_name)
 	var tw := create_tween()
 	tw.tween_property(banner_label, "modulate:a", 1.0, 0.4)
 	tw.tween_interval(1.4)
@@ -418,7 +420,7 @@ func _enter_ready() -> void:
 	pressing = false
 	fire.position = Vector2(fire_home_x, view.y * 0.5)
 	fire.reset()
-	center_label.text = "KÜL"
+	center_label.text = tr("KÜL")
 	_refresh_ready_text()
 	center_label.show()
 	hint_label.show()
@@ -428,12 +430,12 @@ func _enter_ready() -> void:
 func _refresh_ready_text() -> void:
 	if state != State.READY:
 		return
-	var top_line := "Kor: %d  ·  Kor seviyesi %d" % [progress.kor, progress.kor_level()]
+	var top_line := tr("Kor: %d  ·  Kor seviyesi %d") % [progress.kor, progress.kor_level()]
 	if best > 0:
-		top_line = "En iyi: %d  ·  " % best + top_line
+		top_line = tr("En iyi: %d  ·  ") % best + top_line
 	if crashlog.previous_report != "":
-		top_line = "Önceki oturum beklenmedik kapandı.\nAyarlar > Hata raporu'nu kopyalayıp gönder.\n\n" + top_line
-	hint_label.text = top_line + "\n\nDokun: sıçra · Basılı tut: yüksel\nYakıt topla, ısın · Güçlendiricileri kap\nYağmur, rüzgâr ve buzdan kaç\n\nAlevini seç, başlamak için dokun"
+		top_line = tr("Önceki oturum beklenmedik kapandı.\nAyarlar > Hata raporu'nu kopyalayıp gönder.\n\n") + top_line
+	hint_label.text = top_line + tr("\n\nDokun: sıçra · Basılı tut: yüksel\nYakıt topla, ısın · Güçlendiricileri kap\nYağmur, rüzgâr ve buzdan kaç\n\nAlevini seç, başlamak için dokun")
 	# Yükseltme sonrası sıcaklık sınırı değişebilir
 	temp_max = progress.max_temp()
 	temp = temp_max * START_TEMP_RATIO
@@ -483,7 +485,7 @@ func _start() -> void:
 		var keys := NIGHT_EVENTS.keys()
 		night_event = keys[randi() % keys.size()]
 		var ev: Dictionary = NIGHT_EVENTS[night_event]
-		_show_banner(("Günün turu · " if daily_run else "Bu gece: ") + "%s\n%s" % [ev["name"], ev["desc"]])
+		_show_banner((tr("Günün turu · ") if daily_run else tr("Bu gece: ")) + "%s\n%s" % [tr(ev["name"]), tr(ev["desc"])])
 		crashlog.note("gece " + night_event)
 	var active := progress.consume_equipped()
 	shield_hits = 2 if active.has("shield") else 0
@@ -492,9 +494,9 @@ func _start() -> void:
 	ad_revive_used = false
 	var notes := PackedStringArray()
 	if shield_hits > 0:
-		notes.append("Kalkan açık")
+		notes.append(tr("Kalkan açık"))
 	if calm:
-		notes.append("Rüzgâr yavaş")
+		notes.append(tr("Rüzgâr yavaş"))
 	if notes.size() > 0:
 		_popup(fire.position + Vector2(-90, -120), " · ".join(notes), Color(1.0, 0.85, 0.6))
 
@@ -517,7 +519,7 @@ func _die() -> void:
 	crashlog.note("kül")
 	sfx.play("die", 0.0, 0.03)
 	_vibrate(120)
-	center_label.text = "Söndün"
+	center_label.text = tr("Söndün")
 	center_label.show()
 	var has_item := int(progress.inventory["revive"]) > 0
 	var can_ad := not ad_revive_used and services.test_mode
@@ -525,11 +527,11 @@ func _die() -> void:
 		awaiting_revive = true
 		revive_timer = 6.0
 		revive_btn_item.visible = has_item
-		revive_btn_item.text = "Koruma kullan (%d)" % int(progress.inventory["revive"])
+		revive_btn_item.text = tr("Koruma kullan (%d)") % int(progress.inventory["revive"])
 		revive_btn_ad.visible = can_ad
 		revive_box.show()
 		crashlog.note("devam teklifi")
-		hint_label.text = "%s\nSkor: %d" % [_cause_text(), _score()]
+		hint_label.text = tr("%s\nSkor: %d") % [_cause_text(), _score()]
 		hint_label.show()
 		if autoplay and has_item:
 			_use_revive_item()
@@ -544,9 +546,9 @@ func _end_slowmo() -> void:
 func _cause_text() -> String:
 	match death_cause:
 		"ground":
-			return "Yere düştün. İpucu: yere yaklaşınca kısa kısa dokun."
+			return tr("Yere düştün. İpucu: yere yaklaşınca kısa kısa dokun.")
 		"cold":
-			return "Soğudun. İpucu: kuru odun ve kömür daha çok ısıtır."
+			return tr("Soğudun. İpucu: kuru odun ve kömür daha çok ısıtır.")
 	return ""
 
 
@@ -573,15 +575,15 @@ func _finalize_run() -> void:
 			reward_lines.append(dl)
 	best = progress.best
 	unlocked_msg = "\n" + "\n".join(reward_lines)
-	center_label.text = "Söndün"
-	var lines := "%s\n\nSkor: %d\nMesafe: %d m\nEn iyi: %d" % [_cause_text(), score, int(meters), best]
+	center_label.text = tr("Söndün")
+	var lines := tr("%s\n\nSkor: %d\nMesafe: %d m\nEn iyi: %d") % [_cause_text(), score, int(meters), best]
 	if best_combo >= 5:
-		lines += "\nEn uzun seri: %d" % best_combo
+		lines += tr("\nEn uzun seri: %d") % best_combo
 	if new_best and score > 0:
-		lines += "\nYeni rekor!"
+		lines += tr("\nYeni rekor!")
 	elif old_best > 0 and score >= int(old_best * 0.85):
-		lines += "\nÇok az kaldı…"
-	hint_label.text = lines + unlocked_msg + "\n\nTekrar için dokun"
+		lines += tr("\nÇok az kaldı…")
+	hint_label.text = lines + unlocked_msg + tr("\n\nTekrar için dokun")
 	center_label.show()
 	hint_label.show()
 
@@ -602,7 +604,7 @@ func _build_revive_box() -> void:
 	revive_btn_item.pressed.connect(_use_revive_item)
 	revive_box.add_child(revive_btn_item)
 	revive_btn_ad = Button.new()
-	revive_btn_ad.text = "Reklam izle, devam et"
+	revive_btn_ad.text = tr("Reklam izle, devam et")
 	revive_btn_ad.custom_minimum_size = Vector2(0, 84)
 	revive_btn_ad.focus_mode = Control.FOCUS_NONE
 	revive_btn_ad.pressed.connect(_revive_with_ad)
@@ -633,11 +635,11 @@ func _update_atmosphere(delta: float) -> void:
 	var parts := PackedStringArray()
 	for k: String in ["shield", "magnet", "slow"]:
 		if float(pw_time[k]) > 0.0 and state == State.PLAYING:
-			parts.append("%s %d" % [{"shield": "Koruma", "magnet": "Mıknatıs", "slow": "Yavaş"}[k], int(ceilf(pw_time[k]))])
+			parts.append("%s %d" % [{"shield": tr("Koruma"), "magnet": tr("Mıknatıs"), "slow": tr("Yavaş")}[k], int(ceilf(pw_time[k]))])
 	if night_event != "" and state == State.PLAYING:
-		parts.append(NIGHT_EVENTS[night_event]["name"])
+		parts.append(tr(NIGHT_EVENTS[night_event]["name"]))
 	if resin_timer > 0.0 and state == State.PLAYING:
-		parts.append("Reçine")
+		parts.append(tr("Reçine"))
 	power_label.text = "  ·  ".join(parts)
 	var show_hint := state == State.PLAYING and not progress.tutorial_done and tut_time < 15.0
 	tut_hint.visible = show_hint
@@ -675,13 +677,13 @@ func _build_pause() -> void:
 	v.position = Vector2(-220, -150)
 	pause_box.add_child(v)
 	var l := Label.new()
-	l.text = "Duraklatıldı"
+	l.text = tr("Duraklatıldı")
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_font_override("font", FontBold)
 	l.add_theme_font_size_override("font_size", 56)
 	l.add_theme_color_override("font_color", Color(1.0, 0.9, 0.78))
 	v.add_child(l)
-	for pair: Array in [["Devam", _set_paused.bind(false)], ["Turu bitir", _quit_run]]:
+	for pair: Array in [[tr("Devam"), _set_paused.bind(false)], [tr("Turu bitir"), _quit_run]]:
 		var b := Button.new()
 		b.text = pair[0]
 		b.focus_mode = Control.FOCUS_NONE
@@ -729,31 +731,31 @@ func _update_tutorial(delta: float) -> void:
 		return
 	tut_time += delta
 	if tut_time > 0.3:
-		_tutorial("tap", "Dokun: küçük sıçrama")
+		_tutorial("tap", tr("Dokun: küçük sıçrama"))
 	if tut_time > 4.5:
-		_tutorial("hold", "Basılı tut: güçlü yükseliş")
+		_tutorial("hold", tr("Basılı tut: güçlü yükseliş"))
 	if temp < temp_max * 0.45:
-		_tutorial("cold", "Sıcaklık düşüyor! Kuru odun topla")
+		_tutorial("cold", tr("Sıcaklık düşüyor! Kuru odun topla"))
 	for w in woods:
 		if w.position.x < view.x - 40.0:
 			if w.wet:
-				_tutorial("wet", "Islak odun az ısıtır ama çok puan verir")
+				_tutorial("wet", tr("Islak odun az ısıtır ama çok puan verir"))
 			elif w.fuel == WoodScript.Fuel.COAL or w.fuel == WoodScript.Fuel.RESIN:
-				_tutorial("rare", "Nadir yakıt! Kömür ve reçine çok ısıtır")
+				_tutorial("rare", tr("Nadir yakıt! Kömür ve reçine çok ısıtır"))
 			else:
-				_tutorial("dry", "Odunları topla, ısın")
+				_tutorial("dry", tr("Odunları topla, ısın"))
 	for pu in powerups:
 		if pu.position.x < view.x - 40.0:
-			_tutorial("power", "Güçlendirici! Topla")
+			_tutorial("power", tr("Güçlendirici! Topla"))
 	for h in hazards:
 		if h.position.x < view.x:
 			match h.kind:
 				HazardScript.Kind.RAIN:
-					_tutorial("rain", "Yağmur seni hızla soğutur, çabuk geç")
+					_tutorial("rain", tr("Yağmur seni hızla soğutur, çabuk geç"))
 				HazardScript.Kind.WIND:
-					_tutorial("wind", "Rüzgâr seni okun yönüne savurur")
+					_tutorial("wind", tr("Rüzgâr seni okun yönüne savurur"))
 				HazardScript.Kind.COLD:
-					_tutorial("ice", "Buz kristalinden uzak dur!")
+					_tutorial("ice", tr("Buz kristalinden uzak dur!"))
 				HazardScript.Kind.MOTH:
 					pass
 
@@ -791,7 +793,7 @@ func _revive() -> void:
 	temp = minf(60.0, temp_max)
 	fire.do_flare()
 	sfx.play("pickup", 0.0, 0.0)
-	_popup(fire.position + Vector2(-60, -110), "Yeniden alevlendin!", Color(1.0, 0.85, 0.5))
+	_popup(fire.position + Vector2(-60, -110), tr("Yeniden alevlendin!"), Color(1.0, 0.85, 0.5))
 
 
 func _on_ad_finished(placement: String, rewarded: bool) -> void:
@@ -958,7 +960,7 @@ func _process(delta: float) -> void:
 			dead_time += delta
 			if awaiting_revive and not services.is_busy():
 				revive_timer -= delta
-				revive_label.text = "Devam etmek ister misin? %d" % int(ceilf(revive_timer))
+				revive_label.text = tr("Devam etmek ister misin? %d") % int(ceilf(revive_timer))
 				if revive_timer <= 0.0:
 					_finalize_run()
 			_scroll(delta, speed * maxf(0.0, 1.0 - dead_time * 1.5))
@@ -990,7 +992,7 @@ func _update_play(delta: float) -> void:
 		combo_timer -= delta
 		if combo_timer <= 0.0:
 			combo = 0
-	combo_label.text = ("Seri %d  x%d" % [combo, combo_mult()]) if combo >= 3 else ""
+	combo_label.text = (tr("Seri %d  x%d") % [combo, combo_mult()]) if combo >= 3 else ""
 	combo_label.modulate.a = clampf(combo_timer / 0.8, 0.3, 1.0)
 	var decay := minf(DECAY_MAX, DECAY_BASE + meters * 0.0016)
 	var theme_decay: float = backdrop.current()["decay"]
@@ -1078,7 +1080,7 @@ func _update_play(delta: float) -> void:
 			# Yere değen ateş söner
 			crashlog.note("yere düştü")
 			death_cause = "ground"
-			_popup(fire.position + Vector2(-70, -90), "Yere düştün!", Color(1.0, 0.6, 0.4))
+			_popup(fire.position + Vector2(-70, -90), tr("Yere düştün!"), Color(1.0, 0.6, 0.4))
 			_burst(fire.position + Vector2(0, 20), Color(0.6, 0.5, 0.45, 0.9), 30, 220.0)
 			sfx.play("hiss", 0.0)
 			temp = 0.0
@@ -1184,7 +1186,7 @@ func _update_landmarks() -> void:
 		next_camp_m += CAMP_EVERY_M
 		if not camp_announced:
 			camp_announced = true
-			_show_banner("Kamp ateşi geliyor!\nAlçaktan geç, tam ısın. Ama yere değme!")
+			_show_banner(tr("Kamp ateşi geliyor!\nAlçaktan geç, tam ısın. Ama yere değme!"))
 	for c in campfires:
 		if c.used:
 			continue
@@ -1195,7 +1197,7 @@ func _update_landmarks() -> void:
 			stats["camps"] = int(stats["camps"]) + 1
 			fire.swell(1.4)
 			fire.pulse_ring(Color(1.0, 0.7, 0.3))
-			_popup(fire.position + Vector2(-80, -130), "Kamp ateşi! +%d°" % int(gain), Color(1.0, 0.8, 0.4))
+			_popup(fire.position + Vector2(-80, -130), tr("Kamp ateşi! +%d°") % int(gain), Color(1.0, 0.8, 0.4))
 			_burst(c.position + Vector2(0, -60), Color(1.0, 0.6, 0.2, 1.0), 50, 360.0)
 			shake = maxf(shake, 0.5)
 			sfx.play("pickup", 0.0, 0.0)
@@ -1208,7 +1210,7 @@ func _update_landmarks() -> void:
 		if not flag.passed and meters > flag.meters:
 			flag.passed = true
 			stats["record"] = true
-			_show_banner("Rekor mesafeyi geçtin!")
+			_show_banner(tr("Rekor mesafeyi geçtin!"))
 			_burst(fire.position, Color(1.0, 0.9, 0.4, 1.0), 40, 320.0)
 			sfx.play("pickup", 0.0, 0.0)
 
@@ -1227,7 +1229,7 @@ func _check_near_miss(h: HazardScript) -> void:
 		var pts := NEAR_MISS_SCORE * combo_mult()
 		bonus += pts
 		stats["near"] = int(stats["near"]) + 1
-		_popup(fire.position + Vector2(-70, -120), "Kıl payı! +%d" % pts, Color(0.85, 0.95, 1.0))
+		_popup(fire.position + Vector2(-70, -120), tr("Kıl payı! +%d") % pts, Color(0.85, 0.95, 1.0))
 		sfx.play("flare", -4.0, 0.0)
 
 
@@ -1244,7 +1246,7 @@ func _update_gust(delta: float) -> Vector2:
 			gust_time = gust_len
 			gust_dir = 1.0 if randf() < 0.6 else -1.0
 			gust_timer = randf_range(9.0, 16.0) * lerpf(1.0, 0.7, clampf(meters / 1500.0, 0.0, 1.0))
-			_show_banner("Rüzgâr aşağı bastırıyor!" if gust_dir > 0.0 else "Rüzgâr yukarı itiyor!")
+			_show_banner(tr("Rüzgâr aşağı bastırıyor!") if gust_dir > 0.0 else tr("Rüzgâr yukarı itiyor!"))
 			crashlog.note("esinti %d" % int(gust_dir))
 		return Vector2.ZERO
 	gust_time -= delta
@@ -1310,7 +1312,7 @@ func _spawn_hazard(delta: float) -> void:
 		h.target_y = fire.position.y
 		if not moth_announced:
 			moth_announced = true
-			_show_banner("Güve! Alevine doğru gelir, kaç")
+			_show_banner(tr("Güve! Alevine doğru gelir, kaç"))
 	elif roll < float(wts[0]):
 		h.setup_band(HazardScript.Kind.RAIN, randf_range(300.0, 480.0) + prog * 200.0, 170.0, ground_y)
 	elif roll < float(wts[0]) + float(wts[1]):
@@ -1335,7 +1337,7 @@ func _shield_blocks(pos: Vector2) -> bool:
 	if shield_hits <= 0:
 		return false
 	shield_hits -= 1
-	_popup(pos + Vector2(-50, -60), "Kalkan!", Color(1.0, 0.9, 0.5))
+	_popup(pos + Vector2(-50, -60), tr("Kalkan!"), Color(1.0, 0.9, 0.5))
 	_burst(fire.position, Color(1.0, 0.85, 0.4, 0.9), 24)
 	sfx.play("flare", -4.0, 0.0)
 	return true
@@ -1352,7 +1354,7 @@ func _update_memory() -> void:
 		shard.position.x = view.x + 70.0
 		var sk: Dictionary = FireScript.SKINS[int(ProgressScript.MEMORIES[mi]["skin"])]
 		shard.setup(mi, randf_range(320.0, ground_y - 220.0), sk["mid"])
-		_popup(Vector2(view.x - 330.0, 260.0), "Bir anı belirdi!", Color(1.0, 0.9, 0.6))
+		_popup(Vector2(view.x - 330.0, 260.0), tr("Bir anı belirdi!"), Color(1.0, 0.9, 0.6))
 		sfx.play("cold", -8.0, 0.0)
 		return
 	shard.position.x -= speed * get_process_delta_time()
@@ -1360,7 +1362,7 @@ func _update_memory() -> void:
 		var m: Dictionary = ProgressScript.MEMORIES[shard.memory_index]
 		progress.collect_memory(shard.memory_index)
 		picker.owned = progress.skins_owned
-		_popup(shard.position + Vector2(-80, 0), "Anı: %s!" % m["name"], Color(1.0, 0.92, 0.65))
+		_popup(shard.position + Vector2(-80, 0), tr("Anı: %s!") % tr(m["name"]), Color(1.0, 0.92, 0.65))
 		_burst(shard.position, Color(1.0, 0.95, 0.7, 1.0), 40)
 		fire.do_flare()
 		hud.flash = 1.0
@@ -1392,7 +1394,7 @@ func _collide() -> void:
 		var mult := combo_mult()
 		bonus += int(w.score() * mult * (1.3 if night_event == "storm" else 1.0))
 		if combo >= 5 and combo % 5 == 0:
-			_popup(fire.position + Vector2(-70, -150), "Seri x%d!" % mult, Color(1.0, 0.8, 0.35))
+			_popup(fire.position + Vector2(-70, -150), tr("Seri x%d!") % mult, Color(1.0, 0.8, 0.35))
 			sfx.play("flare", -2.0, 0.0)
 		stats["fuel"] = int(stats["fuel"]) + 1
 		if w.wet and not wet_taken:
@@ -1472,7 +1474,7 @@ func _update_powerups(delta: float) -> void:
 				PowerupScript.Kind.HEAT:
 					temp = minf(temp_max, temp + 40.0)
 					fire.swell(1.2)
-			_popup(pu.position + Vector2(-60, -50), pu.label() + "!", pu.color())
+			_popup(pu.position + Vector2(-60, -50), tr(pu.label()) + "!", pu.color())
 			_burst(pu.position, Color(pu.color(), 1.0), 36, 300.0)
 			shake = maxf(shake, 0.4)
 			sfx.play("cold", -6.0, 0.0)

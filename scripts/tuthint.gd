@@ -44,5 +44,5 @@ func _draw() -> void:
 			d += seg * 2.0
 		draw_line(end, end - dir.rotated(0.5) * 16.0, Color(col, 0.8), 3.0)
 		draw_line(end, end - dir.rotated(-0.5) * 16.0, Color(col, 0.8), 3.0)
-	var txt := "Dokun: alevi yukarı it" if phase == 0 else "Basılı tut: daha güçlü yüksel"
+	var txt := tr("Dokun: alevi yukarı it") if phase == 0 else tr("Basılı tut: daha güçlü yüksel")
 	draw_string(_font, Vector2(0, c.y + 80.0), txt, HORIZONTAL_ALIGNMENT_CENTER, view.x, 30, Color(col, 0.95))

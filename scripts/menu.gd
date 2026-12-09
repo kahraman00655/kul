@@ -6,6 +6,7 @@ signal daily_pressed  # "Günün turu" düğmesi
 
 const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
 const ProgressScript := preload("res://scripts/progress.gd")
+const LangScript := preload("res://scripts/lang.gd")
 const INK := Color(1.0, 0.9, 0.78)
 const EMBER := Color(1.0, 0.55, 0.2)
 
@@ -32,15 +33,15 @@ func _ready() -> void:
 	_buttons.add_theme_constant_override("h_separation", 20)
 	_buttons.add_theme_constant_override("v_separation", 16)
 	add_child(_buttons)
-	_buttons.add_child(_btn("Yükseltmeler", func() -> void: open_panel("upgrades"), Vector2(200, 72)))
-	_buttons.add_child(_btn("Görevler", func() -> void: open_panel("tasks"), Vector2(200, 72)))
-	_buttons.add_child(_btn("Mağaza", func() -> void: open_panel("shop"), Vector2(200, 72)))
-	_buttons.add_child(_btn("Kor Yolu", func() -> void: open_panel("pass"), Vector2(200, 72)))
-	_buttons.add_child(_btn("Ayarlar", func() -> void: open_panel("settings"), Vector2(200, 72)))
-	_buttons.add_child(_btn("Nasıl?", func() -> void: open_panel("help"), Vector2(200, 72)))
+	_buttons.add_child(_btn(tr("Yükseltmeler"), func() -> void: open_panel("upgrades"), Vector2(200, 72)))
+	_buttons.add_child(_btn(tr("Görevler"), func() -> void: open_panel("tasks"), Vector2(200, 72)))
+	_buttons.add_child(_btn(tr("Mağaza"), func() -> void: open_panel("shop"), Vector2(200, 72)))
+	_buttons.add_child(_btn(tr("Kor Yolu"), func() -> void: open_panel("pass"), Vector2(200, 72)))
+	_buttons.add_child(_btn(tr("Ayarlar"), func() -> void: open_panel("settings"), Vector2(200, 72)))
+	_buttons.add_child(_btn(tr("Nasıl?"), func() -> void: open_panel("help"), Vector2(200, 72)))
 	for b in _buttons.get_children():
 		(b as Button).add_theme_font_size_override("font_size", 24)
-	_daily_btn = _btn("Günün turu", func() -> void: daily_pressed.emit(), Vector2(640, 76))
+	_daily_btn = _btn(tr("Günün turu"), func() -> void: daily_pressed.emit(), Vector2(640, 76))
 	_daily_btn.add_theme_font_size_override("font_size", 28)
 	_daily_btn.add_theme_color_override("font_color", EMBER)
 	add_child(_daily_btn)
@@ -68,7 +69,7 @@ func _ready() -> void:
 	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_box.add_theme_constant_override("separation", 18)
 	scroll.add_child(_box)
-	outer.add_child(_btn("Geri", close, Vector2(0, 84)))
+	outer.add_child(_btn(tr("Geri"), close, Vector2(0, 84)))
 
 
 func layout(view: Vector2, top_inset: float) -> void:
@@ -85,7 +86,7 @@ func show_buttons(on: bool) -> void:
 	_buttons.visible = on
 	_daily_btn.visible = on
 	if on and progress:
-		_daily_btn.text = "Günün turu  ·  en iyi %d" % progress.daily_best if progress.daily_best > 0 else "Günün turu  ·  herkese aynı gece"
+		_daily_btn.text = tr("Günün turu  ·  en iyi %d") % progress.daily_best if progress.daily_best > 0 else tr("Günün turu  ·  herkese aynı gece")
 
 
 func is_open() -> bool:
@@ -126,8 +127,8 @@ func _rebuild() -> void:
 
 
 func _build_upgrades() -> void:
-	_box.add_child(_label("Yükseltmeler", 52, INK, true))
-	_box.add_child(_label("Kor: %d   ·   Kor seviyesi %d" % [progress.kor, progress.kor_level()], 28, EMBER))
+	_box.add_child(_label(tr("Yükseltmeler"), 52, INK, true))
+	_box.add_child(_label(tr("Kor: %d   ·   Kor seviyesi %d") % [progress.kor, progress.kor_level()], 28, EMBER))
 	for u: Dictionary in ProgressScript.UPGRADES:
 		var id: String = u["id"]
 		var lv: int = progress.level(id)
@@ -144,7 +145,7 @@ func _build_upgrades() -> void:
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(d)
 		v.add_child(_level_bar(lv, ProgressScript.MAX_LEVEL))
-		var txt := "Tam" if lv >= ProgressScript.MAX_LEVEL else "%d Kor" % progress.cost(id)
+		var txt := tr("Tam") if lv >= ProgressScript.MAX_LEVEL else tr("%d Kor") % progress.cost(id)
 		var b := _btn(txt, func() -> void: _buy(id), Vector2(150, 76))
 		b.disabled = not progress.can_buy(id)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -163,31 +164,31 @@ func _buy(id: String) -> void:
 
 
 func _build_tasks() -> void:
-	_box.add_child(_label("Görevler", 52, INK, true))
-	_box.add_child(_label("Kor seviyesi %d   ·   Kor: %d" % [progress.kor_level(), progress.kor], 28, EMBER))
-	_task_row("Günlük görev", progress.daily_def(), "day", progress.daily, ProgressScript.DAILY_REWARD)
-	_task_row("Haftalık görev", progress.weekly_def(), "week", progress.weekly, ProgressScript.WEEKLY_REWARD)
-	_box.add_child(_label("Başarımlar  %d / %d" % [progress.achieved.size(), ProgressScript.ACHIEVEMENTS.size()], 34, INK, true))
+	_box.add_child(_label(tr("Görevler"), 52, INK, true))
+	_box.add_child(_label(tr("Kor seviyesi %d   ·   Kor: %d") % [progress.kor_level(), progress.kor], 28, EMBER))
+	_task_row(tr("Günlük görev"), progress.daily_def(), "day", progress.daily, ProgressScript.DAILY_REWARD)
+	_task_row(tr("Haftalık görev"), progress.weekly_def(), "week", progress.weekly, ProgressScript.WEEKLY_REWARD)
+	_box.add_child(_label(tr("Başarımlar  %d / %d") % [progress.achieved.size(), ProgressScript.ACHIEVEMENTS.size()], 34, INK, true))
 	for a: Dictionary in ProgressScript.ACHIEVEMENTS:
 		var got: bool = progress.achieved.has(a["id"])
 		var row := _row()
 		var v := VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.get_child(0).add_child(v)
-		v.add_child(_label("%s   +%d Kor" % [a["name"], int(a["kor"])], 26, EMBER if got else Color(INK, 0.6), true, HORIZONTAL_ALIGNMENT_LEFT))
-		v.add_child(_label(("Kazanıldı · " if got else "") + str(a["desc"]), 21, Color(INK, 0.85 if got else 0.5), false, HORIZONTAL_ALIGNMENT_LEFT))
+		v.add_child(_label(tr("%s   +%d Kor") % [tr(a["name"]), int(a["kor"])], 26, EMBER if got else Color(INK, 0.6), true, HORIZONTAL_ALIGNMENT_LEFT))
+		v.add_child(_label((tr("Kazanıldı · ") if got else "") + tr(str(a["desc"])), 21, Color(INK, 0.85 if got else 0.5), false, HORIZONTAL_ALIGNMENT_LEFT))
 		_box.add_child(row)
-	_box.add_child(_label("En iyi skorların", 34, INK, true))
+	_box.add_child(_label(tr("En iyi skorların"), 34, INK, true))
 	if progress.top_scores.is_empty():
-		_box.add_child(_label("Henüz tur yok", 22, Color(INK, 0.5)))
+		_box.add_child(_label(tr("Henüz tur yok"), 22, Color(INK, 0.5)))
 	for i in progress.top_scores.size():
 		var e: Dictionary = progress.top_scores[i]
-		_box.add_child(_label("%d.   %d skor   ·   %d m   ·   %s" % [i + 1, int(e["score"]), int(e["meters"]), e["date"]], 23, INK if i > 0 else EMBER, i == 0, HORIZONTAL_ALIGNMENT_LEFT))
-	_box.add_child(_label("Arkadaşlar ve dünya sıralaması Play Games ile gelecek", 20, Color(INK, 0.45)))
-	_box.add_child(_label("Anılar", 34, INK, true))
+		_box.add_child(_label(tr("%d.   %d skor   ·   %d m   ·   %s") % [i + 1, int(e["score"]), int(e["meters"]), e["date"]], 23, INK if i > 0 else EMBER, i == 0, HORIZONTAL_ALIGNMENT_LEFT))
+	_box.add_child(_label(tr("Arkadaşlar ve dünya sıralaması Play Games ile gelecek"), 20, Color(INK, 0.45)))
+	_box.add_child(_label(tr("Anılar"), 34, INK, true))
 	for m: Dictionary in ProgressScript.MEMORIES:
 		var owned: bool = progress.skins_owned.has(int(m["skin"]))
-		var t := "%s  —  %s" % [m["name"], "toplandı" if owned else "%d skorda düşer" % int(m["score"])]
+		var t := "%s  —  %s" % [tr(m["name"]), tr("toplandı") if owned else tr("%d skorda düşer") % int(m["score"])]
 		_box.add_child(_label(t, 24, INK if owned else Color(INK, 0.5), false, HORIZONTAL_ALIGNMENT_LEFT))
 
 
@@ -196,7 +197,7 @@ func _task_row(title: String, def: Dictionary, which: String, st: Dictionary, re
 	row.add_theme_stylebox_override("panel", _box_style(Color(1, 1, 1, 0.05), 18))
 	var v := VBoxContainer.new()
 	row.add_child(v)
-	v.add_child(_label("%s   +%d Kor" % [title, reward], 24, EMBER, false, HORIZONTAL_ALIGNMENT_LEFT))
+	v.add_child(_label(tr("%s   +%d Kor") % [title, reward], 24, EMBER, false, HORIZONTAL_ALIGNMENT_LEFT))
 	var d := _label(progress.describe(def, which), 30, INK, true, HORIZONTAL_ALIGNMENT_LEFT)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(d)
@@ -210,17 +211,17 @@ func _task_row(title: String, def: Dictionary, which: String, st: Dictionary, re
 	bar.add_theme_stylebox_override("background", _box_style(Color(1, 1, 1, 0.08), 7))
 	bar.add_theme_stylebox_override("fill", _box_style(EMBER, 7))
 	v.add_child(bar)
-	v.add_child(_label("Tamamlandı" if st["done"] else "%d / %d" % [prog, target], 22, Color(INK, 0.7), false, HORIZONTAL_ALIGNMENT_LEFT))
+	v.add_child(_label(tr("Tamamlandı") if st["done"] else "%d / %d" % [prog, target], 22, Color(INK, 0.7), false, HORIZONTAL_ALIGNMENT_LEFT))
 	_box.add_child(row)
 
 
 func _build_shop() -> void:
-	_box.add_child(_label("Mağaza", 52, INK, true))
-	_box.add_child(_label("Kor: %d" % progress.kor, 28, EMBER))
+	_box.add_child(_label(tr("Mağaza"), 52, INK, true))
+	_box.add_child(_label(tr("Kor: %d") % progress.kor, 28, EMBER))
 	if services and services.test_mode:
-		var tm := _label("Test modu: ödeme alınmaz, reklamlar sahte", 20, Color(INK, 0.5))
+		var tm := _label(tr("Test modu: ödeme alınmaz, reklamlar sahte"), 20, Color(INK, 0.5))
 		_box.add_child(tm)
-	_box.add_child(_label("Güçler", 34, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
+	_box.add_child(_label(tr("Güçler"), 34, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
 	for pw: Dictionary in ProgressScript.POWERS:
 		var id: String = pw["id"]
 		var row := _row()
@@ -228,17 +229,17 @@ func _build_shop() -> void:
 		var v := VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(v)
-		v.add_child(_label("%s  (elinde %d)" % [pw["name"], int(progress.inventory[id])], 28, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
+		v.add_child(_label(tr("%s  (elinde %d)") % [tr(pw["name"]), int(progress.inventory[id])], 28, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
 		var d := _label(pw["desc"], 21, Color(INK, 0.65), false, HORIZONTAL_ALIGNMENT_LEFT)
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(d)
 		if bool(pw["equip"]):
 			var on: bool = progress.equipped[id]
-			var eb := _btn("Sonraki turda: açık" if on else "Sonraki turda: kapalı", func() -> void: _equip(id), Vector2(0, 56))
+			var eb := _btn(tr("Sonraki turda: açık") if on else tr("Sonraki turda: kapalı"), func() -> void: _equip(id), Vector2(0, 56))
 			eb.add_theme_font_size_override("font_size", 22)
 			eb.disabled = int(progress.inventory[id]) <= 0
 			v.add_child(eb)
-		var b := _btn("%d Kor" % int(pw["price"]), func() -> void: _buy_power(id), Vector2(150, 76))
+		var b := _btn(tr("%d Kor") % int(pw["price"]), func() -> void: _buy_power(id), Vector2(150, 76))
 		b.disabled = progress.kor < int(pw["price"])
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(b)
@@ -247,19 +248,19 @@ func _build_shop() -> void:
 	# Reklam ve satın alma yalnızca bağlıysa (şimdilik test modu) gösterilir
 	if services == null or not services.test_mode:
 		return
-	_box.add_child(_label("Ücretsiz Kor", 34, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
+	_box.add_child(_label(tr("Ücretsiz Kor"), 34, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
 	var arow := _row()
 	var ah: HBoxContainer = arow.get_child(0)
-	var al := _label("Reklam izle, +%d Kor kazan (günde %d kez)" % [ProgressScript.AD_KOR, ProgressScript.ADS_PER_DAY], 24, INK, false, HORIZONTAL_ALIGNMENT_LEFT)
+	var al := _label(tr("Reklam izle, +%d Kor kazan (günde %d kez)") % [ProgressScript.AD_KOR, ProgressScript.ADS_PER_DAY], 24, INK, false, HORIZONTAL_ALIGNMENT_LEFT)
 	al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ah.add_child(al)
-	var ab := _btn("İzle", func() -> void: services.show_rewarded_ad("kor"), Vector2(150, 76))
+	var ab := _btn(tr("İzle"), func() -> void: services.show_rewarded_ad("kor"), Vector2(150, 76))
 	ab.disabled = not progress.can_watch_kor_ad() or services == null
 	ah.add_child(ab)
 	_box.add_child(arow)
 
-	_box.add_child(_label("Kor paketleri", 34, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
+	_box.add_child(_label(tr("Kor paketleri"), 34, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
 	for it: Dictionary in ProgressScript.IAP:
 		var pid: String = it["id"]
 		if pid == "pass_premium":
@@ -274,18 +275,18 @@ func _build_shop() -> void:
 
 
 func _build_pass() -> void:
-	_box.add_child(_label("Kor Yolu", 52, INK, true))
+	_box.add_child(_label(tr("Kor Yolu"), 52, INK, true))
 	var tier: int = progress.pass_tier()
 	var into := progress.pass_xp - tier * ProgressScript.PASS_XP
-	var sub := "Kademe %d / %d" % [tier, ProgressScript.PASS_TIERS]
+	var sub := tr("Kademe %d / %d") % [tier, ProgressScript.PASS_TIERS]
 	if tier < ProgressScript.PASS_TIERS:
-		sub += "   ·   sonraki: %d / %d skor" % [into, ProgressScript.PASS_XP]
+		sub += tr("   ·   sonraki: %d / %d skor") % [into, ProgressScript.PASS_XP]
 	_box.add_child(_label(sub, 26, EMBER))
-	_box.add_child(_label("Her turun skoru Kor Yolu'nda ilerletir", 21, Color(INK, 0.6)))
+	_box.add_child(_label(tr("Her turun skoru Kor Yolu'nda ilerletir"), 21, Color(INK, 0.6)))
 	if not progress.pass_premium and services and services.test_mode:
 		var pr := _row()
 		var ph: HBoxContainer = pr.get_child(0)
-		var pl := _label("Premium: her kademede ek ödül ve 25. kademede Zümrüt alev", 22, INK, false, HORIZONTAL_ALIGNMENT_LEFT)
+		var pl := _label(tr("Premium: her kademede ek ödül ve 25. kademede Zümrüt alev"), 22, INK, false, HORIZONTAL_ALIGNMENT_LEFT)
 		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ph.add_child(pl)
@@ -306,16 +307,16 @@ func _build_pass() -> void:
 			b.add_theme_font_size_override("font_size", 20)
 			b.disabled = not progress.can_claim(t, prem)
 			if claimed:
-				b.text = "Alındı"
+				b.text = tr("Alındı")
 			elif prem and not progress.pass_premium:
-				b.text = "Premium: " + str(rw["label"])
+				b.text = tr("Premium: ") + tr(str(rw["label"]))
 			h.add_child(b)
 		_box.add_child(row)
 
 
 func _build_settings() -> void:
-	_box.add_child(_label("Ayarlar", 52, INK, true))
-	var names := {"sound": "Ses efektleri", "music": "Müzik", "vibration": "Titreşim"}
+	_box.add_child(_label(tr("Ayarlar"), 52, INK, true))
+	var names := {"sound": tr("Ses efektleri"), "music": tr("Müzik"), "vibration": tr("Titreşim")}
 	for k: String in names.keys():
 		var row := _row()
 		var h: HBoxContainer = row.get_child(0)
@@ -323,40 +324,57 @@ func _build_settings() -> void:
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(l)
 		var on: bool = progress.settings[k]
-		h.add_child(_btn("Açık" if on else "Kapalı", func() -> void: _toggle_setting(k), Vector2(170, 72)))
+		h.add_child(_btn(tr("Açık") if on else tr("Kapalı"), func() -> void: _toggle_setting(k), Vector2(170, 72)))
 		_box.add_child(row)
-	var reset := _btn("Rehberi tekrar göster", _replay_tutorial, Vector2(0, 72))
+	var lrow := _row()
+	var lh: HBoxContainer = lrow.get_child(0)
+	var ll := _label(tr("Dil") + " / Language", 30, INK, true, HORIZONTAL_ALIGNMENT_LEFT)
+	ll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lh.add_child(ll)
+	var lang_names := {"auto": tr("Otomatik"), "tr": "Türkçe", "en": "English"}
+	lh.add_child(_btn(lang_names[progress.lang], _cycle_lang, Vector2(170, 72)))
+	_box.add_child(lrow)
+	var reset := _btn(tr("Rehberi tekrar göster"), _replay_tutorial, Vector2(0, 72))
 	_box.add_child(reset)
-	_box.add_child(_btn("Hata raporu", func() -> void: open_panel("report"), Vector2(0, 72)))
+	_box.add_child(_btn(tr("Hata raporu"), func() -> void: open_panel("report"), Vector2(0, 72)))
+
+
+func _cycle_lang() -> void:
+	var order := ["auto", "tr", "en"]
+	progress.lang = order[(order.find(progress.lang) + 1) % order.size()]
+	progress.save()
+	LangScript.apply(progress.lang)
+	# Bütün arayüz kodla kurulduğu için sahneyi yeniden yüklemek en temizi
+	get_tree().reload_current_scene()
 
 
 func _build_help() -> void:
-	_box.add_child(_label("Nasıl oynanır?", 52, INK, true))
+	_box.add_child(_label(tr("Nasıl oynanır?"), 52, INK, true))
 	var lines := [
-		["Dokun", "Küçük bir sıçrama. Kısa ve sık dokunuşlarla dengede kal."],
-		["Basılı tut", "Güçlü yükseliş, ama alev yana savrulur."],
-		["Sıcaklık", "Sürekli düşer. 0 olursa sönersin."],
-		["Yer", "Yere değersen sönersin. Sadece Koruma açıkken yerden sekersin."],
-		["Kamp ateşi", "300 m'de, sonra her 400 m'de yerde bir kamp ateşi var. Üstünden alçaktan geçersen tam ısınırsın. Ama yere değme!"],
-		["Kıl payı", "Buz kristali ya da güveyi çok yakından atlatırsan bonus puan alırsın, serin de sürer."],
-		["Rekor bayrağı", "En uzun mesafen yerde bayrakla işaretli. Onu geçmeye çalış."],
-		["Gece olayları", "Bazı turlar özel bir gece olur: Dolunay, Fırtına, Kıvılcım gecesi, Ayaz."],
-		["Günün turu", "Her gün herkese aynı gece. Günün ilk turu +50 Kor verir, en iyi skorun düğmede yazar."],
-		["Odun", "+17° ve +10 puan."],
-		["Kuru odun", "Açık renkli, çatlak. +27° ve +15 puan."],
-		["Islak odun", "Yağmurda çıkar. Sadece +9° ama +20 puan."],
-		["Kömür", "Nadir. +45° ve +25 puan."],
-		["Reçine", "Nadir kehribar damla. +35° ve 2.5 saniye hiç soğumazsın."],
-		["Güçlendiriciler", "Seyrek gelir, aynı anda tek biri. Koruma (soğuğa bağışıklık), Mıknatıs (yakıtı çeker), Yavaşlatma, Anlık ısı (+40°)."],
-		["Seri", "Yakıtları 2.4 saniye içinde art arda topla. Her 5 toplamada puan çarpanı artar (en çok x4)."],
-		["Dizilimler", "Bazen odunlar yay, merdiven ya da sıra halinde gelir. Sonundaki kuru odun ya da kömür ödüldür."],
-		["Yağmur", "İçindeyken hızla soğursun. Çabuk geç."],
-		["Rüzgâr", "Seni okun yönüne savurur."],
-		["Buz akımı", "Çarparsan ani -20°. Kaçın."],
-		["Güve", "150 m'den sonra gelir, alevinin yüksekliğine doğru süzülür. Çarparsa -14° ve aşağı iter."],
-		["Anılar", "Belirli skorlarda parlayan kristal düşer. Topla, yeni alev aç."],
-		["Biyomlar", "Her 300 m'de dünya değişir: Orman, Bozkır, Çöl (rüzgârlı, ılık), Bataklık (yağmurlu, karanlık), Karlı Dağ (buz), Harabe (hepsi)."],
-		["Karanlık", "İlerledikçe çevren kararır. Karanlıkta görüş yükseltmesi bunu azaltır."],
+		[tr("Dokun"), tr("Küçük bir sıçrama. Kısa ve sık dokunuşlarla dengede kal.")],
+		[tr("Basılı tut"), tr("Güçlü yükseliş, ama alev yana savrulur.")],
+		[tr("Sıcaklık"), tr("Sürekli düşer. 0 olursa sönersin.")],
+		[tr("Yer"), tr("Yere değersen sönersin. Sadece Koruma açıkken yerden sekersin.")],
+		[tr("Kamp ateşi"), tr("300 m'de, sonra her 400 m'de yerde bir kamp ateşi var. Üstünden alçaktan geçersen tam ısınırsın. Ama yere değme!")],
+		[tr("Kıl payı"), tr("Buz kristali ya da güveyi çok yakından atlatırsan bonus puan alırsın, serin de sürer.")],
+		[tr("Rekor bayrağı"), tr("En uzun mesafen yerde bayrakla işaretli. Onu geçmeye çalış.")],
+		[tr("Gece olayları"), tr("Bazı turlar özel bir gece olur: Dolunay, Fırtına, Kıvılcım gecesi, Ayaz.")],
+		[tr("Günün turu"), tr("Her gün herkese aynı gece. Günün ilk turu +50 Kor verir, en iyi skorun düğmede yazar.")],
+		[tr("Odun"), tr("+17° ve +10 puan.")],
+		[tr("Kuru odun"), tr("Açık renkli, çatlak. +27° ve +15 puan.")],
+		[tr("Islak odun"), tr("Yağmurda çıkar. Sadece +9° ama +20 puan.")],
+		[tr("Kömür"), tr("Nadir. +45° ve +25 puan.")],
+		[tr("Reçine"), tr("Nadir kehribar damla. +35° ve 2.5 saniye hiç soğumazsın.")],
+		[tr("Güçlendiriciler"), tr("Seyrek gelir, aynı anda tek biri. Koruma (soğuğa bağışıklık), Mıknatıs (yakıtı çeker), Yavaşlatma, Anlık ısı (+40°).")],
+		[tr("Seri"), tr("Yakıtları 2.4 saniye içinde art arda topla. Her 5 toplamada puan çarpanı artar (en çok x4).")],
+		[tr("Dizilimler"), tr("Bazen odunlar yay, merdiven ya da sıra halinde gelir. Sonundaki kuru odun ya da kömür ödüldür.")],
+		[tr("Yağmur"), tr("İçindeyken hızla soğursun. Çabuk geç.")],
+		[tr("Rüzgâr"), tr("Seni okun yönüne savurur.")],
+		[tr("Buz akımı"), tr("Çarparsan ani -20°. Kaçın.")],
+		[tr("Güve"), tr("150 m'den sonra gelir, alevinin yüksekliğine doğru süzülür. Çarparsa -14° ve aşağı iter.")],
+		[tr("Anılar"), tr("Belirli skorlarda parlayan kristal düşer. Topla, yeni alev aç.")],
+		[tr("Biyomlar"), tr("Her 300 m'de dünya değişir: Orman, Bozkır, Çöl (rüzgârlı, ılık), Bataklık (yağmurlu, karanlık), Karlı Dağ (buz), Harabe (hepsi).")],
+		[tr("Karanlık"), tr("İlerledikçe çevren kararır. Karanlıkta görüş yükseltmesi bunu azaltır.")],
 	]
 	for pair: Array in lines:
 		var row := _row()
@@ -375,7 +393,7 @@ func _report_text() -> String:
 		return ""
 	var t: String = crashlog.previous_report
 	if t == "":
-		t = "Önceki oturum düzgün kapandı.\n\nBu oturum:\n" + "\n".join(crashlog._lines)
+		t = tr("Önceki oturum düzgün kapandı.\n\nBu oturum:\n") + "\n".join(crashlog._lines)
 	return "Kül " + str(ProjectSettings.get_setting("application/config/version", "")) + "\n" + t
 
 
@@ -386,8 +404,8 @@ func _copy_report() -> void:
 
 
 func _build_report() -> void:
-	_box.add_child(_label("Hata raporu", 52, INK, true))
-	_box.add_child(_btn("Kopyala", _copy_report, Vector2(0, 80)))
+	_box.add_child(_label(tr("Hata raporu"), 52, INK, true))
+	_box.add_child(_btn(tr("Kopyala"), _copy_report, Vector2(0, 80)))
 	var l := _label(_report_text(), 18, Color(INK, 0.8), false, HORIZONTAL_ALIGNMENT_LEFT)
 	l.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	_box.add_child(l)
