@@ -174,6 +174,8 @@ func extinguish() -> void:
 	get_parent().add_child(ash)
 	ash.global_position = global_position
 	ash.emitting = true
+	get_tree().create_timer(3.0).timeout.connect(ash.queue_free)
+	ash.emitting = true
 	get_tree().create_timer(2.6).timeout.connect(ash.queue_free)
 
 	_smoke.emitting = true

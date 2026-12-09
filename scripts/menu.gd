@@ -11,6 +11,7 @@ const EMBER := Color(1.0, 0.55, 0.2)
 var progress: ProgressScript  # main.gd verir
 var sfx  # sfx.gd örneği
 var services  # services.gd örneği
+var crashlog  # crashlog.gd örneği
 
 var _buttons: GridContainer
 var _overlay: ColorRect
@@ -109,6 +110,8 @@ func _rebuild() -> void:
 			_build_settings()
 		"help":
 			_build_help()
+		"report":
+			_build_report()
 
 
 func _build_upgrades() -> void:
@@ -310,6 +313,7 @@ func _build_settings() -> void:
 		_box.add_child(row)
 	var reset := _btn("Rehberi tekrar göster", _replay_tutorial, Vector2(0, 72))
 	_box.add_child(reset)
+	_box.add_child(_btn("Hata raporu", func() -> void: open_panel("report"), Vector2(0, 72)))
 
 
 func _build_help() -> void:
@@ -341,6 +345,29 @@ func _build_help() -> void:
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(d)
 		_box.add_child(row)
+
+
+func _report_text() -> String:
+	if crashlog == null:
+		return ""
+	var t: String = crashlog.previous_report
+	if t == "":
+		t = "Önceki oturum düzgün kapandı.\n\nBu oturum:\n" + "\n".join(crashlog._lines)
+	return "Kül " + str(ProjectSettings.get_setting("application/config/version", "")) + "\n" + t
+
+
+func _copy_report() -> void:
+	DisplayServer.clipboard_set(_report_text())
+	if sfx:
+		sfx.play("pickup", -6.0)
+
+
+func _build_report() -> void:
+	_box.add_child(_label("Hata raporu", 52, INK, true))
+	_box.add_child(_btn("Kopyala", _copy_report, Vector2(0, 80)))
+	var l := _label(_report_text(), 18, Color(INK, 0.8), false, HORIZONTAL_ALIGNMENT_LEFT)
+	l.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	_box.add_child(l)
 
 
 func _replay_tutorial() -> void:

@@ -53,3 +53,23 @@ jobs:
         with:
           name: kul-apk
           path: build/kul.apk
+
+      # Play Store paketi (AAB): yalnızca depo sırlarında yükleme anahtarı varsa derlenir.
+      - name: Play AAB derle
+        env:
+          KS_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.RELEASE_KEYSTORE_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ]; then echo "Yükleme anahtarı sırrı yok, AAB atlandı"; exit 0; fi
+          echo "$KS_B64" | base64 -d > /tmp/upload.keystore
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/tmp/upload.keystore
+          timeout 1500 godot --headless --export-release "Android AAB" build/kul.aab
+          rm -f /tmp/upload.keystore
+          ls -la build/kul.aab
+
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('build/kul.aab') != ''
+        with:
+          name: kul-aab
+          path: build/kul.aab

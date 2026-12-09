@@ -14,6 +14,7 @@ const MenuScript := preload("res://scripts/menu.gd")
 const ShardScript := preload("res://scripts/shard.gd")
 const ServicesScript := preload("res://scripts/services.gd")
 const PowerupScript := preload("res://scripts/powerup.gd")
+const CrashlogScript := preload("res://scripts/crashlog.gd")
 
 enum State { READY, PLAYING, DEAD }
 
@@ -125,6 +126,7 @@ var danger := 0.0
 var red_vignette: Sprite2D
 var power_label: Label
 var tut_hint: Node2D
+var crashlog: CrashlogScript
 var tut_time := 0.0
 
 const SAVE_PATH := "user://kul_save.cfg"
@@ -132,6 +134,9 @@ const SAVE_PATH := "user://kul_save.cfg"
 
 func _ready() -> void:
 	randomize()
+	crashlog = CrashlogScript.new()
+	add_child(crashlog)
+	crashlog.status_fn = _crash_status
 	autoplay = OS.get_cmdline_user_args().has("--autoplay")
 	progress.load_data()
 	best = progress.best
@@ -211,6 +216,7 @@ func _ready() -> void:
 	services = ServicesScript.new()
 	add_child(services)
 	menu.services = services
+	menu.crashlog = crashlog
 	services.ad_finished.connect(_on_ad_finished)
 	services.purchase_finished.connect(_on_purchase_finished)
 	_build_revive_box()
@@ -285,7 +291,12 @@ func _on_resize() -> void:
 	picker.size = Vector2(view.x, 170.0)
 
 
+func _crash_status() -> String:
+	return "%s %dm %d° %s odun=%d engel=%d güç=%d fps=%d" % [["hazır", "oyun", "söndü"][state], int(meters), int(temp), backdrop.current_name(), woods.size(), hazards.size(), powerups.size(), Engine.get_frames_per_second()]
+
+
 func _on_theme_changed(theme_name: String) -> void:
+	crashlog.note("biyom " + theme_name)
 	if autoplay:
 		print("AUTOPLAY theme: ", theme_name)
 	if state != State.PLAYING:
@@ -346,6 +357,8 @@ func _refresh_ready_text() -> void:
 	var top_line := "Kor: %d  ·  Kor seviyesi %d" % [progress.kor, progress.kor_level()]
 	if best > 0:
 		top_line = "En iyi: %d  ·  " % best + top_line
+	if crashlog.previous_report != "":
+		top_line = "Önceki oturum beklenmedik kapandı.\nAyarlar > Hata raporu'nu kopyalayıp gönder.\n\n" + top_line
 	hint_label.text = top_line + "\n\nDokun: sıçra · Basılı tut: yüksel\nYakıt topla, ısın · Güçlendiricileri kap\nYağmur, rüzgâr ve buzdan kaç\n\nAlevini seç, başlamak için dokun"
 	# Yükseltme sonrası sıcaklık sınırı değişebilir
 	temp_max = progress.max_temp()
@@ -354,6 +367,7 @@ func _refresh_ready_text() -> void:
 
 
 func _start() -> void:
+	crashlog.note("tur başladı")
 	state = State.PLAYING
 	center_label.hide()
 	hint_label.hide()
@@ -384,6 +398,7 @@ func _start() -> void:
 
 
 func _die() -> void:
+	crashlog.note("söndü %d" % _score())
 	state = State.DEAD
 	pause_btn.hide()
 	dead_time = 0.0
@@ -613,6 +628,7 @@ func _use_revive_item() -> void:
 
 
 func _revive() -> void:
+	crashlog.note("devam etti")
 	pause_btn.show()
 	revived = true
 	awaiting_revive = false
@@ -956,6 +972,7 @@ func _spawn_hazard(delta: float) -> void:
 		h.position.x = view.x + 80.0
 		h.setup_cold(randf_range(300.0, ground_y - 160.0))
 	hazards.append(h)
+	crashlog.note("engel %d" % h.kind)
 	# Bant tipindeki bölgeler üst üste binmesin
 	hazard_timer += h.width / maxf(speed, 1.0) if h.kind != HazardScript.Kind.COLD else 0.0
 
@@ -1028,6 +1045,7 @@ func _collide() -> void:
 			stats["coal"] = int(stats["coal"]) + 1
 		if w.fuel == WoodScript.Fuel.RESIN:
 			resin_timer = 2.5
+		crashlog.note("yakıt " + w.fuel_name())
 		_pickup_feedback(w.position, heat_gain, w.score(), w.glow_color(), w.fuel)
 		w.queue_free()
 		woods.remove_at(i)
@@ -1069,6 +1087,7 @@ func _update_powerups(delta: float) -> void:
 		pu.position.x -= speed * delta
 		if pu.position.distance_to(fire.position) < reach:
 			stats["powers"] = int(stats["powers"]) + 1
+			crashlog.note("güç " + pu.label())
 			match pu.kind:
 				PowerupScript.Kind.SHIELD:
 					pw_time["shield"] = pu.duration()
