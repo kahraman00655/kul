@@ -16,6 +16,20 @@ const ServicesScript := preload("res://scripts/services.gd")
 const PowerupScript := preload("res://scripts/powerup.gd")
 const CrashlogScript := preload("res://scripts/crashlog.gd")
 const GustScript := preload("res://scripts/gust.gd")
+const CampfireScript := preload("res://scripts/campfire.gd")
+const RecordFlagScript := preload("res://scripts/recordflag.gd")
+
+const CAMP_FIRST_M := 300.0       # ilk kamp ateşi
+const CAMP_EVERY_M := 400.0       # sonra her 400 m'de bir
+const NEAR_MISS_SCORE := 15
+
+## Gece olayları: bazı turlar özel bir kuralla başlar
+const NIGHT_EVENTS := {
+	"moon": {"name": "Dolunay", "desc": "Karanlık azaldı"},
+	"storm": {"name": "Fırtına gecesi", "desc": "Daha çok engel, puan x1.3"},
+	"sparks": {"name": "Kıvılcım gecesi", "desc": "Kömür ve reçine bol"},
+	"frost": {"name": "Ayaz", "desc": "Hızlı soğursun, odun daha çok ısıtır"},
+}
 
 enum State { READY, PLAYING, DEAD }
 
@@ -75,6 +89,12 @@ var combo_timer := 0.0   # seri bu süre dolmadan sürdürülmeli
 var best_combo := 0
 var moth_announced := false
 var gust: GustScript
+var campfires: Array[Node2D] = []
+var next_camp_m := CAMP_FIRST_M
+var camp_announced := false
+var flag: RecordFlagScript
+var death_cause := ""
+var night_event := ""
 var gust_timer := 8.0
 var gust_time := 0.0      # kalan esinti süresi
 var gust_len := 0.0
@@ -221,6 +241,10 @@ func _ready() -> void:
 	combo_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
 	gust = GustScript.new()
 	ui_layer.add_child(gust)
+	flag = RecordFlagScript.new()
+	world.add_child(flag)
+	flag.z_index = -1
+	flag.hide()
 	tut_hint = load("res://scripts/tuthint.gd").new()
 	ui_layer.add_child(tut_hint)
 	tut_hint.hide()
@@ -338,6 +362,13 @@ func _enter_ready() -> void:
 	state = State.READY
 	awaiting_revive = false
 	revive_box.hide()
+	if flag != null:
+		flag.hide()
+	for c in campfires:
+		c.queue_free()
+	campfires.clear()
+	if gust != null:
+		gust.strength = 0.0
 	for w in woods:
 		w.queue_free()
 	woods.clear()
@@ -350,7 +381,7 @@ func _enter_ready() -> void:
 	temp_max = progress.max_temp()
 	temp = temp_max * START_TEMP_RATIO
 	hud.max_temp = temp_max
-	stats = {"meters": 0, "rain_m": 0.0, "nowet_score": 0, "fuel": 0, "coal": 0, "powers": 0, "cold_dodged": 0, "score": 0, "combo": 0}
+	stats = {"meters": 0, "rain_m": 0.0, "nowet_score": 0, "fuel": 0, "coal": 0, "powers": 0, "cold_dodged": 0, "score": 0, "combo": 0, "camps": 0, "near": 0, "record": false}
 	wet_taken = false
 	memory_dropped = -1
 	if shard:
@@ -413,6 +444,22 @@ func _start() -> void:
 	resin_timer = 0.0
 	tut_seen = {}
 	tut_time = 0.0
+	death_cause = ""
+	for c in campfires:
+		c.queue_free()
+	campfires.clear()
+	next_camp_m = CAMP_FIRST_M
+	flag.meters = progress.best_m
+	flag.passed = false
+	flag.position = Vector2(-500, ground_y)
+	flag.visible = progress.best_m >= 30
+	night_event = ""
+	if int(progress.life["runs"]) >= 2 and randf() < 0.35 and not autoplay:
+		var keys := NIGHT_EVENTS.keys()
+		night_event = keys[randi() % keys.size()]
+		var ev: Dictionary = NIGHT_EVENTS[night_event]
+		_show_banner("Bu gece: %s\n%s" % [ev["name"], ev["desc"]])
+		crashlog.note("gece " + night_event)
 	var active := progress.consume_equipped()
 	shield_hits = 2 if active.has("shield") else 0
 	calm = active.has("calm")
@@ -428,6 +475,8 @@ func _start() -> void:
 
 
 func _die() -> void:
+	if death_cause == "":
+		death_cause = "cold"
 	crashlog.note("söndü %d sıcaklık=%d y=%d" % [_score(), int(temp), int(fire.position.y)])
 	state = State.DEAD
 	pause_btn.hide()
@@ -451,12 +500,21 @@ func _die() -> void:
 		revive_btn_ad.visible = can_ad
 		revive_box.show()
 		crashlog.note("devam teklifi")
-		hint_label.text = "Skor: %d" % _score()
+		hint_label.text = "%s\nSkor: %d" % [_cause_text(), _score()]
 		hint_label.show()
 		if autoplay and has_item:
 			_use_revive_item()
 	else:
 		_finalize_run()
+
+
+func _cause_text() -> String:
+	match death_cause:
+		"ground":
+			return "Yere düştün. İpucu: yere yaklaşınca kısa kısa dokun."
+		"cold":
+			return "Soğudun. İpucu: kuru odun ve kömür daha çok ısıtır."
+	return ""
 
 
 func _finalize_run() -> void:
@@ -479,7 +537,7 @@ func _finalize_run() -> void:
 	best = progress.best
 	unlocked_msg = "\n" + "\n".join(reward_lines)
 	center_label.text = "Söndün"
-	var lines := "Skor: %d\nMesafe: %d m\nEn iyi: %d" % [score, int(meters), best]
+	var lines := "%s\n\nSkor: %d\nMesafe: %d m\nEn iyi: %d" % [_cause_text(), score, int(meters), best]
 	if best_combo >= 5:
 		lines += "\nEn uzun seri: %d" % best_combo
 	if new_best and score > 0:
@@ -520,7 +578,7 @@ func _update_atmosphere(delta: float) -> void:
 	var dark := 0.55
 	if state != State.READY:
 		var th_dark: float = backdrop.current()["dark"]
-		dark += clampf(meters / 2000.0, 0.0, 0.3) + th_dark - progress.sight_bonus()
+		dark += clampf(meters / 2000.0, 0.0, 0.3) + th_dark - progress.sight_bonus() - (0.25 if night_event == "moon" else 0.0)
 	dark = clampf(dark, 0.3, 1.0)
 	vignette.modulate.a = lerpf(vignette.modulate.a, dark, minf(1.0, delta * 2.0))
 	var sc := lerpf(1.75, 1.05, vignette.modulate.a)
@@ -539,6 +597,8 @@ func _update_atmosphere(delta: float) -> void:
 	for k: String in ["shield", "magnet", "slow"]:
 		if float(pw_time[k]) > 0.0 and state == State.PLAYING:
 			parts.append("%s %d" % [{"shield": "Koruma", "magnet": "Mıknatıs", "slow": "Yavaş"}[k], int(ceilf(pw_time[k]))])
+	if night_event != "" and state == State.PLAYING:
+		parts.append(NIGHT_EVENTS[night_event]["name"])
 	if resin_timer > 0.0 and state == State.PLAYING:
 		parts.append("Reçine")
 	power_label.text = "  ·  ".join(parts)
@@ -605,6 +665,7 @@ func _set_paused(on: bool) -> void:
 
 func _quit_run() -> void:
 	crashlog.note("turu bitir")
+	death_cause = "quit"
 	_set_paused(false)
 	revived = true  # devam teklifi çıkmasın
 	temp = 0.0
@@ -876,7 +937,7 @@ func _update_play(delta: float) -> void:
 	var decay := minf(DECAY_MAX, DECAY_BASE + meters * 0.0016)
 	var theme_decay: float = backdrop.current()["decay"]
 	if resin_timer <= 0.0:
-		temp -= decay * progress.decay_mult() * theme_decay * delta
+		temp -= decay * progress.decay_mult() * theme_decay * delta * (1.15 if night_event == "frost" else 1.0)
 
 	# Engel bölgeleri
 	in_rain = false
@@ -884,6 +945,7 @@ func _update_play(delta: float) -> void:
 	for h in hazards:
 		if h.kind == HazardScript.Kind.MOTH:
 			h.target_y = fire.position.y
+		_check_near_miss(h)
 		if not h.contains(fire.position):
 			continue
 		match h.kind:
@@ -957,6 +1019,7 @@ func _update_play(delta: float) -> void:
 		else:
 			# Yere değen ateş söner
 			crashlog.note("yere düştü")
+			death_cause = "ground"
 			_popup(fire.position + Vector2(-70, -90), "Yere düştün!", Color(1.0, 0.6, 0.4))
 			_burst(fire.position + Vector2(0, 20), Color(0.6, 0.5, 0.45, 0.9), 30, 220.0)
 			sfx.play("hiss", 0.0)
@@ -968,6 +1031,7 @@ func _update_play(delta: float) -> void:
 	_update_powerups(delta)
 	_update_memory()
 	_collide()
+	_update_landmarks()
 
 	fire.heat = clampf(temp / 100.0, 0.0, 1.0)
 	if temp <= 0.0:
@@ -986,6 +1050,12 @@ func _scroll(delta: float, spd: float) -> void:
 		if w.position.x < -80.0:
 			w.queue_free()
 			woods.remove_at(i)
+	for i in range(campfires.size() - 1, -1, -1):
+		var c := campfires[i]
+		c.position.x -= spd * delta
+		if c.position.x < -250.0:
+			c.queue_free()
+			campfires.remove_at(i)
 	for i in range(hazards.size() - 1, -1, -1):
 		var h := hazards[i]
 		h.position.x -= spd * delta
@@ -1040,6 +1110,65 @@ func _spawn_formation() -> void:
 	spawn_timer += n * gap / speed
 
 
+## Kamp ateşleri ve rekor bayrağı
+func _update_landmarks() -> void:
+	var ahead_m := meters + (view.x + 120.0 - fire_home_x) / PX_PER_METER
+	if ahead_m >= next_camp_m:
+		var c: Node2D = CampfireScript.new()
+		world.add_child(c)
+		c.z_index = -1
+		c.position = Vector2(fire_home_x + (next_camp_m - meters) * PX_PER_METER, ground_y)
+		campfires.append(c)
+		next_camp_m += CAMP_EVERY_M
+		if not camp_announced:
+			camp_announced = true
+			_show_banner("Kamp ateşi geliyor!\nAlçaktan geç, tam ısın. Ama yere değme!")
+	for c in campfires:
+		if c.used:
+			continue
+		if absf(fire.position.x - c.position.x) < 100.0 and fire.position.y > ground_y - 270.0:
+			c.used = true
+			var gain := temp_max - temp
+			temp = temp_max
+			stats["camps"] = int(stats["camps"]) + 1
+			fire.swell(1.4)
+			fire.pulse_ring(Color(1.0, 0.7, 0.3))
+			_popup(fire.position + Vector2(-80, -130), "Kamp ateşi! +%d°" % int(gain), Color(1.0, 0.8, 0.4))
+			_burst(c.position + Vector2(0, -60), Color(1.0, 0.6, 0.2, 1.0), 50, 360.0)
+			shake = maxf(shake, 0.5)
+			sfx.play("pickup", 0.0, 0.0)
+			sfx.play("flare", -2.0, 0.0)
+			_vibrate(50)
+			crashlog.note("kamp ateşi")
+	# Rekor bayrağı
+	if flag.visible:
+		flag.position = Vector2(fire_home_x + (flag.meters - meters) * PX_PER_METER, ground_y)
+		if not flag.passed and meters > flag.meters:
+			flag.passed = true
+			stats["record"] = true
+			_show_banner("Rekor mesafeyi geçtin!")
+			_burst(fire.position, Color(1.0, 0.9, 0.4, 1.0), 40, 320.0)
+			sfx.play("pickup", 0.0, 0.0)
+
+
+## Kıl payı: buz ya da güveyi çok yakından atlatınca ödül
+func _check_near_miss(h: HazardScript) -> void:
+	if h.used or (h.kind != HazardScript.Kind.COLD and h.kind != HazardScript.Kind.MOTH):
+		return
+	if h.position.distance_to(fire.position) < h.radius + 75.0:
+		h.set_meta("near", true)
+	if h.position.x < fire.position.x - 50.0 and h.get_meta("near", false) and not h.get_meta("near_done", false):
+		h.set_meta("near_done", true)
+		combo = combo + 1 if combo_timer > 0.0 else 1
+		combo_timer = 2.4
+		best_combo = maxi(best_combo, combo)
+		var pts := NEAR_MISS_SCORE * combo_mult()
+		bonus += pts
+		stats["near"] = int(stats["near"]) + 1
+		_popup(fire.position + Vector2(-70, -120), "Kıl payı! +%d" % pts, Color(0.85, 0.95, 1.0))
+		sfx.play("flare", -4.0, 0.0)
+
+
 ## Genel esinti: ara sıra tüm ekranda rüzgâr eser, ateşi aşağı bastırır ya da yukarı iter
 func _update_gust(delta: float) -> Vector2:
 	if meters < GUST_START_M:
@@ -1087,9 +1216,10 @@ func _pick_fuel(x: float) -> WoodScript.Fuel:
 	var wet_p := (0.6 if raining else 0.08) + progress.wet_chance_delta()
 	var dry_p := 0.22 + progress.level("wood") * 0.03 + (0.12 if temp < 30.0 else 0.0)
 	var roll := randf()
-	if roll < 0.03:
+	var rare := 0.03 * (3.0 if night_event == "sparks" else 1.0)
+	if roll < rare:
 		return WoodScript.Fuel.COAL
-	if roll < 0.06:
+	if roll < rare * 2.0:
 		return WoodScript.Fuel.RESIN
 	roll = randf()
 	if roll < maxf(0.03, wet_p):
@@ -1108,7 +1238,7 @@ func _spawn_hazard(delta: float) -> void:
 	var prog := clampf(meters / 1500.0, 0.0, 1.0)
 	var th := backdrop.current()
 	var wts: Array = th["hazards"]
-	hazard_timer = randf_range(3.2, 5.5) * lerpf(1.0, 0.6, prog) * float(th["freq"])
+	hazard_timer = randf_range(3.2, 5.5) * lerpf(1.0, 0.6, prog) * float(th["freq"]) * (0.7 if night_event == "storm" else 1.0)
 	var h: HazardScript = HazardScript.new()
 	hazard_layer.add_child(h)
 	h.position.x = view.x + 40.0
@@ -1190,7 +1320,7 @@ func _collide() -> void:
 			w.pull_toward(fire.position, 0.08)
 		if d >= reach:
 			continue
-		var heat_gain := w.heat()
+		var heat_gain := w.heat() * (1.3 if night_event == "frost" else 1.0)
 		if w.fuel == WoodScript.Fuel.DRY or w.fuel == WoodScript.Fuel.NORMAL:
 			heat_gain += progress.dry_heat_bonus()
 		temp = minf(temp_max, temp + heat_gain)
@@ -1198,7 +1328,7 @@ func _collide() -> void:
 		combo_timer = 2.4
 		best_combo = maxi(best_combo, combo)
 		var mult := combo_mult()
-		bonus += w.score() * mult
+		bonus += int(w.score() * mult * (1.3 if night_event == "storm" else 1.0))
 		if combo >= 5 and combo % 5 == 0:
 			_popup(fire.position + Vector2(-70, -150), "Seri x%d!" % mult, Color(1.0, 0.8, 0.35))
 			sfx.play("flare", -2.0, 0.0)

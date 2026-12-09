@@ -68,12 +68,16 @@ const ACHIEVEMENTS := [
 	{"id": "power10", "name": "Güç avcısı", "desc": "Toplam 6 güçlendirici topla", "kor": 60},
 	{"id": "combo10", "name": "Seri", "desc": "Bir turda 10 yakıtı art arda topla", "kor": 50},
 	{"id": "combo25", "name": "Seri ustası", "desc": "Bir turda 25 yakıtı art arda topla", "kor": 120},
+	{"id": "camp2", "name": "Kamp ateşi", "desc": "Bir turda 2 kamp ateşinde ısın", "kor": 80},
+	{"id": "near5", "name": "Kıl payı", "desc": "Bir turda 5 kez kıl payı kaç", "kor": 70},
+	{"id": "record", "name": "Kendini geç", "desc": "Rekor bayrağını geç", "kor": 40},
 ]
 
 const DAILY_REWARD := 60
 const WEEKLY_REWARD := 200
 
 var best := 0
+var best_m := 0   # en uzun mesafe (rekor bayrağı için)
 var skin := 0
 var kor := 0
 var kor_lifetime := 0
@@ -102,6 +106,7 @@ func load_data() -> void:
 		_refresh_challenges()
 		return
 	best = int(cfg.get_value("score", "best", 0))
+	best_m = int(cfg.get_value("score", "best_m", 0))
 	skin = int(cfg.get_value("look", "skin", 0))
 	kor = int(cfg.get_value("kor", "total", 0))
 	kor_lifetime = int(cfg.get_value("kor", "lifetime", 0))
@@ -147,6 +152,7 @@ func load_data() -> void:
 func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("score", "best", best)
+	cfg.set_value("score", "best_m", best_m)
 	cfg.set_value("look", "skin", skin)
 	cfg.set_value("look", "owned", skins_owned)
 	cfg.set_value("kor", "total", kor)
@@ -294,6 +300,7 @@ func describe(def: Dictionary, which: String) -> String:
 ## Tur bitince çağrılır. Dönüş: ekranda gösterilecek satırlar
 func finish_run(score: int, stats: Dictionary) -> PackedStringArray:
 	_refresh_challenges()
+	best_m = maxi(best_m, int(stats.get("meters", 0)))
 	var lines := PackedStringArray()
 	var earned := kor_for_run(score)
 	var pairs := [[daily, daily_def(), "day", DAILY_REWARD, "Günlük"], [weekly, weekly_def(), "week", WEEKLY_REWARD, "Haftalık"]]
@@ -488,4 +495,10 @@ func _achieved_now(id: String, st: Dictionary) -> bool:
 			return int(st.get("combo", 0)) >= 10
 		"combo25":
 			return int(st.get("combo", 0)) >= 25
+		"camp2":
+			return int(st.get("camps", 0)) >= 2
+		"near5":
+			return int(st.get("near", 0)) >= 5
+		"record":
+			return bool(st.get("record", false))
 	return false
