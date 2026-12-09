@@ -118,6 +118,11 @@ var wind_now := Vector2.ZERO
 var steam_timer := 0.0
 ## Test için: `godot -- --autoplay` oyunu kendi kendine oynatır (CI duman testi)
 var autoplay := false
+## Ekran görüntüsü modu (`-- --shots`): CI'da mağaza görselleri ve düzen kontrolü için
+var shots_mode := false
+var _shot_t := 0.0
+var _shot_i := 0
+const SHOT_TIMES := [1.5, 7.0, 16.0, 26.0, 38.0, 52.0]
 var _autoplay_runs := 0
 
 var hud: HudScript
@@ -175,7 +180,8 @@ func _ready() -> void:
 	crashlog = CrashlogScript.new()
 	add_child(crashlog)
 	crashlog.status_fn = _crash_status
-	autoplay = OS.get_cmdline_user_args().has("--autoplay")
+	autoplay = OS.get_cmdline_user_args().has("--autoplay") or OS.get_cmdline_user_args().has("--shots")
+	shots_mode = OS.get_cmdline_user_args().has("--shots")
 	progress.load_data()
 	best = progress.best
 	skin = progress.skin
@@ -885,9 +891,25 @@ func _tap() -> void:
 	sfx.play("flare", -8.0, 0.15)
 
 
+func _take_shots(delta: float) -> void:
+	_shot_t += delta
+	if _shot_i < SHOT_TIMES.size() and _shot_t >= float(SHOT_TIMES[_shot_i]):
+		var img := get_viewport().get_texture().get_image()
+		DirAccess.make_dir_recursive_absolute("user://shots")
+		img.save_png("user://shots/kul_%d.png" % _shot_i)
+		print("SHOT ", ProjectSettings.globalize_path("user://shots/kul_%d.png" % _shot_i))
+		_shot_i += 1
+	if _shot_t > 60.0:
+		get_tree().quit()
+
+
 func _autoplay_step() -> void:
+	if shots_mode:
+		_take_shots(get_process_delta_time())
 	match state:
 		State.READY:
+			if shots_mode and _shot_t < 2.0:
+				return
 			_on_press()
 			_on_release()
 		State.PLAYING:

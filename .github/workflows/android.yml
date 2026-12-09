@@ -57,6 +57,25 @@ jobs:
           name: kul-apk
           path: build/kul.apk
 
+      # Gerçek ekran görüntüleri (yazılım OpenGL ile): düzen kontrolü ve mağaza görselleri
+      - name: Ekran görüntüleri
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          apt-get update -qq > /dev/null && apt-get install -y -qq xvfb xauth libgl1-mesa-dri libglx-mesa0 > /dev/null || true
+          timeout 240 xvfb-run -a -s "-screen 0 720x1440x24" godot --rendering-driver opengl3 --resolution 720x1440 -- --shots 2>&1 | grep -E "SHOT|AUTOPLAY|ERROR" | head -20 || true
+          mkdir -p shots && cp ~/.local/share/godot/app_userdata/*/shots/*.png shots/ 2>/dev/null || true
+          ls -la shots
+          if ls shots/*.png > /dev/null 2>&1; then
+            git config --global --add safe.directory "$GITHUB_WORKSPACE"
+            git config user.name "kul-ci"; git config user.email "ci@users.noreply.github.com"
+            git checkout --orphan shots-tmp
+            git rm -rfq --cached . > /dev/null
+            git add -f shots/*.png
+            git commit -qm "Ekran görüntüleri ${{ github.run_number }}"
+            git push -fq origin HEAD:refs/heads/shots
+          fi
+
       # Telefondan zip açmadan indirilebilsin diye APK'yı "Releases" sayfasına da koy
       - name: APK'yı sürüm sayfasına koy
         if: github.ref == 'refs/heads/main'
