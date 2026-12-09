@@ -11,6 +11,7 @@ env:
 jobs:
   android:
     runs-on: ubuntu-22.04
+    timeout-minutes: 40
     container:
       image: barichello/godot-ci:4.7.2
     steps:
@@ -30,14 +31,14 @@ jobs:
           # Sabit debug anahtarı: yeni APK eskisinin üzerine güncelleme olarak kurulabilsin
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$GITHUB_WORKSPACE/android/debug.keystore"
           mkdir -p build
-          godot --headless --import || true
+          timeout 300 godot --headless --import || true
           # Duman testi: oyunu 90 sn (oyun zamanı) kendi kendine oynat, betik hatası varsa dur
-          godot --headless --fixed-fps 60 --quit-after 10800 -- --autoplay 2>&1 | tee smoke.log
+          timeout 300 godot --headless --fixed-fps 60 --quit-after 10800 -- --autoplay 2>&1 | tee smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|ERROR:" smoke.log; then echo "Betik hatası bulundu"; exit 1; fi
           grep AUTOPLAY smoke.log || true
-          godot --headless --install-android-build-template || true
+          timeout 300 godot --headless --install-android-build-template || true
           ls android/build | head
-          godot --headless --verbose --export-debug "Android" build/kul.apk
+          timeout 1200 godot --headless --export-debug "Android" build/kul.apk
           ls -la build
 
       - uses: actions/upload-artifact@v4
