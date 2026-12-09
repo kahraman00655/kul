@@ -78,6 +78,9 @@ const WEEKLY_REWARD := 200
 
 var best := 0
 var best_m := 0   # en uzun mesafe (rekor bayrağı için)
+var daily_date := ""  # günün turu: hangi gün
+var daily_best := 0   # o günün en iyi skoru
+const DAILY_RUN_REWARD := 50
 var skin := 0
 var kor := 0
 var kor_lifetime := 0
@@ -107,6 +110,10 @@ func load_data() -> void:
 		return
 	best = int(cfg.get_value("score", "best", 0))
 	best_m = int(cfg.get_value("score", "best_m", 0))
+	daily_date = str(cfg.get_value("daily_run", "date", ""))
+	daily_best = int(cfg.get_value("daily_run", "best", 0))
+	if daily_date != today():
+		daily_best = 0
 	skin = int(cfg.get_value("look", "skin", 0))
 	kor = int(cfg.get_value("kor", "total", 0))
 	kor_lifetime = int(cfg.get_value("kor", "lifetime", 0))
@@ -153,6 +160,8 @@ func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("score", "best", best)
 	cfg.set_value("score", "best_m", best_m)
+	cfg.set_value("daily_run", "date", daily_date)
+	cfg.set_value("daily_run", "best", daily_best)
 	cfg.set_value("look", "skin", skin)
 	cfg.set_value("look", "owned", skins_owned)
 	cfg.set_value("kor", "total", kor)
@@ -502,3 +511,23 @@ func _achieved_now(id: String, st: Dictionary) -> bool:
 		"record":
 			return bool(st.get("record", false))
 	return false
+
+
+static func today() -> String:
+	return Time.get_date_string_from_system()
+
+
+## Günün turu bitti: günün ilk turu Kor verir, en iyi skor saklanır
+func finish_daily(score: int) -> String:
+	var line := ""
+	if daily_date != today():
+		daily_date = today()
+		daily_best = 0
+		kor += DAILY_RUN_REWARD
+		kor_lifetime += DAILY_RUN_REWARD
+		line = "Günün turu ödülü: +%d Kor" % DAILY_RUN_REWARD
+	if score > daily_best:
+		daily_best = score
+		line += ("\n" if line != "" else "") + "Günün turunda yeni en iyi: %d" % score
+	save()
+	return line

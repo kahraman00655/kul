@@ -2,6 +2,7 @@ extends Control
 ## Başlangıç ekranı düğmeleri ile Yükseltmeler ve Görevler panelleri.
 
 signal changed  # bir şey satın alınınca
+signal daily_pressed  # "Günün turu" düğmesi
 
 const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
 const ProgressScript := preload("res://scripts/progress.gd")
@@ -14,6 +15,7 @@ var services  # services.gd örneği
 var crashlog  # crashlog.gd örneği
 
 var _buttons: GridContainer
+var _daily_btn: Button
 var _overlay: ColorRect
 var _box: VBoxContainer
 var _open := ""
@@ -38,6 +40,10 @@ func _ready() -> void:
 	_buttons.add_child(_btn("Nasıl?", func() -> void: open_panel("help"), Vector2(200, 72)))
 	for b in _buttons.get_children():
 		(b as Button).add_theme_font_size_override("font_size", 24)
+	_daily_btn = _btn("Günün turu", func() -> void: daily_pressed.emit(), Vector2(640, 76))
+	_daily_btn.add_theme_font_size_override("font_size", 28)
+	_daily_btn.add_theme_color_override("font_color", EMBER)
+	add_child(_daily_btn)
 
 	_overlay = ColorRect.new()
 	_overlay.color = Color(0.02, 0.015, 0.02, 0.93)
@@ -71,10 +77,15 @@ func layout(view: Vector2, top_inset: float) -> void:
 	(_overlay.get_child(0) as MarginContainer).add_theme_constant_override("margin_top", int(90 + top_inset))
 	_buttons.size = Vector2(640, 160)
 	_buttons.position = Vector2((view.x - 640.0) * 0.5, view.y - 196.0)
+	_daily_btn.size = Vector2(640, 76)
+	_daily_btn.position = Vector2((view.x - 640.0) * 0.5, view.y - 290.0)
 
 
 func show_buttons(on: bool) -> void:
 	_buttons.visible = on
+	_daily_btn.visible = on
+	if on and progress:
+		_daily_btn.text = "Günün turu  ·  en iyi %d" % progress.daily_best if progress.daily_best > 0 else "Günün turu  ·  herkese aynı gece"
 
 
 func is_open() -> bool:
@@ -330,6 +341,7 @@ func _build_help() -> void:
 		["Kıl payı", "Buz kristali ya da güveyi çok yakından atlatırsan bonus puan alırsın, serin de sürer."],
 		["Rekor bayrağı", "En uzun mesafen yerde bayrakla işaretli. Onu geçmeye çalış."],
 		["Gece olayları", "Bazı turlar özel bir gece olur: Dolunay, Fırtına, Kıvılcım gecesi, Ayaz."],
+		["Günün turu", "Her gün herkese aynı gece. Günün ilk turu +50 Kor verir, en iyi skorun düğmede yazar."],
 		["Odun", "+17° ve +10 puan."],
 		["Kuru odun", "Açık renkli, çatlak. +27° ve +15 puan."],
 		["Islak odun", "Yağmurda çıkar. Sadece +9° ama +20 puan."],

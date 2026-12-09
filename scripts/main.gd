@@ -95,6 +95,8 @@ var camp_announced := false
 var flag: RecordFlagScript
 var death_cause := ""
 var night_event := ""
+var daily_run := false
+var next_mile := 100.0
 var gust_timer := 8.0
 var gust_time := 0.0      # kalan esinti süresi
 var gust_len := 0.0
@@ -257,6 +259,7 @@ func _ready() -> void:
 	menu.progress = progress
 	menu.sfx = sfx
 	menu.changed.connect(_refresh_ready_text)
+	menu.daily_pressed.connect(_start_daily)
 	menu.changed.connect(_apply_settings)
 	services = ServicesScript.new()
 	add_child(services)
@@ -360,6 +363,10 @@ func _on_theme_changed(theme_name: String) -> void:
 
 func _enter_ready() -> void:
 	state = State.READY
+	Engine.time_scale = 1.0
+	if daily_run:
+		randomize()
+	daily_run = false
 	awaiting_revive = false
 	revive_box.hide()
 	if flag != null:
@@ -427,8 +434,20 @@ func _refresh_ready_text() -> void:
 	hud.max_temp = temp_max
 
 
+## Günün turu: tarihten gelen tohumla herkes aynı geceyi oynar
+func _start_daily() -> void:
+	if state != State.READY or menu.is_open():
+		return
+	daily_run = true
+	seed(hash("kul-" + ProgressScript.today()))
+	_start()
+	_tap()
+
+
 func _start() -> void:
-	crashlog.note("tur başladı")
+	crashlog.note("tur başladı" + (" (günün turu)" if daily_run else ""))
+	Engine.time_scale = 1.0
+	next_mile = 100.0
 	state = State.PLAYING
 	center_label.hide()
 	hint_label.hide()
@@ -454,11 +473,11 @@ func _start() -> void:
 	flag.position = Vector2(-500, ground_y)
 	flag.visible = progress.best_m >= 30
 	night_event = ""
-	if int(progress.life["runs"]) >= 2 and randf() < 0.35 and not autoplay:
+	if daily_run or (int(progress.life["runs"]) >= 2 and randf() < 0.35 and not autoplay):
 		var keys := NIGHT_EVENTS.keys()
 		night_event = keys[randi() % keys.size()]
 		var ev: Dictionary = NIGHT_EVENTS[night_event]
-		_show_banner("Bu gece: %s\n%s" % [ev["name"], ev["desc"]])
+		_show_banner(("Günün turu · " if daily_run else "Bu gece: ") + "%s\n%s" % [ev["name"], ev["desc"]])
 		crashlog.note("gece " + night_event)
 	var active := progress.consume_equipped()
 	shield_hits = 2 if active.has("shield") else 0
@@ -475,6 +494,10 @@ func _start() -> void:
 
 
 func _die() -> void:
+	# Sönüş anı ağır çekim
+	if not autoplay:
+		Engine.time_scale = 0.3
+		get_tree().create_timer(0.45, true, false, true).timeout.connect(_end_slowmo)
 	if death_cause == "":
 		death_cause = "cold"
 	crashlog.note("söndü %d sıcaklık=%d y=%d" % [_score(), int(temp), int(fire.position.y)])
@@ -508,6 +531,10 @@ func _die() -> void:
 		_finalize_run()
 
 
+func _end_slowmo() -> void:
+	Engine.time_scale = 1.0
+
+
 func _cause_text() -> String:
 	match death_cause:
 		"ground":
@@ -534,6 +561,10 @@ func _finalize_run() -> void:
 	if not progress.tutorial_done and tut_seen.size() >= 3:
 		progress.tutorial_done = true
 	var reward_lines := progress.finish_run(score, stats)
+	if daily_run:
+		var dl := progress.finish_daily(score)
+		if dl != "":
+			reward_lines.append(dl)
 	best = progress.best
 	unlocked_msg = "\n" + "\n".join(reward_lines)
 	center_label.text = "Söndün"
@@ -734,6 +765,7 @@ func _use_revive_item() -> void:
 
 
 func _revive() -> void:
+	Engine.time_scale = 1.0
 	crashlog.note("devam etti")
 	pause_btn.show()
 	revived = true
@@ -813,6 +845,7 @@ func _on_press() -> void:
 		return
 	match state:
 		State.READY:
+			daily_run = false
 			_start()
 			_tap()
 		State.PLAYING:
@@ -1035,6 +1068,10 @@ func _update_play(delta: float) -> void:
 	_update_memory()
 	_collide()
 	_update_landmarks()
+	if meters >= next_mile:
+		_popup(Vector2(view.x * 0.5 - 60.0, 260.0), "%d m" % int(next_mile), Color(1.0, 0.92, 0.75))
+		sfx.play("flare", -6.0, 0.0)
+		next_mile += 100.0
 
 	fire.heat = clampf(temp / 100.0, 0.0, 1.0)
 	if temp <= 0.0:
