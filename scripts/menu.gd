@@ -233,6 +233,9 @@ func _build_shop() -> void:
 		h.add_child(b)
 		_box.add_child(row)
 
+	# Reklam ve satın alma yalnızca bağlıysa (şimdilik test modu) gösterilir
+	if services == null or not services.test_mode:
+		return
 	_box.add_child(_label("Ücretsiz Kor", 34, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
 	var arow := _row()
 	var ah: HBoxContainer = arow.get_child(0)
@@ -268,7 +271,7 @@ func _build_pass() -> void:
 		sub += "   ·   sonraki: %d / %d skor" % [into, ProgressScript.PASS_XP]
 	_box.add_child(_label(sub, 26, EMBER))
 	_box.add_child(_label("Her turun skoru Kor Yolu'nda ilerletir", 21, Color(INK, 0.6)))
-	if not progress.pass_premium:
+	if not progress.pass_premium and services and services.test_mode:
 		var pr := _row()
 		var ph: HBoxContainer = pr.get_child(0)
 		var pl := _label("Premium: her kademede ek ödül ve 25. kademede Zümrüt alev", 22, INK, false, HORIZONTAL_ALIGNMENT_LEFT)

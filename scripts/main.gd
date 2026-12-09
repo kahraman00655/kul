@@ -31,6 +31,7 @@ const CENTER_PULL := 3.0          # ateşi yatayda merkeze çeken yay
 const X_DAMP := 1.6
 
 const TEMP_START := 100.0
+const START_TEMP_RATIO := 0.6     # tur, en yüksek sıcaklığın %60'ıyla başlar
 const DECAY_BASE := 5.0           # saniyede sıcaklık kaybı
 const DECAY_MAX := 8.5
 const GROUND_DRAIN := 22.0        # yerdeyken ek kayıp
@@ -347,7 +348,7 @@ func _enter_ready() -> void:
 	in_rain = false
 	wind_now = Vector2.ZERO
 	temp_max = progress.max_temp()
-	temp = temp_max
+	temp = temp_max * START_TEMP_RATIO
 	hud.max_temp = temp_max
 	stats = {"meters": 0, "rain_m": 0.0, "nowet_score": 0, "fuel": 0, "coal": 0, "powers": 0, "cold_dodged": 0, "score": 0, "combo": 0}
 	wet_taken = false
@@ -391,7 +392,7 @@ func _refresh_ready_text() -> void:
 	hint_label.text = top_line + "\n\nDokun: sıçra · Basılı tut: yüksel\nYakıt topla, ısın · Güçlendiricileri kap\nYağmur, rüzgâr ve buzdan kaç\n\nAlevini seç, başlamak için dokun"
 	# Yükseltme sonrası sıcaklık sınırı değişebilir
 	temp_max = progress.max_temp()
-	temp = temp_max
+	temp = temp_max * START_TEMP_RATIO
 	hud.max_temp = temp_max
 
 
@@ -441,7 +442,7 @@ func _die() -> void:
 	center_label.text = "Söndün"
 	center_label.show()
 	var has_item := int(progress.inventory["revive"]) > 0
-	var can_ad := not ad_revive_used
+	var can_ad := not ad_revive_used and services.test_mode
 	if not revived and (has_item or can_ad):
 		awaiting_revive = true
 		revive_timer = 6.0
@@ -949,8 +950,17 @@ func _update_play(delta: float) -> void:
 		vel.y = maxf(vel.y, 0.0)
 	if fire.position.y > ground_y - 30.0:
 		fire.position.y = ground_y - 30.0
-		vel.y = -absf(vel.y) * 0.25
-		temp -= GROUND_DRAIN * delta
+		if pw_time["shield"] > 0.0:
+			# Koruma açıkken yerden seker
+			vel.y = -absf(vel.y) * 0.6 - 300.0
+			temp -= GROUND_DRAIN * 0.1
+		else:
+			# Yere değen ateş söner
+			crashlog.note("yere düştü")
+			_popup(fire.position + Vector2(-70, -90), "Yere düştün!", Color(1.0, 0.6, 0.4))
+			_burst(fire.position + Vector2(0, 20), Color(0.6, 0.5, 0.45, 0.9), 30, 220.0)
+			sfx.play("hiss", 0.0)
+			temp = 0.0
 
 	_scroll(delta, speed)
 	_spawn(delta)
