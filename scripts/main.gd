@@ -356,7 +356,7 @@ func _on_resize() -> void:
 
 
 func _crash_status() -> String:
-	return "%s %dm %d° %s odun=%d engel=%d güç=%d fps=%d" % [["hazır", "oyun", "söndü"][state], int(meters), int(temp), backdrop.current_name(), woods.size(), hazards.size(), powerups.size(), Engine.get_frames_per_second()]
+	return "%s %dm %d° %s odun=%d engel=%d güç=%d fps=%d" % [["hazır", "oyun", "söndü", "final"][state], int(meters), int(temp), backdrop.current_name(), woods.size(), hazards.size(), powerups.size(), Engine.get_frames_per_second()]
 
 
 func _on_theme_changed(theme_name: String) -> void:
