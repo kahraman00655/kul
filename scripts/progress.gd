@@ -70,6 +70,7 @@ const ACHIEVEMENTS := [
 	{"id": "combo25", "name": "Seri ustası", "desc": "Bir turda 25 yakıtı art arda topla", "kor": 120},
 	{"id": "camp2", "name": "Kamp ateşi", "desc": "Bir turda 2 kamp ateşinde ısın", "kor": 80},
 	{"id": "near5", "name": "Kıl payı", "desc": "Bir turda 5 kez kıl payı kaç", "kor": 70},
+	{"id": "fever2", "name": "Sel", "desc": "Bir turda 2 kez Alev seli başlat", "kor": 100},
 	{"id": "record", "name": "Kendini geç", "desc": "Rekor bayrağını geç", "kor": 40},
 	{"id": "source", "name": "Eve dönüş", "desc": "Kaynağa ulaş (2400 m)", "kor": 500},
 ]
@@ -573,6 +574,8 @@ func _achieved_now(id: String, st: Dictionary) -> bool:
 			return int(st.get("camps", 0)) >= 2
 		"near5":
 			return int(st.get("near", 0)) >= 5
+		"fever2":
+			return int(st.get("fever", 0)) >= 2
 		"record":
 			return bool(st.get("record", false))
 		"source":

@@ -325,7 +325,13 @@ const EN := {
 	"Kutup ışığı": "Aurora",
 	"Seçili": "Selected",
 	"Seç": "Select",
-}# mode: "auto", "tr" ya da "en"
+	"Sel": "Flood",
+	"Bir turda 2 kez Alev seli başlat": "Trigger Fire flood twice in one run",
+	"Alev seli": "Fire flood",
+	"Alev seli %d": "Fire flood %d",
+	"ALEV SELİ!": "FIRE FLOOD!",
+	"10'luk seride 5 saniye boyunca soğumazsın, yakıtlar sana çekilir ve puan iki kat olur.": "At a 10 streak you stop cooling for 5 seconds, fuel flies to you and points double.",
+} mode: "auto", "tr" ya da "en"
 static func apply(mode: String) -> void:
 	if not _loaded:
 		_loaded = true

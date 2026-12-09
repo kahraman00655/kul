@@ -175,6 +175,10 @@ var powerups: Array[PowerupScript] = []
 var powerup_timer := 25.0
 var pw_time := {"shield": 0.0, "magnet": 0.0, "slow": 0.0}
 var resin_timer := 0.0
+## Alev seli: 10'luk seride 5 saniye soğumazsın, puan iki kat, yakıt sana çekilir
+var fever_t := 0.0
+const FEVER_COMBO := 10
+const FEVER_TIME := 5.0
 var heart_timer := 0.0
 var danger := 0.0
 var red_vignette: Sprite2D
@@ -521,6 +525,8 @@ func _start() -> void:
 	powerup_timer = 25.0
 	pw_time = {"shield": 0.0, "magnet": 0.0, "slow": 0.0}
 	resin_timer = 0.0
+	fever_t = 0.0
+	fire.modulate = Color.WHITE
 	tut_seen = {}
 	tut_time = 0.0
 	death_cause = ""
@@ -743,7 +749,9 @@ func _update_atmosphere(delta: float) -> void:
 		parts.append(tr("Kaynağa %d m") % int(FINAL_M - meters))
 	if night_event != "" and state == State.PLAYING:
 		parts.append(tr(NIGHT_EVENTS[night_event]["name"]))
-	if resin_timer > 0.0 and state == State.PLAYING:
+	if fever_t > 0.0 and state == State.PLAYING:
+		parts.append(tr("Alev seli %d") % int(ceilf(fever_t)))
+	elif resin_timer > 0.0 and state == State.PLAYING:
 		parts.append(tr("Reçine"))
 	power_label.text = "  ·  ".join(parts)
 	var show_hint := state == State.PLAYING and not progress.tutorial_done and tut_time < 15.0
@@ -1138,6 +1146,12 @@ func _update_play(delta: float) -> void:
 	for k in pw_time.keys():
 		pw_time[k] = maxf(0.0, float(pw_time[k]) - delta)
 	resin_timer = maxf(0.0, resin_timer - delta)
+	if fever_t > 0.0:
+		fever_t = maxf(0.0, fever_t - delta)
+		var fk := clampf(fever_t, 0.0, 1.0)
+		fire.modulate = Color(1.0 + 0.45 * fk, 1.0 + 0.3 * fk, 1.0 + 0.15 * fk)
+		if fever_t <= 0.0:
+			fire.modulate = Color.WHITE
 	if combo_timer > 0.0:
 		combo_timer -= delta
 		if combo_timer <= 0.0:
@@ -1537,7 +1551,7 @@ func _collide() -> void:
 	for i in range(woods.size() - 1, -1, -1):
 		var w := woods[i]
 		var d := w.position.distance_to(fire.position)
-		if pw_time["magnet"] > 0.0 and d < 300.0:
+		if (pw_time["magnet"] > 0.0 or fever_t > 0.0) and d < 300.0:
 			w.pull_toward(fire.position, 0.08)
 		if d >= reach:
 			continue
@@ -1549,8 +1563,10 @@ func _collide() -> void:
 		combo_timer = 2.4
 		best_combo = maxi(best_combo, combo)
 		var mult := combo_mult()
-		bonus += int(w.score() * mult * (1.3 if night_event == "storm" else 1.0))
-		if combo >= 5 and combo % 5 == 0:
+		bonus += int(w.score() * mult * (1.3 if night_event == "storm" else 1.0) * (2.0 if fever_t > 0.0 else 1.0))
+		if combo >= FEVER_COMBO and combo % FEVER_COMBO == 0:
+			_start_fever()
+		elif combo >= 5 and combo % 5 == 0:
 			_popup(fire.position + Vector2(-70, -150), tr("Seri x%d!") % mult, Color(1.0, 0.8, 0.35))
 			sfx.play("flare", -2.0, 0.0)
 		stats["fuel"] = int(stats["fuel"]) + 1
@@ -1565,6 +1581,19 @@ func _collide() -> void:
 		_pickup_feedback(w.position, heat_gain, w.score(), w.glow_color(), w.fuel)
 		woods.remove_at(i)
 		_suck_into_fire(w)
+
+
+func _start_fever() -> void:
+	fever_t = FEVER_TIME
+	resin_timer = maxf(resin_timer, FEVER_TIME)
+	stats["fever"] = int(stats.get("fever", 0)) + 1
+	_show_banner(tr("ALEV SELİ!"))
+	_burst(fire.position, Color(1.0, 0.95, 0.6, 1.0), 50, 380.0)
+	fire.pulse_ring(Color(1.0, 0.9, 0.5))
+	sfx.play("flare", 0.0, 0.0)
+	shake = maxf(shake, 0.5)
+	_vibrate(60)
+	crashlog.note("alev seli")
 
 
 ## Toplanan yakıt ateşe doğru çekilip küçülerek yok olur
