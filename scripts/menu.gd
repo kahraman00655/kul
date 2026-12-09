@@ -333,6 +333,7 @@ func _build_help() -> void:
 		["Yağmur", "İçindeyken hızla soğursun. Çabuk geç."],
 		["Rüzgâr", "Seni okun yönüne savurur."],
 		["Buz akımı", "Çarparsan ani -20°. Kaçın."],
+		["Güve", "150 m'den sonra gelir, alevinin yüksekliğine doğru süzülür. Çarparsa -14° ve aşağı iter."],
 		["Anılar", "Belirli skorlarda parlayan kristal düşer. Topla, yeni alev aç."],
 		["Biyomlar", "Her 300 m'de dünya değişir: Orman, Bozkır, Çöl (rüzgârlı, ılık), Bataklık (yağmurlu, karanlık), Karlı Dağ (buz), Harabe (hepsi)."],
 		["Karanlık", "İlerledikçe çevren kararır. Karanlıkta görüş yükseltmesi bunu azaltır."],

@@ -30,7 +30,7 @@ const CENTER_PULL := 3.0          # ateşi yatayda merkeze çeken yay
 const X_DAMP := 1.6
 
 const TEMP_START := 100.0
-const DECAY_BASE := 3.6           # saniyede sıcaklık kaybı
+const DECAY_BASE := 4.2           # saniyede sıcaklık kaybı
 const DECAY_MAX := 7.0
 const GROUND_DRAIN := 22.0        # yerdeyken ek kayıp
 const TAP_COST := 0.6             # her parlama biraz ısı yakar
@@ -48,6 +48,8 @@ const WET_CHANCE := 0.3
 const HAZARD_START_M := 12.0      # engeller bu mesafeden sonra başlar
 const RAIN_DRAIN := 9.0           # yağmurda saniyede ek kayıp
 const COLD_HIT := 20.0            # soğuk akıma çarpınca ani kayıp
+const MOTH_HIT := 14.0            # güve alevi kemirir
+const MOTH_START_M := 150.0       # güveler bu mesafeden sonra gelir
 const WIND_MIN := 850.0
 const WIND_MAX := 1350.0
 
@@ -67,6 +69,7 @@ var bonus := 0
 var combo := 0           # art arda toplanan yakıt sayısı
 var combo_timer := 0.0   # seri bu süre dolmadan sürdürülmeli
 var best_combo := 0
+var moth_announced := false
 var combo_label: Label
 var best := 0
 var speed := SPEED_START
@@ -597,6 +600,10 @@ func _tutorial(key: String, text: String) -> void:
 	if progress.tutorial_done or tut_seen.has(key):
 		return
 	tut_seen[key] = true
+	_show_banner(text)
+
+
+func _show_banner(text: String) -> void:
 	banner_label.text = text
 	var tw := create_tween()
 	tw.tween_property(banner_label, "modulate:a", 1.0, 0.3)
@@ -634,6 +641,8 @@ func _update_tutorial(delta: float) -> void:
 					_tutorial("wind", "Rüzgâr seni okun yönüne savurur")
 				HazardScript.Kind.COLD:
 					_tutorial("ice", "Buz kristalinden uzak dur!")
+				HazardScript.Kind.MOTH:
+					pass
 
 
 func _revive_with_ad() -> void:
@@ -858,6 +867,8 @@ func _update_play(delta: float) -> void:
 	in_rain = false
 	var wind_target := Vector2.ZERO
 	for h in hazards:
+		if h.kind == HazardScript.Kind.MOTH:
+			h.target_y = fire.position.y
 		if not h.contains(fire.position):
 			continue
 		match h.kind:
@@ -877,6 +888,18 @@ func _update_play(delta: float) -> void:
 				_burst(fire.position, Color(0.8, 0.92, 1.0, 0.9))
 				sfx.play("cold", -2.0)
 				_vibrate(70)
+			HazardScript.Kind.MOTH:
+				h.used = true
+				if _shield_blocks(h.position):
+					continue
+				temp -= MOTH_HIT
+				vel.y += 260.0
+				shake = 0.6
+				hud.flash = 1.0
+				_popup(fire.position, "-%d°" % int(MOTH_HIT), Color(0.95, 0.8, 0.6))
+				_burst(h.position, Color(0.7, 0.6, 0.5, 0.9), 24, 200.0)
+				sfx.play("hiss", -4.0)
+				_vibrate(60)
 	# Rüzgâr aniden değil, birkaç karede bastırır
 	wind_now = wind_now.lerp(wind_target, minf(1.0, delta * 5.0))
 	vel += wind_now * delta
@@ -953,9 +976,9 @@ func _spawn(delta: float) -> void:
 	if spawn_timer > 0.0:
 		return
 	var factor := SPEED_START / speed
-	spawn_timer = randf_range(0.65, 1.35) * lerpf(1.0, 1.25, 1.0 - factor)
+	spawn_timer = randf_range(1.0, 1.8) * lerpf(1.0, 1.4, 1.0 - factor)
 	# Ara sıra odunlar dizilim halinde gelir: yay, merdiven ya da düz sıra
-	if meters > 40.0 and randf() < 0.22:
+	if meters > 40.0 and randf() < 0.14:
 		_spawn_formation()
 		return
 	_add_wood(view.x + 60.0, randf_range(220.0, ground_y - 60.0), _pick_fuel(view.x + 60.0))
@@ -1039,7 +1062,13 @@ func _spawn_hazard(delta: float) -> void:
 	hazard_layer.add_child(h)
 	h.position.x = view.x + 40.0
 	var roll := randf()
-	if roll < float(wts[0]):
+	if meters > MOTH_START_M and randf() < 0.22 + prog * 0.13:
+		h.setup_moth(randf_range(280.0, ground_y - 160.0))
+		h.target_y = fire.position.y
+		if not moth_announced:
+			moth_announced = true
+			_show_banner("Güve! Alevine doğru gelir, kaç")
+	elif roll < float(wts[0]):
 		h.setup_band(HazardScript.Kind.RAIN, randf_range(300.0, 480.0) + prog * 200.0, 170.0, ground_y)
 	elif roll < float(wts[0]) + float(wts[1]):
 		h.setup_band(HazardScript.Kind.WIND, randf_range(320.0, 440.0), 170.0, ground_y)
@@ -1052,7 +1081,7 @@ func _spawn_hazard(delta: float) -> void:
 	hazards.append(h)
 	crashlog.note("engel %d" % h.kind)
 	# Bant tipindeki bölgeler üst üste binmesin
-	hazard_timer += h.width / maxf(speed, 1.0) if h.kind != HazardScript.Kind.COLD else 0.0
+	hazard_timer += h.width / maxf(speed, 1.0) if h.kind == HazardScript.Kind.RAIN or h.kind == HazardScript.Kind.WIND else 0.0
 
 
 ## Skor eşiğine ulaşınca anı parçası düşer; kaçırılırsa bir sonraki turda yine gelir

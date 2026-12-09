@@ -1,7 +1,7 @@
 extends Node2D
 ## Sağdan gelen engel bölgeleri: yağmur, rüzgâr, soğuk hava akımı.
 
-enum Kind { RAIN, WIND, COLD }
+enum Kind { RAIN, WIND, COLD, MOTH }
 
 var kind: Kind = Kind.RAIN
 ## RAIN/WIND için bölge genişliği
@@ -12,6 +12,9 @@ var strength: float = 1000.0
 ## COLD için yarıçap ve kullanıldı mı
 var radius: float = 62.0
 var used: bool = false
+
+## MOTH: ateşe doğru süzülen güve; main her karede hedef yüksekliği verir
+var target_y: float = 600.0
 
 var top: float = 170.0
 var bottom: float = 1170.0
@@ -30,6 +33,13 @@ func setup_band(k: Kind, w: float, top_y: float, bottom_y: float) -> void:
 		_seeds.append(randf())
 
 
+func setup_moth(y: float) -> void:
+	kind = Kind.MOTH
+	radius = 28.0
+	position.y = y
+	_t = randf() * TAU
+
+
 func setup_cold(y: float) -> void:
 	kind = Kind.COLD
 	_base_y = y
@@ -39,24 +49,30 @@ func setup_cold(y: float) -> void:
 
 ## Ateş bu bölgenin içinde mi? (global x/y, dünya koordinatı)
 func contains(p: Vector2) -> bool:
-	if kind == Kind.COLD:
+	if kind == Kind.COLD or kind == Kind.MOTH:
 		return not used and p.distance_to(position) < radius + 18.0
 	return p.x > position.x and p.x < position.x + width and p.y > top - 40.0 and p.y < bottom
 
 
 func right_edge() -> float:
-	return position.x + (radius if kind == Kind.COLD else width)
+	return position.x + (radius if kind == Kind.COLD or kind == Kind.MOTH else width)
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	if kind == Kind.COLD:
 		position.y = _base_y + sin(_t * 1.4) * 90.0
+	elif kind == Kind.MOTH and not used:
+		# Kaydırmadan biraz daha hızlı gelir, yavaşça alevin yüksekliğine döner
+		position.x -= 90.0 * delta
+		position.y += clampf(target_y - position.y, -1.0, 1.0) * 150.0 * delta + sin(_t * 7.0) * 40.0 * delta
 	queue_redraw()
 
 
 func _draw() -> void:
 	match kind:
+		Kind.MOTH:
+			_draw_moth()
 		Kind.RAIN:
 			_draw_rain()
 		Kind.WIND:
@@ -120,3 +136,22 @@ func _draw_cold() -> void:
 		draw_line(Vector2.ZERO, tip, col, 2.5)
 		draw_line(tip * 0.6, tip * 0.6 + Vector2(cos(a + 0.8), sin(a + 0.8)) * 10.0, col, 2.0)
 		draw_line(tip * 0.6, tip * 0.6 + Vector2(cos(a - 0.8), sin(a - 0.8)) * 10.0, col, 2.0)
+
+
+func _draw_moth() -> void:
+	if used:
+		return
+	var flap := absf(sin(_t * 16.0))
+	var body := Color(0.32, 0.26, 0.22)
+	var wing := Color(0.62, 0.55, 0.45, 0.9)
+	# Hafif koyu hale: karanlıkta da seçilsin
+	draw_circle(Vector2.ZERO, radius + 8.0, Color(0.9, 0.8, 0.6, 0.08))
+	for sgn in [-1.0, 1.0]:
+		var tip := Vector2(-6.0, sgn * (10.0 + 22.0 * flap))
+		draw_primitive(PackedVector2Array([Vector2(4, 0), tip + Vector2(-14, 0), tip + Vector2(8, 0)]),
+			PackedColorArray([wing, wing, wing]), PackedVector2Array())
+		draw_circle(tip * 0.6 + Vector2(-2, 0), 3.0, Color(0.95, 0.85, 0.6, 0.8))
+	draw_rect(Rect2(-12, -4, 26, 8), body)
+	draw_circle(Vector2(14, 0), 5.0, body)
+	draw_line(Vector2(17, -2), Vector2(26, -9), body, 1.5)
+	draw_line(Vector2(17, 2), Vector2(26, 9), body, 1.5)
