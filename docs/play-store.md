@@ -8,15 +8,18 @@
 **Tam açıklama:**
 Rüzgârlı, soğuk ve karanlık bir dünyada küçük bir ateş parçasısın. Her an sönebilirsin.
 
-Dokun ve parla, basılı tut ve yüksel. Kuru odunları topla, ısın. Islak odunlar seni soğutur ama daha çok puan verir; risk almaya değer mi?
+Dokun ve sıçra, basılı tut ve yüksel. Odun, kömür ve reçine topla, ısın. Yere değersen sönersin.
 
-• Tek dokunuşla oynanır, saniyeler içinde başlar
-• Yağmur bölgeleri, seni savuran rüzgârlar ve ani buz akımları
-• Orman, Bozkır, Karlı Dağ ve Harabe: ilerledikçe değişen dünyalar
-• Kor Puanı topla, kalıcı yükseltmelerle daha uzun dayan
-• Anıları bul: Altın, Mavi, Mor alev ve Kıvılcım yağmuru
-• Günlük ve haftalık görevler, Kor Yolu ödülleri
-• Çıtırtılar, rüzgâr ve yağmurla sakin ama gerilimli bir atmosfer
+• Tek dokunuşla oynanır, saniyeler içinde başlar; söndüğün an tek dokunuşla yeniden
+• Rekor hayaletin: en iyi turun soluk mavi bir alev olarak seninle yarışır
+• 7 dünya: Orman, Bozkır, Çöl, Bataklık, Karlı Dağ, Harabe ve en zor bölüm Kaynak
+• Sonuna ulaşanlara ateşin nasıl doğduğunu anlatan final hikâyesi
+• Yağmur, rüzgâr, buz akımları, güveler ve düşen buz sarkıtları
+• Seri yap, 10'luk seride Alev seli: 5 saniye soğumazsın, puan iki kat
+• Her gün herkese aynı gece: Günün turu
+• 7 günlük ateş serisi, haftanın olayı, her tura özel küçük görevler
+• Unvanlar, başarımlar, alev renkleri ve alev izleri
+• Biyoma göre değişen müzik, çıtırtı, rüzgâr ve yağmur sesleri
 
 Biraz daha dayanabilir miydin? Bir tur daha.
 
@@ -28,17 +31,20 @@ Biraz daha dayanabilir miydin? Bir tur daha.
 **Full description:**
 You are a small ember in a dark, windy, freezing world, and you can go out at any moment.
 
-Tap to flare, hold to rise. Collect dry wood to stay warm. Wet wood chills you but scores more; is the risk worth it?
+Tap to hop, hold to rise. Collect wood, coal and resin to stay warm. Touch the ground and you go out.
 
-• One-touch gameplay, instant runs
-• Rain zones, gusting winds and sudden cold currents
-• Forest, Steppe, Snowy Peak and Ruins: worlds that change as you travel
-• Earn Ember Points and unlock permanent upgrades
-• Find memories: gold, blue, violet flames and a shower of sparks
-• Daily and weekly challenges plus the Ember Road
-• Crackling fire, howling wind and rain: calm yet tense
+• One-touch gameplay; when you go out, one tap and you are back
+• Your record ghost: your best run races you as a pale blue flame
+• 7 worlds: Forest, Steppe, Desert, Swamp, Snowy Peak, Ruins and the hardest, the Source
+• Reach the end to see the story of how fire was born
+• Rain, wind, cold currents, moths and falling icicles
+• Build streaks; at 10 you trigger Fire flood: no cooling for 5 seconds, double points
+• Daily run: the same night for everyone
+• 7-day fire streak, event of the week and a small goal every run
+• Titles, achievements, flame colours and flame trails
+• Music that changes with each world, crackling fire, wind and rain
 
 Could you have lasted a little longer? One more run.
 
 ## Kategori ve etiketler
-Oyun → Arcade. Etiketler: tek dokunuş, sonsuz koşu, atmosferik, rahatlatıcı.
+Oyun → Arcade. Etiketler: tek dokunuş, sonsuz koşu, atmosferik, zor.
