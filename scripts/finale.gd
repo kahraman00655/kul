@@ -39,7 +39,7 @@ func _ready() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	var tap := (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed)
+	var tap: bool = (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed)
 	if not tap:
 		return
 	accept_event()
