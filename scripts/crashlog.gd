@@ -56,6 +56,11 @@ func mark_clean() -> void:
 	_flush(true)
 
 
+func _exit_tree() -> void:
+	# Düzgün kapanış (oyun kendi çıktı) temiz sayılır
+	mark_clean()
+
+
 func _process(delta: float) -> void:
 	_timer -= delta
 	if _timer <= 0.0:
