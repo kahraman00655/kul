@@ -4,8 +4,7 @@ extends Node
 const RATE := 22050
 
 var _streams := {}
-var _pool: Array[AudioStreamPlayer] = []
-var _next := 0
+var _players := {}   # ses adı -> kendi oynatıcısı (akış hiç değiştirilmez)
 var _crackle: AudioStreamPlayer
 var _wind: AudioStreamPlayer
 var _rain: AudioStreamPlayer
@@ -29,10 +28,14 @@ func _ready() -> void:
 	_streams["cold"] = _wav(_gen_cold())
 	_streams["die"] = _wav(_gen_die())
 	_streams["heart"] = _wav(_gen_heart())
-	for i in 8:
+	# Her sesin kendi oynatıcısı var; aynı anda birkaç kopya için max_polyphony kullanılır.
+	# (Çalan bir oynatıcının akışını değiştirmek bazı cihazlarda ses iş parçacığını çökertiyordu.)
+	for id: String in _streams.keys():
 		var p := AudioStreamPlayer.new()
+		p.stream = _streams[id]
+		p.max_polyphony = 4
 		add_child(p)
-		_pool.append(p)
+		_players[id] = p
 	_crackle = _loop_player(_gen_crackle_loop())
 	_wind = _loop_player(_gen_wind_loop())
 	_rain = _loop_player(_gen_rain_loop())
@@ -47,9 +50,7 @@ func apply_settings(sound: bool, music: bool) -> void:
 func play(id: String, vol_db: float = 0.0, pitch_var: float = 0.08) -> void:
 	if not sound_on or not _streams.has(id):
 		return
-	var p := _pool[_next]
-	_next = (_next + 1) % _pool.size()
-	p.stream = _streams[id]
+	var p: AudioStreamPlayer = _players[id]
 	p.volume_db = vol_db
 	p.pitch_scale = 1.0 + randf_range(-pitch_var, pitch_var)
 	p.play()
@@ -73,7 +74,7 @@ func _loop_player(samples: PackedFloat32Array, rate: int = RATE) -> AudioStreamP
 	var s := _wav(samples, rate)
 	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	s.loop_begin = 0
-	s.loop_end = samples.size()
+	s.loop_end = samples.size() - 2
 	var p := AudioStreamPlayer.new()
 	p.stream = s
 	p.volume_db = -60.0
