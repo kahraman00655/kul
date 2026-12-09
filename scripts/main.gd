@@ -6,6 +6,9 @@ const WoodScript := preload("res://scripts/wood.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const HazardScript := preload("res://scripts/hazard.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
+const BackdropScript := preload("res://scripts/backdrop.gd")
+const PickerScript := preload("res://scripts/picker.gd")
+const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
 
 enum State { READY, PLAYING, DEAD }
 
@@ -71,6 +74,7 @@ var wind_now := Vector2.ZERO
 var steam_timer := 0.0
 ## Test için: `godot -- --autoplay` oyunu kendi kendine oynatır (CI duman testi)
 var autoplay := false
+var _autoplay_runs := 0
 
 var hud: HudScript
 var score_label: Label
@@ -78,7 +82,13 @@ var temp_label: Label
 var center_label: Label
 var hint_label: Label
 var ui_layer: CanvasLayer
-var dust: CPUParticles2D
+var backdrop: BackdropScript
+var picker: PickerScript
+var banner_label: Label
+var vignette: Sprite2D
+var top_inset := 0.0
+var skin := 0
+var unlocked_msg := ""
 
 const SAVE_PATH := "user://kul_save.cfg"
 
@@ -90,44 +100,59 @@ func _ready() -> void:
 	view = get_viewport_rect().size
 	get_viewport().size_changed.connect(_on_resize)
 
+	backdrop = BackdropScript.new()
+	add_child(backdrop)
+	backdrop.theme_changed.connect(_on_theme_changed)
+
 	world = Node2D.new()
 	add_child(world)
-
-	dust = CPUParticles2D.new()
-	dust.amount = 40
-	dust.lifetime = 6.0
-	dust.preprocess = 6.0
-	dust.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	dust.direction = Vector2(-1, 0)
-	dust.spread = 8.0
-	dust.gravity = Vector2.ZERO
-	dust.initial_velocity_min = 60.0
-	dust.initial_velocity_max = 160.0
-	dust.scale_amount_min = 1.0
-	dust.scale_amount_max = 3.0
-	dust.color = Color(1.0, 0.8, 0.6, 0.18)
-	world.add_child(dust)
 
 	hazard_layer = Node2D.new()
 	world.add_child(hazard_layer)
 
 	fire = FireScript.new()
 	world.add_child(fire)
+	fire.set_skin(skin)
 
 	sfx = SfxScript.new()
 	add_child(sfx)
 
 	ui_layer = CanvasLayer.new()
 	add_child(ui_layer)
+	# Kenarları karartan gölge: göz ateşe odaklansın
+	vignette = Sprite2D.new()
+	var vg := Gradient.new()
+	vg.set_color(0, Color(0, 0, 0, 0.0))
+	vg.set_color(1, Color(0, 0, 0, 0.75))
+	vg.add_point(0.55, Color(0, 0, 0, 0.0))
+	var vt := GradientTexture2D.new()
+	vt.gradient = vg
+	vt.fill = GradientTexture2D.FILL_RADIAL
+	vt.fill_from = Vector2(0.5, 0.5)
+	vt.fill_to = Vector2(1.05, 0.5)
+	vt.width = 256
+	vt.height = 256
+	vignette.texture = vt
+	ui_layer.add_child(vignette)
 	hud = HudScript.new()
 	ui_layer.add_child(hud)
 	temp_label = _make_label(26, HORIZONTAL_ALIGNMENT_RIGHT)
 	temp_label.position = Vector2(0, 66)
 	score_label = _make_label(64, HORIZONTAL_ALIGNMENT_CENTER)
 	score_label.position = Vector2(0, 90)
-	center_label = _make_label(56, HORIZONTAL_ALIGNMENT_CENTER)
-	hint_label = _make_label(26, HORIZONTAL_ALIGNMENT_CENTER)
-	hint_label.modulate = Color(1, 1, 1, 0.7)
+	score_label.add_theme_font_override("font", FontBold)
+	center_label = _make_label(64, HORIZONTAL_ALIGNMENT_CENTER)
+	center_label.add_theme_font_override("font", FontBold)
+	hint_label = _make_label(28, HORIZONTAL_ALIGNMENT_CENTER)
+	hint_label.modulate = Color(1, 1, 1, 0.78)
+	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	banner_label = _make_label(40, HORIZONTAL_ALIGNMENT_CENTER)
+	banner_label.add_theme_font_override("font", FontBold)
+	banner_label.modulate.a = 0.0
+	picker = PickerScript.new()
+	ui_layer.add_child(picker)
+	picker.best = best
+	picker.selected = skin
 
 	_on_resize()
 	_enter_ready()
@@ -149,13 +174,40 @@ func _on_resize() -> void:
 	view = get_viewport_rect().size
 	ground_y = view.y - 110.0
 	fire_home_x = view.x * 0.42
-	dust.position = Vector2(view.x + 20.0, view.y * 0.5)
-	dust.emission_rect_extents = Vector2(10.0, view.y * 0.5)
-	for l: Label in [temp_label, score_label, center_label, hint_label]:
+	# Çentik / durum çubuğu için güvenli alan
+	top_inset = 0.0
+	if OS.has_feature("mobile"):
+		var safe := DisplayServer.get_display_safe_area()
+		var scr := DisplayServer.screen_get_size()
+		if scr.y > 0:
+			top_inset = float(safe.position.y) * view.y / float(scr.y)
+	hud.top_inset = top_inset
+	backdrop.view = view
+	backdrop.ground_y = ground_y
+	vignette.position = view * 0.5
+	vignette.scale = Vector2(view.x / 256.0 * 1.5, view.y / 256.0 * 1.2)
+	for l: Label in [temp_label, score_label, center_label, hint_label, banner_label]:
 		l.size.x = view.x - 80.0
 		l.position.x = 40.0
-	center_label.position.y = view.y * 0.24
-	hint_label.position.y = view.y * 0.24 + 110.0
+	temp_label.position.y = 66.0 + top_inset
+	score_label.position.y = 92.0 + top_inset
+	center_label.position.y = view.y * 0.2
+	hint_label.position.y = view.y * 0.2 + 110.0
+	banner_label.position.y = view.y * 0.3
+	picker.position = Vector2(0, view.y - 330.0)
+	picker.size = Vector2(view.x, 170.0)
+
+
+func _on_theme_changed(theme_name: String) -> void:
+	if autoplay:
+		print("AUTOPLAY theme: ", theme_name)
+	if state != State.PLAYING:
+		return
+	banner_label.text = theme_name
+	var tw := create_tween()
+	tw.tween_property(banner_label, "modulate:a", 1.0, 0.4)
+	tw.tween_interval(1.4)
+	tw.tween_property(banner_label, "modulate:a", 0.0, 0.8)
 
 
 # ---------------------------------------------------------------- durumlar
@@ -172,6 +224,9 @@ func _enter_ready() -> void:
 	in_rain = false
 	wind_now = Vector2.ZERO
 	temp = TEMP_START
+	backdrop.reset()
+	picker.best = best
+	picker.show()
 	meters = 0.0
 	bonus = 0
 	speed = SPEED_START
@@ -181,7 +236,8 @@ func _enter_ready() -> void:
 	fire.position = Vector2(fire_home_x, view.y * 0.5)
 	fire.reset()
 	center_label.text = "KÜL"
-	hint_label.text = "Dokun: küçük sıçrama\nBasılı tut: güçlü ama savruk yükseliş\n\nKuru odun ısıtır · Islak odun soğutur ama puan verir\nYağmur, rüzgâr ve buz akımına dikkat\n\nBaşlamak için dokun"
+	var best_line: String = "En iyi: %d\n\n" % best if best > 0 else ""
+	hint_label.text = best_line + "Dokun: sıçra · Basılı tut: yüksel\nKuru odun ısıtır, ıslak odun puan verir\nYağmur, rüzgâr ve buzdan kaç\n\nAlevini seç, başlamak için dokun"
 	center_label.show()
 	hint_label.show()
 	score_label.text = ""
@@ -191,6 +247,7 @@ func _start() -> void:
 	state = State.PLAYING
 	center_label.hide()
 	hint_label.hide()
+	picker.hide()
 
 
 func _die() -> void:
@@ -203,16 +260,22 @@ func _die() -> void:
 	_vibrate(120)
 	var score := _score()
 	var new_best := score > best
+	var old_best := best
 	if new_best:
 		best = score
 		_save_best()
+	unlocked_msg = ""
+	for i in FireScript.SKINS.size():
+		var need := int(FireScript.SKINS[i]["unlock"])
+		if old_best < need and best >= need:
+			unlocked_msg = "\nYeni alev açıldı: %s!" % FireScript.SKINS[i]["name"]
 	center_label.text = "Söndün"
 	var lines := "Skor: %d\nMesafe: %d m\nEn iyi: %d" % [score, int(meters), best]
 	if new_best and score > 0:
 		lines += "\nYeni rekor!"
 	elif best > 0 and score >= int(best * 0.85):
 		lines += "\nÇok az kaldı…"
-	hint_label.text = lines + "\n\nTekrar için dokun"
+	hint_label.text = lines + unlocked_msg + "\n\nTekrar için dokun"
 	center_label.show()
 	hint_label.show()
 
@@ -227,6 +290,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb != null and mb.button_index == MOUSE_BUTTON_LEFT:
 		if mb.pressed:
+			if state == State.READY:
+				var slot := picker.slot_at(mb.position)
+				if slot >= 0:
+					_pick_skin(slot)
+					return
 			_on_press()
 		else:
 			_on_release()
@@ -249,6 +317,18 @@ func _on_press() -> void:
 		State.DEAD:
 			if dead_time > 0.8:
 				_enter_ready()
+
+
+func _pick_skin(i: int) -> void:
+	if not picker.is_unlocked(i):
+		_vibrate(30)
+		return
+	skin = i
+	picker.selected = i
+	fire.set_skin(i)
+	fire.do_flare()
+	sfx.play("flare", -8.0)
+	_save_best()
 
 
 func _on_release() -> void:
@@ -274,9 +354,13 @@ func _autoplay_step() -> void:
 			if fire.position.y > view.y * 0.55 and vel.y > 0.0:
 				_on_press()
 				_on_release()
+			# 2. turdan sonra 800 m'ye kadar sönmez: temaların hepsi denenmiş olur
+			if _autoplay_runs > 0 and meters < 800.0 and temp < 25.0:
+				temp = 60.0
 		State.DEAD:
 			if dead_time > 1.0:
-				print("AUTOPLAY run over: score=%d meters=%d" % [_score(), int(meters)])
+				_autoplay_runs += 1
+				print("AUTOPLAY run over: score=%d meters=%d theme=%s" % [_score(), int(meters), backdrop.current_name()])
 				_on_press()
 
 
@@ -296,6 +380,7 @@ func _process(delta: float) -> void:
 			ready_t += delta
 			fire.position = Vector2(fire_home_x, view.y * 0.5 + sin(ready_t * 2.0) * 14.0)
 			fire.heat = 1.0
+			backdrop.scroll(50.0 * delta)
 		State.PLAYING:
 			_update_play(delta)
 		State.DEAD:
@@ -304,6 +389,9 @@ func _process(delta: float) -> void:
 
 	shake = maxf(0.0, shake - delta * 3.0)
 	world.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 14.0
+	backdrop.position = world.position * 0.5
+	backdrop.light_pos = fire.position
+	backdrop.light_heat = fire.heat * fire.shrink
 	hud.temp = temp
 	sfx.crackle_level = 0.0 if state == State.DEAD else clampf(0.35 + fire.heat * 0.65, 0.0, 1.0)
 	sfx.wind_level = clampf(wind_now.length() / WIND_MAX, 0.0, 1.0) if state == State.PLAYING else 0.0
@@ -311,7 +399,6 @@ func _process(delta: float) -> void:
 	temp_label.text = "%d°" % int(ceilf(temp))
 	if state != State.READY:
 		score_label.text = str(_score())
-	queue_redraw()
 
 
 func _update_play(delta: float) -> void:
@@ -390,7 +477,8 @@ func _update_play(delta: float) -> void:
 func _scroll(delta: float, spd: float) -> void:
 	if state == State.PLAYING:
 		meters += spd * delta / PX_PER_METER
-	_ground_offset = fmod(_ground_offset + spd * delta, 80.0)
+		backdrop.update_meters(meters)
+	backdrop.scroll(spd * delta)
 	for i in range(woods.size() - 1, -1, -1):
 		var w := woods[i]
 		w.position.x -= spd * delta
@@ -516,38 +604,15 @@ func _vibrate(ms: int) -> void:
 		Input.vibrate_handheld(ms)
 
 
-# ---------------------------------------------------------------- arka plan
-
-var _ground_offset := 0.0
-
-
-func _draw() -> void:
-	# Ateşin etrafı hafifçe aydınlanıyor; geri kalan karanlık
-	draw_rect(Rect2(Vector2.ZERO, view), Color(0.035, 0.03, 0.04))
-	var fp := fire.position + world.position
-	var heat := clampf(temp / 100.0, 0.0, 1.0)
-	for i in 6:
-		var r := (420.0 - i * 60.0) * (0.55 + heat * 0.45)
-		draw_circle(fp, r, Color(0.35, 0.14, 0.05, 0.035 + heat * 0.02))
-	# Zemin
-	var gy := ground_y + world.position.y
-	draw_rect(Rect2(0, gy, view.x, view.y - gy), Color(0.06, 0.045, 0.045))
-	draw_line(Vector2(0, gy), Vector2(view.x, gy), Color(0.4, 0.2, 0.1, 0.5), 2.0)
-	var x := -_ground_offset
-	while x < view.x:
-		var d := absf(x - fp.x)
-		var a := clampf(1.0 - d / 500.0, 0.05, 1.0) * 0.35
-		draw_line(Vector2(x, gy + 14), Vector2(x + 30, gy + 14), Color(0.6, 0.3, 0.15, a), 2.0)
-		x += 80.0
-
-
 func _load_best() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) == OK:
 		best = int(cfg.get_value("score", "best", 0))
+		skin = int(cfg.get_value("look", "skin", 0))
 
 
 func _save_best() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("score", "best", best)
+	cfg.set_value("look", "skin", skin)
 	cfg.save(SAVE_PATH)

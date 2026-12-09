@@ -1,6 +1,16 @@
 extends Node2D
 ## Oyuncu: küçük ateş. Görseli tamamen kodla çiziliyor (doku dosyası yok).
 
+## Alev görünümleri. "unlock": açmak için gereken en iyi skor.
+const SKINS := [
+	{"name": "Klasik", "unlock": 0, "outer": Color(1.0, 0.36, 0.08), "mid": Color(1.0, 0.66, 0.18), "core": Color(1.0, 0.95, 0.78), "glow": Color(1.0, 1.0, 1.0), "spark": Color(1.0, 0.5, 0.1)},
+	{"name": "Altın", "unlock": 200, "outer": Color(1.0, 0.62, 0.05), "mid": Color(1.0, 0.86, 0.3), "core": Color(1.0, 1.0, 0.9), "glow": Color(1.0, 0.95, 0.55), "spark": Color(1.0, 0.85, 0.3)},
+	{"name": "Mavi", "unlock": 400, "outer": Color(0.18, 0.45, 1.0), "mid": Color(0.45, 0.75, 1.0), "core": Color(0.92, 0.97, 1.0), "glow": Color(0.35, 0.6, 1.4), "spark": Color(0.5, 0.8, 1.0)},
+	{"name": "Mor", "unlock": 700, "outer": Color(0.62, 0.2, 0.95), "mid": Color(0.88, 0.5, 1.0), "core": Color(1.0, 0.9, 1.0), "glow": Color(0.85, 0.45, 1.3), "spark": Color(0.9, 0.5, 1.0)},
+]
+
+var skin: int = 0
+
 ## 0..1 arası sıcaklık oranı (main.gd her karede ayarlar)
 var heat: float = 1.0
 ## Dokununca kısa süreli parlama, 0..1
@@ -56,11 +66,6 @@ func _ready() -> void:
 	_embers.gravity = Vector2(-220.0, -40.0)
 	_embers.scale_amount_min = 2.0
 	_embers.scale_amount_max = 4.5
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1.0, 0.9, 0.5, 1.0))
-	ramp.set_color(1, Color(0.8, 0.15, 0.05, 0.0))
-	ramp.add_point(0.4, Color(1.0, 0.5, 0.1, 0.9))
-	_embers.color_ramp = ramp
 	_embers.position = Vector2(0, -10)
 	add_child(_embers)
 
@@ -82,6 +87,22 @@ func _ready() -> void:
 	sramp.set_color(1, Color(0.3, 0.3, 0.3, 0.0))
 	_smoke.color_ramp = sramp
 	add_child(_smoke)
+	set_skin(skin)
+
+
+func set_skin(i: int) -> void:
+	skin = clampi(i, 0, SKINS.size() - 1)
+	if _embers == null:
+		return
+	var sk: Dictionary = SKINS[skin]
+	var spark: Color = sk["spark"]
+	var core: Color = sk["core"]
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(core, 1.0))
+	ramp.set_color(1, Color(spark.darkened(0.4), 0.0))
+	ramp.add_point(0.4, Color(spark, 0.9))
+	_embers.color_ramp = ramp
+	_glow.self_modulate = sk["glow"]
 
 
 func reset() -> void:
@@ -179,9 +200,13 @@ func _draw() -> void:
 	var lean := clampf(wind.x / 900.0, -1.2, 1.2)
 	var sway := sin(_t * 9.0) * 0.25 + sin(_t * 23.0) * 0.12 + _jitter * 2.0 + lean
 	var cold := clampf(1.0 - heat + _chill * 0.8 + (0.15 if wet else 0.0), 0.0, 1.0)
-	var outer := Color(1.0, 0.36 - cold * 0.15, 0.08, 0.92).lerp(Color(0.6, 0.12, 0.08, 0.9), cold * 0.6)
-	var mid := Color(1.0, 0.66, 0.18, 0.95).lerp(Color(0.95, 0.35, 0.1, 0.9), cold * 0.7)
-	var core := Color(1.0, 0.95, 0.78, 1.0).lerp(Color(1.0, 0.7, 0.35, 0.9), cold)
+	var sk: Dictionary = SKINS[skin]
+	var o0: Color = sk["outer"]
+	var m0: Color = sk["mid"]
+	var c0: Color = sk["core"]
+	var outer := Color(o0, 0.92).lerp(Color(o0.darkened(0.45), 0.9), cold * 0.6)
+	var mid := Color(m0, 0.95).lerp(Color(o0.darkened(0.1), 0.9), cold * 0.7)
+	var core := Color(c0, 1.0).lerp(Color(m0, 0.9), cold)
 	if _chill > 0.0:
 		var ice := Color(0.55, 0.8, 1.0, 0.95)
 		outer = outer.lerp(ice, _chill * 0.6)
