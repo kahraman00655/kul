@@ -346,6 +346,9 @@ const EN := {
 	"Sıcak hava akımı! İçinden geç, ısın ve yüksel": "Thermal! Pass through it to warm up and rise",
 	"Sıcak hava akımı": "Thermal",
 	"Bozkır ve Çöl'de turuncu titreşen sütunlar. İçinden geçerken ısınır ve yukarı itilirsin.": "Shimmering orange columns in the Steppe and Desert. Inside them you warm up and get pushed upward.",
+	"Bataklık gazı! Değersen patlar: ısıtır ama savurur": "Swamp gas! It bursts on touch: warms you but throws you",
+	"Bataklık gazı": "Swamp gas",
+	"Bataklık'ta yerden yeşil kabarcıklar yükselir. Değersen patlar: +14° ve +20 puan, ama seni yukarı ve yana savurur.": "In the Swamp green bubbles rise from the ground. Touch one and it bursts: +14° and +20 points, but it throws you up and sideways.",
 }
 
 

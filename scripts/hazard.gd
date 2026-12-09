@@ -1,7 +1,7 @@
 extends Node2D
 ## Sağdan gelen engel bölgeleri: yağmur, rüzgâr, soğuk hava akımı.
 
-enum Kind { RAIN, WIND, COLD, MOTH, ICICLE, THERMAL }
+enum Kind { RAIN, WIND, COLD, MOTH, ICICLE, THERMAL, GAS }
 
 var kind: Kind = Kind.RAIN
 ## RAIN/WIND için bölge genişliği
@@ -55,6 +55,15 @@ func setup_icicle(top_y: float, ground_y: float) -> void:
 	_t = 0.0
 
 
+## Bataklık gazı: yerden yavaşça yükselen yeşil kabarcık. Alev değince patlar: ısıtır ama savurur.
+func setup_gas(ground_y: float) -> void:
+	kind = Kind.GAS
+	radius = 26.0
+	ground = ground_y
+	position.y = ground_y - 10.0
+	_t = randf() * TAU
+
+
 func setup_cold(y: float) -> void:
 	kind = Kind.COLD
 	_base_y = y
@@ -66,19 +75,22 @@ func setup_cold(y: float) -> void:
 func contains(p: Vector2) -> bool:
 	if kind == Kind.ICICLE:
 		return not used and _t > ICICLE_WARN and absf(p.x - position.x) < radius + 14.0 and absf(p.y - (position.y - 30.0)) < 52.0
-	if kind == Kind.COLD or kind == Kind.MOTH:
+	if kind == Kind.COLD or kind == Kind.MOTH or kind == Kind.GAS:
 		return not used and p.distance_to(position) < radius + 18.0
 	return p.x > position.x and p.x < position.x + width and p.y > top - 40.0 and p.y < bottom
 
 
 func right_edge() -> float:
-	return position.x + (radius if kind == Kind.COLD or kind == Kind.MOTH or kind == Kind.ICICLE else width)
+	return position.x + (radius if kind == Kind.COLD or kind == Kind.MOTH or kind == Kind.ICICLE or kind == Kind.GAS else width)
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	if kind == Kind.COLD:
 		position.y = _base_y + sin(_t * 1.4) * 90.0
+	elif kind == Kind.GAS and not used:
+		position.y = maxf(200.0, position.y - 110.0 * delta)
+		position.x += sin(_t * 2.0) * 20.0 * delta
 	elif kind == Kind.ICICLE and _t > ICICLE_WARN:
 		position.y = minf(ground + 40.0, position.y + ICICLE_FALL * delta)
 	elif kind == Kind.MOTH and not used:
@@ -102,6 +114,8 @@ func _draw() -> void:
 			_draw_icicle()
 		Kind.THERMAL:
 			_draw_thermal()
+		Kind.GAS:
+			_draw_gas()
 
 
 func _draw_rain() -> void:
@@ -217,3 +231,18 @@ func _draw_thermal() -> void:
 		draw_polyline(pts, Color(1.0, 0.72, 0.35, 0.22), 2.0)
 	# Zeminde sıcak parıltı
 	draw_rect(Rect2(0, bottom - 8.0, width, 8.0), Color(1.0, 0.5, 0.15, 0.18 + 0.08 * sin(_t * 4.0)))
+
+
+func _draw_gas() -> void:
+	if used:
+		return
+	var wob := sin(_t * 5.0) * 2.5
+	var r := radius + wob
+	draw_circle(Vector2.ZERO, r + 10.0, Color(0.5, 1.0, 0.4, 0.07))
+	draw_circle(Vector2.ZERO, r, Color(0.45, 0.85, 0.35, 0.28))
+	draw_arc(Vector2.ZERO, r, 0.0, TAU, 32, Color(0.7, 1.0, 0.55, 0.7), 2.0)
+	draw_circle(Vector2(-r * 0.35, -r * 0.4), r * 0.22, Color(1, 1, 1, 0.45))
+	# Küçük eşlik eden kabarcıklar
+	for i in 3:
+		var a := _t * 1.5 + i * 2.1
+		draw_circle(Vector2(cos(a) * (r + 12.0), sin(a) * 8.0 + r * 0.6), 4.0, Color(0.6, 1.0, 0.5, 0.35))

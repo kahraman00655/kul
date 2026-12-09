@@ -70,6 +70,8 @@ const HAZARD_START_M := 12.0      # engeller bu mesafeden sonra başlar
 const RAIN_DRAIN := 9.0           # yağmurda saniyede ek kayıp
 const COLD_HIT := 20.0            # soğuk akıma çarpınca ani kayıp
 const ICICLE_HIT := 16.0
+const GAS_HEAT := 14.0             # bataklık gazı patlayınca ısıtır
+const GAS_KICK := 760.0            # ve yukarı savurur
 const THERMAL_LIFT := 900.0        # sıcak hava akımı yukarı iter (px/s²)
 const THERMAL_HEAT := 9.0          # saniyede ısıtır
 const MOTH_HIT := 14.0            # güve alevi kemirir
@@ -97,6 +99,7 @@ var combo_timer := 0.0   # seri bu süre dolmadan sürdürülmeli
 var best_combo := 0
 var icicle_announced := false
 var thermal_announced := false
+var gas_announced := false
 var moth_announced := false
 var gust: GustScript
 var campfires: Array[Node2D] = []
@@ -1196,6 +1199,18 @@ func _update_play(delta: float) -> void:
 		match h.kind:
 			HazardScript.Kind.RAIN:
 				in_rain = true
+			HazardScript.Kind.GAS:
+				h.used = true
+				temp = minf(temp_max, temp + GAS_HEAT)
+				bonus += 20
+				vel = Vector2(randf_range(-260.0, 260.0), -GAS_KICK)
+				shake = 0.7
+				fire.do_flare()
+				fire.pulse_ring(Color(0.6, 1.0, 0.45))
+				_popup(fire.position, "+%d°" % int(GAS_HEAT), Color(0.7, 1.0, 0.55))
+				_burst(h.position, Color(0.6, 1.0, 0.45, 0.95), 34, 340.0)
+				sfx.play("flare", 0.0, 0.0)
+				_vibrate(50)
 			HazardScript.Kind.THERMAL:
 				wind_target += Vector2(0, -1) * THERMAL_LIFT
 				temp = minf(temp_max, temp + THERMAL_HEAT * delta)
@@ -1518,7 +1533,12 @@ func _spawn_hazard(delta: float) -> void:
 	h.position.x = view.x + 40.0
 	var roll := randf()
 	var th_name: String = th["name"]
-	if (th_name == "Çöl" or th_name == "Bozkır") and randf() < 0.22:
+	if th_name == "Bataklık" and randf() < 0.3:
+		h.setup_gas(ground_y)
+		if not gas_announced:
+			gas_announced = true
+			_show_banner(tr("Bataklık gazı! Değersen patlar: ısıtır ama savurur"))
+	elif (th_name == "Çöl" or th_name == "Bozkır") and randf() < 0.22:
 		h.setup_band(HazardScript.Kind.THERMAL, randf_range(170.0, 230.0), 170.0, ground_y)
 		if not thermal_announced:
 			thermal_announced = true
