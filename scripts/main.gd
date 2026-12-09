@@ -18,6 +18,7 @@ const CrashlogScript := preload("res://scripts/crashlog.gd")
 const GustScript := preload("res://scripts/gust.gd")
 const LangScript := preload("res://scripts/lang.gd")
 const FinaleScript := preload("res://scripts/finale.gd")
+const GhostScript := preload("res://scripts/ghost.gd")
 const FINAL_M := 2400.0           # Kaynak'ın sonu: final sahnesi
 const CampfireScript := preload("res://scripts/campfire.gd")
 const RecordFlagScript := preload("res://scripts/recordflag.gd")
@@ -100,6 +101,9 @@ var death_cause := ""
 var night_event := ""
 var daily_run := false
 var finale: FinaleScript
+var ghost: GhostScript
+var menu_btn: Button          # tur sonunda menüye dönüş (dokunmak hemen yeni tur başlatır)
+var run_start_best_m := 0
 var finale_test := false          # `-- --finale-test`: tura finale yakın başla (CI)
 var next_mile := 100.0
 var gust_timer := 8.0
@@ -256,6 +260,11 @@ func _ready() -> void:
 	combo_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
 	gust = GustScript.new()
 	ui_layer.add_child(gust)
+	ghost = GhostScript.new()
+	world.add_child(ghost)
+	ghost.z_index = -1
+	ghost.load_best()
+	ghost.hide()
 	flag = RecordFlagScript.new()
 	world.add_child(flag)
 	flag.z_index = -1
@@ -282,6 +291,7 @@ func _ready() -> void:
 	services.purchase_finished.connect(_on_purchase_finished)
 	_build_revive_box()
 	_build_pause()
+	_build_menu_btn()
 	_apply_settings()
 
 	_on_resize()
@@ -295,9 +305,16 @@ func _ready() -> void:
 		progress.toggle_equip("shield")
 		menu.open_panel("shop")
 		menu.open_panel("pass")
-		menu.close()
+		menu.open_panel("streak")
+		if not shots_mode:
+			menu._claim_streak()
+			print("AUTOPLAY streak day=", progress.streak_day)
+			menu.close()
 		print("AUTOPLAY menus ok, decay level=", progress.level("decay"))
 	_enter_ready()
+	# Günün ilk açılışı: ateş serisi ödülü kendiliğinden gösterilir
+	if not autoplay and progress.streak_pending() > 0:
+		menu.open_panel("streak")
 
 
 func _make_label(font_size: int, align: HorizontalAlignment) -> Label:
@@ -349,6 +366,8 @@ func _on_resize() -> void:
 	if pause_btn:
 		pause_btn.position = Vector2(34, 74.0 + top_inset)
 		pause_box.size = view
+	if menu_btn != null:
+		menu_btn.position = Vector2((view.x - 240.0) * 0.5, view.y - 190.0)
 	if revive_box:
 		revive_box.size = Vector2(520, 0)
 		revive_box.position = Vector2((view.x - 520.0) * 0.5, view.y * 0.56)
@@ -379,6 +398,10 @@ func _on_theme_changed(theme_name: String) -> void:
 
 func _enter_ready() -> void:
 	state = State.READY
+	if menu_btn != null:
+		menu_btn.hide()
+	if ghost != null:
+		ghost.hide()
 	if sfx != null:
 		sfx.set_biome(0)
 	Engine.time_scale = 1.0
@@ -490,6 +513,10 @@ func _start() -> void:
 		c.queue_free()
 	campfires.clear()
 	next_camp_m = CAMP_FIRST_M
+	run_start_best_m = progress.best_m
+	ghost.begin()
+	if menu_btn != null:
+		menu_btn.hide()
 	flag.meters = progress.best_m
 	flag.passed = false
 	flag.position = Vector2(-500, ground_y)
@@ -620,6 +647,8 @@ func _finalize_run() -> void:
 	stats["rain_m"] = int(stats["rain_m"])
 	if not progress.tutorial_done and tut_seen.size() >= 3:
 		progress.tutorial_done = true
+	if int(meters) > run_start_best_m and not finale_test:
+		ghost.save_best()
 	var reward_lines := progress.finish_run(score, stats)
 	if daily_run:
 		var dl := progress.finish_daily(score)
@@ -631,11 +660,15 @@ func _finalize_run() -> void:
 	var lines := tr("%s\n\nSkor: %d\nMesafe: %d m\nEn iyi: %d") % [_cause_text(), score, int(meters), best]
 	if best_combo >= 5:
 		lines += tr("\nEn uzun seri: %d") % best_combo
+	var gap := run_start_best_m - int(meters)
+	if gap > 0 and gap <= 120 and death_cause != "quit":
+		lines += tr("\nRekora %d m kaldı!") % gap
 	if new_best and score > 0:
 		lines += tr("\nYeni rekor!")
 	elif old_best > 0 and score >= int(old_best * 0.85):
 		lines += tr("\nÇok az kaldı…")
-	hint_label.text = lines + unlocked_msg + tr("\n\nTekrar için dokun")
+	hint_label.text = lines + unlocked_msg + tr("\n\nHemen tekrar için dokun")
+	menu_btn.show()
 	center_label.show()
 	hint_label.show()
 
@@ -706,6 +739,23 @@ func _update_atmosphere(delta: float) -> void:
 
 func _apply_settings() -> void:
 	sfx.apply_settings(bool(progress.settings["sound"]), bool(progress.settings["music"]))
+
+
+func _build_menu_btn() -> void:
+	menu_btn = Button.new()
+	menu_btn.theme = menu.theme
+	menu_btn.text = tr("Menü")
+	menu_btn.focus_mode = Control.FOCUS_NONE
+	menu_btn.custom_minimum_size = Vector2(240, 80)
+	menu_btn.add_theme_font_size_override("font_size", 28)
+	menu_btn.pressed.connect(_go_menu)
+	menu_btn.hide()
+	ui_layer.add_child(menu_btn)
+
+
+func _go_menu() -> void:
+	if state == State.DEAD and not awaiting_revive:
+		_enter_ready()
 
 
 func _build_pause() -> void:
@@ -917,12 +967,21 @@ func _on_press() -> void:
 				if dead_time > 0.8 and not services.is_busy():
 					_finalize_run()
 			elif dead_time > 0.8:
+				# Anında yeni tur: menüye uğramadan
+				var was_daily := daily_run
 				_enter_ready()
+				if was_daily:
+					_start_daily()
+				else:
+					_start()
+					_tap()
 
 
 func _pick_skin(i: int) -> void:
 	if not picker.is_unlocked(i):
 		_vibrate(30)
+		if i == ProgressScript.STREAK_SKIN:
+			menu.open_panel("streak")
 		return
 	skin = i
 	picker.selected = i
@@ -961,6 +1020,17 @@ func _take_shots(delta: float) -> void:
 
 
 func _autoplay_step() -> void:
+	if shots_mode and menu.is_open():
+		# Ateş serisi paneli: ayrı bir görüntü al, sonra kapat
+		_shot_t += get_process_delta_time()
+		if _shot_t > 0.8:
+			var img := get_viewport().get_texture().get_image()
+			DirAccess.make_dir_recursive_absolute("user://shots")
+			img.save_png("user://shots/streak.png" if not finale_test else "user://shots/streak_f.png")
+			print("SHOT streak.png")
+			menu.close()
+			_shot_t = 0.0
+		return
 	if shots_mode:
 		_take_shots(get_process_delta_time())
 	if state == State.FINALE:
@@ -1154,6 +1224,7 @@ func _update_play(delta: float) -> void:
 	_update_memory()
 	_collide()
 	_update_landmarks()
+	ghost.step(delta, meters, fire.position.y, fire_home_x, PX_PER_METER)
 	if meters >= FINAL_M:
 		_start_finale()
 		return

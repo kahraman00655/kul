@@ -9,6 +9,7 @@ const SKINS := [
 	{"name": "Mor", "unlock": 700, "outer": Color(0.62, 0.2, 0.95), "mid": Color(0.88, 0.5, 1.0), "core": Color(1.0, 0.9, 1.0), "glow": Color(0.85, 0.45, 1.3), "spark": Color(0.9, 0.5, 1.0)},
 	{"name": "Kıvılcım", "unlock": 1500, "outer": Color(1.0, 0.3, 0.12), "mid": Color(1.0, 0.75, 0.3), "core": Color(1.0, 1.0, 0.95), "glow": Color(1.2, 0.8, 0.5), "spark": Color(1.0, 0.8, 0.35), "rain": true},
 	{"name": "Zümrüt", "unlock": 0, "outer": Color(0.05, 0.75, 0.45), "mid": Color(0.4, 1.0, 0.65), "core": Color(0.92, 1.0, 0.95), "glow": Color(0.4, 1.3, 0.75), "spark": Color(0.5, 1.0, 0.7)},
+	{"name": "Şafak", "unlock": 0, "outer": Color(1.0, 0.32, 0.5), "mid": Color(1.0, 0.68, 0.45), "core": Color(1.0, 0.96, 0.85), "glow": Color(1.3, 0.7, 0.8), "spark": Color(1.0, 0.75, 0.55)},
 ]
 
 var skin: int = 0

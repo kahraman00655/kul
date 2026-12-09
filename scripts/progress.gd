@@ -75,6 +75,9 @@ const ACHIEVEMENTS := [
 ]
 
 const DAILY_REWARD := 60
+## 7 günlük giriş serisi: 7. gün yeni alev "Şafak"
+const STREAK_KOR := [20, 30, 40, 60, 80, 100, 150]
+const STREAK_SKIN := 6
 const WEEKLY_REWARD := 200
 
 var best := 0
@@ -100,6 +103,8 @@ var settings := {"sound": true, "music": true, "vibration": true}
 var lang := "auto"
 var finale_done := false   # Kaynağa en az bir kez ulaşıldı   # "auto", "tr" ya da "en"
 var tutorial_done := false
+var streak_day := 0        # serinin kaçıncı günü alındı (1..7)
+var streak_last := ""      # son ödül alınan gün
 var achieved: Array = []
 var life := {"runs": 0, "fuel": 0, "coal": 0, "powers": 0}
 var top_scores: Array = []   # [{"score": int, "meters": int, "date": String}]
@@ -147,6 +152,8 @@ func load_data() -> void:
 	for k in settings.keys():
 		settings[k] = bool(st.get(k, true))
 	tutorial_done = bool(cfg.get_value("settings", "tutorial_done", false))
+	streak_day = int(cfg.get_value("streak", "day", 0))
+	streak_last = str(cfg.get_value("streak", "last", ""))
 	lang = str(cfg.get_value("settings", "lang", "auto"))
 	finale_done = bool(cfg.get_value("score", "finale_done", false))
 	achieved = cfg.get_value("stats", "achieved", [])
@@ -176,6 +183,8 @@ func save() -> void:
 	cfg.set_value("tasks", "weekly", weekly)
 	cfg.set_value("settings", "values", settings)
 	cfg.set_value("settings", "tutorial_done", tutorial_done)
+	cfg.set_value("streak", "day", streak_day)
+	cfg.set_value("streak", "last", streak_last)
 	cfg.set_value("settings", "lang", lang)
 	cfg.set_value("score", "finale_done", finale_done)
 	cfg.set_value("stats", "achieved", achieved)
@@ -520,6 +529,47 @@ func _achieved_now(id: String, st: Dictionary) -> bool:
 		"source":
 			return bool(st.get("finale", false))
 	return false
+
+
+## Bugün alınabilecek seri günü (1..7); bugün alındıysa 0
+func streak_pending() -> int:
+	var t := today()
+	if streak_last == t:
+		return 0
+	if streak_last == "" or _day_num(t) - _day_num(streak_last) != 1 or streak_day >= 7:
+		return 1
+	return streak_day + 1
+
+
+## Ekranda gösterilecek gün (alındıysa bugünkü, alınmadıysa alınacak)
+func streak_display() -> int:
+	var p := streak_pending()
+	return streak_day if p == 0 else p
+
+
+func claim_streak() -> String:
+	var d := streak_pending()
+	if d == 0:
+		return ""
+	streak_day = d
+	streak_last = today()
+	var k: int = STREAK_KOR[d - 1]
+	kor += k
+	kor_lifetime += k
+	var line := tr("+%d Kor") % k
+	if d == 7 and not skins_owned.has(STREAK_SKIN):
+		skins_owned.append(STREAK_SKIN)
+		line += "  ·  " + tr("Yeni alev: Şafak")
+	save()
+	return line
+
+
+static func _day_num(date: String) -> int:
+	var parts := date.split("-")
+	if parts.size() < 3:
+		return 0
+	var dt := {"year": int(parts[0]), "month": int(parts[1]), "day": int(parts[2]), "hour": 12, "minute": 0, "second": 0}
+	return int(Time.get_unix_time_from_datetime_dict(dt) / 86400)
 
 
 static func today() -> String:

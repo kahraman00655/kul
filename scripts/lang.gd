@@ -276,8 +276,23 @@ const EN := {
 	"Ateş eve döndü": "The fire is home",
 	"Devam etmek için dokun": "Tap to continue",
 	"Dokun: sonraki": "Tap: next",
+	"Rekorun": "Your best",
+	"Menü": "Menu",
+	"\nRekora %d m kaldı!": "\nOnly %d m to your record!",
+	"\n\nHemen tekrar için dokun": "\n\nTap to retry now",
+	"Yeni alev: Şafak": "New flame: Dawn",
+	"Şafak": "Dawn",
+	"7. gün": "Day 7",
+	"Ateş serisi": "Fire streak",
+	"Her gün gel, ödülün büyüsün.\nBir gün kaçırırsan seri baştan başlar.": "Come back daily, rewards grow.\nMiss a day and the streak resets.",
+	"%d. gün": "Day %d",
+	"+ Şafak alevi": "+ Dawn flame",
+	"Bugünkü ödülü al": "Claim today's reward",
+	"Bugünkü ödül alındı. Yarın gel: %d. gün": "Today's reward claimed. Come back tomorrow: day %d",
+	"Rekor hayaleti": "Record ghost",
+	"Mavi soluk alev en iyi turun. Onunla yarış, geçersen yeni hayalet sen olursun.": "The pale blue flame is your best run. Race it; beat it and you become the new ghost.",
+	"Her gün oyunu aç, ödülü al. 7. gün yeni alev Şafak açılır. Bir gün kaçırırsan seri baştan başlar.": "Open the game daily and claim a reward. Day 7 unlocks the Dawn flame. Miss a day and the streak resets.",
 }
-
 
 ## mode: "auto", "tr" ya da "en"
 static func apply(mode: String) -> void:

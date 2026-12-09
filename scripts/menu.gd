@@ -124,6 +124,8 @@ func _rebuild() -> void:
 			_build_help()
 		"report":
 			_build_report()
+		"streak":
+			_build_streak()
 
 
 func _build_upgrades() -> void:
@@ -190,6 +192,65 @@ func _build_tasks() -> void:
 		var owned: bool = progress.skins_owned.has(int(m["skin"]))
 		var t := "%s  —  %s" % [tr(m["name"]), tr("toplandı") if owned else tr("%d skorda düşer") % int(m["score"])]
 		_box.add_child(_label(t, 24, INK if owned else Color(INK, 0.5), false, HORIZONTAL_ALIGNMENT_LEFT))
+
+
+## 7 günlük giriş serisi: her gün gelince bir ödül, 7. gün yeni alev
+func _build_streak() -> void:
+	var pending := progress.streak_pending()
+	var shown := progress.streak_display()
+	_box.add_child(_label(tr("Ateş serisi"), 52, INK, true))
+	_box.add_child(_label(tr("Her gün gel, ödülün büyüsün.\nBir gün kaçırırsan seri baştan başlar."), 24, Color(INK, 0.75)))
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_box.add_child(grid)
+	for i in 7:
+		var d := i + 1
+		var done := d < shown or (d == shown and pending == 0)
+		var today_tile := d == pending
+		var tile := PanelContainer.new()
+		tile.custom_minimum_size = Vector2(146, 150)
+		var bg := Color(1, 1, 1, 0.05)
+		if done:
+			bg = Color(1.0, 0.5, 0.18, 0.28)
+		elif today_tile:
+			bg = Color(1.0, 0.7, 0.3, 0.22)
+		var st := _box_style(bg, 20)
+		if today_tile:
+			st.border_color = EMBER
+			st.set_border_width_all(3)
+		tile.add_theme_stylebox_override("panel", st)
+		var v := VBoxContainer.new()
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		tile.add_child(v)
+		v.add_child(_label(tr("%d. gün") % d, 22, Color(INK, 0.8), true))
+		var k: int = ProgressScript.STREAK_KOR[i]
+		v.add_child(_label(tr("+%d Kor") % k, 26, EMBER if (done or today_tile) else Color(INK, 0.5), true))
+		if d == 7:
+			v.add_child(_label(tr("+ Şafak alevi"), 18, Color(1.0, 0.6, 0.7)))
+		elif done:
+			v.add_child(_label(tr("Alındı"), 18, Color(INK, 0.6)))
+		grid.add_child(tile)
+	if pending > 0:
+		var b := _btn(tr("Bugünkü ödülü al"), _claim_streak, Vector2(0, 84))
+		b.add_theme_font_size_override("font_size", 30)
+		b.add_theme_color_override("font_color", EMBER)
+		_box.add_child(b)
+	else:
+		_box.add_child(_label(tr("Bugünkü ödül alındı. Yarın gel: %d. gün") % (progress.streak_day % 7 + 1), 24, Color(INK, 0.7)))
+
+
+func _claim_streak() -> void:
+	var line := progress.claim_streak()
+	if line == "":
+		return
+	if sfx:
+		sfx.play("pickup", -6.0)
+	changed.emit()
+	_rebuild()
+	_box.add_child(_label(line, 30, EMBER, true))
 
 
 func _task_row(title: String, def: Dictionary, which: String, st: Dictionary, reward: int) -> void:
@@ -359,6 +420,8 @@ func _build_help() -> void:
 		[tr("Kıl payı"), tr("Buz kristali ya da güveyi çok yakından atlatırsan bonus puan alırsın, serin de sürer.")],
 		[tr("Rekor bayrağı"), tr("En uzun mesafen yerde bayrakla işaretli. Onu geçmeye çalış.")],
 		[tr("Gece olayları"), tr("Bazı turlar özel bir gece olur: Dolunay, Fırtına, Kıvılcım gecesi, Ayaz.")],
+		[tr("Rekor hayaleti"), tr("Mavi soluk alev en iyi turun. Onunla yarış, geçersen yeni hayalet sen olursun.")],
+		[tr("Ateş serisi"), tr("Her gün oyunu aç, ödülü al. 7. gün yeni alev Şafak açılır. Bir gün kaçırırsan seri baştan başlar.")],
 		[tr("Günün turu"), tr("Her gün herkese aynı gece. Günün ilk turu +50 Kor verir, en iyi skorun düğmede yazar.")],
 		[tr("Odun"), tr("+17° ve +10 puan.")],
 		[tr("Kuru odun"), tr("Açık renkli, çatlak. +27° ve +15 puan.")],
