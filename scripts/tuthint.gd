@@ -1,4 +1,6 @@
 extends Node2D
+
+const CrashlogScript := preload("res://scripts/crashlog.gd")
 ## İlk turun ilk saniyelerinde: ekranın altında atan bir dokunma halkası ve aleve uzanan ok.
 
 var target := Vector2.ZERO
@@ -19,6 +21,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	CrashlogScript.mark("çiz rehber ok")
 	var c := Vector2(view.x * 0.5, view.y - 260.0)
 	var pulse := fmod(_t * 1.4, 1.0)
 	var col := Color(1.0, 0.85, 0.6)

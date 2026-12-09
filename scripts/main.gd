@@ -737,6 +737,7 @@ func _on_release() -> void:
 
 
 func _tap() -> void:
+	CrashlogScript.mark("dokunma")
 	pressing = true
 	press_time = 0.0
 	vel.y = -TAP_IMPULSE
@@ -777,6 +778,9 @@ func _notification(what: int) -> void:
 # ---------------------------------------------------------------- döngü
 
 func _process(delta: float) -> void:
+	CrashlogScript.next_frame()
+	CrashlogScript.tracing = state == State.PLAYING and meters < 80.0
+	CrashlogScript.mark("kare başı")
 	delta = minf(delta, 1.0 / 30.0)
 	if autoplay:
 		_autoplay_step()
@@ -789,6 +793,7 @@ func _process(delta: float) -> void:
 		State.PLAYING:
 			if not paused:
 				_update_play(delta)
+				CrashlogScript.mark("rehber")
 				_update_tutorial(delta)
 		State.DEAD:
 			dead_time += delta
@@ -805,7 +810,9 @@ func _process(delta: float) -> void:
 	backdrop.light_pos = fire.position
 	backdrop.light_heat = fire.heat * fire.shrink
 	hud.temp = temp
+	CrashlogScript.mark("atmosfer")
 	_update_atmosphere(delta)
+	CrashlogScript.mark("kare sonu")
 	sfx.crackle_level = 0.0 if state == State.DEAD else clampf(0.35 + fire.heat * 0.65, 0.0, 1.0)
 	sfx.wind_level = clampf(wind_now.length() / WIND_MAX, 0.0, 1.0) if state == State.PLAYING else 0.0
 	sfx.rain_level = 1.0 if in_rain and state == State.PLAYING else 0.0
@@ -887,11 +894,17 @@ func _update_play(delta: float) -> void:
 		vel.y = -absf(vel.y) * 0.25
 		temp -= GROUND_DRAIN * delta
 
+	CrashlogScript.mark("_scroll")
 	_scroll(delta, speed)
+	CrashlogScript.mark("_spawn")
 	_spawn(delta)
+	CrashlogScript.mark("_spawn_hazard")
 	_spawn_hazard(delta)
+	CrashlogScript.mark("_update_powerups")
 	_update_powerups(delta)
+	CrashlogScript.mark("_update_memory")
 	_update_memory()
+	CrashlogScript.mark("_collide")
 	_collide()
 
 	fire.heat = clampf(temp / 100.0, 0.0, 1.0)

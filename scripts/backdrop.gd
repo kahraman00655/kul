@@ -1,4 +1,6 @@
 extends Node2D
+
+const CrashlogScript := preload("res://scripts/crashlog.gd")
 ## Katmanlı arka plan: gökyüzü, ay, yıldızlar, üç kat kıpırdayan siluet, sis,
 ## ortam parçacıkları ve zemin. Mesafe ilerledikçe dünya teması değişir.
 
@@ -221,6 +223,7 @@ func _layer_col(li: int) -> Color:
 
 
 func _draw() -> void:
+	CrashlogScript.mark("çiz arka plan")
 	# Gökyüzü
 	var top := _col("sky_top")
 	var bot := _col("sky_bot")

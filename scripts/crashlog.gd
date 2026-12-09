@@ -5,6 +5,13 @@ extends Node
 
 const CRUMB_PATH := "user://crumbs.txt"
 const MAX_LINES := 25
+const TRACE_PATH := "user://trace.txt"
+
+## Ayrıntılı iz: tur başından itibaren birkaç saniye, her adım dosyaya yazılır.
+## Böylece çökme anında oyunun hangi adımda olduğu görülür.
+static var tracing := false
+static var _trace: PackedStringArray = []
+static var _frame := 0
 
 var previous_report := ""   # önceki oturum beklenmedik kapandıysa dolu
 var _lines: PackedStringArray = []
@@ -12,11 +19,28 @@ var _timer := 0.0
 var status_fn: Callable      # main.gd verir: o anki durumu tek satır döndürür
 
 
+static func mark(step: String) -> void:
+	if not tracing:
+		return
+	_trace.append("%d %s" % [_frame, step])
+	if _trace.size() > 40:
+		_trace = _trace.slice(_trace.size() - 40)
+	var f := FileAccess.open(TRACE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string("\n".join(_trace))
+		f.close()
+
+
+static func next_frame() -> void:
+	_frame += 1
+
+
 func _ready() -> void:
 	if FileAccess.file_exists(CRUMB_PATH):
 		var txt := FileAccess.get_file_as_string(CRUMB_PATH)
 		if not txt.strip_edges().ends_with("CLEAN"):
-			previous_report = "Son olaylar:\n" + txt + "\n\nMotor günlüğü:\n" + _previous_engine_log()
+			var tr := FileAccess.get_file_as_string(TRACE_PATH) if FileAccess.file_exists(TRACE_PATH) else "(yok)"
+			previous_report = "Son olaylar:\n" + txt + "\n\nSon adımlar:\n" + tr + "\n\nMotor günlüğü:\n" + _previous_engine_log()
 	note("açıldı " + OS.get_model_name() + " Android " + OS.get_version() + " " + RenderingServer.get_video_adapter_name())
 
 
