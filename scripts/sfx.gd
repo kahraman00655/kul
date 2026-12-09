@@ -55,6 +55,8 @@ func _ready() -> void:
 	_streams["cold"] = _wav(_gen_cold())
 	_streams["die"] = _wav(_gen_die())
 	_streams["heart"] = _wav(_gen_heart())
+	_streams["chime"] = _wav(_gen_chime())
+	_streams["fever"] = _wav(_gen_fever())
 	# Her sesin kendi oynatıcısı var; aynı anda birkaç kopya için max_polyphony kullanılır.
 	# (Çalan bir oynatıcının akışını değiştirmek bazı cihazlarda ses iş parçacığını çökertiyordu.)
 	for id: String in _streams.keys():
@@ -145,6 +147,21 @@ func play(id: String, vol_db: float = 0.0, pitch_var: float = 0.08) -> void:
 	p.play()
 
 
+## Seri sesi: her toplamada pentatonik dizide bir nota yukarı çıkar
+const PENTA := [1.0, 1.125, 1.25, 1.5, 1.6667]
+
+
+func play_combo(step: int, vol_db: float = -9.0) -> void:
+	if not sound_on:
+		return
+	var s := maxi(step - 1, 0) % 10
+	var ratio: float = PENTA[s % 5] * (2.0 if s >= 5 else 1.0)
+	var p: AudioStreamPlayer = _players["chime"]
+	p.volume_db = vol_db
+	p.pitch_scale = ratio
+	p.play()
+
+
 func _process(delta: float) -> void:
 	var k := minf(1.0, delta * 6.0)
 	_vol_crackle = lerpf(_vol_crackle, crackle_level, k)
@@ -231,6 +248,39 @@ func _gen_pickup() -> PackedFloat32Array:
 		var amp := randf_range(0.3, 0.7)
 		for j in 250:
 			out[at + j] += randf_range(-1.0, 1.0) * amp * pow(1.0 - j / 250.0, 4.0)
+	return out
+
+
+func _gen_chime() -> PackedFloat32Array:
+	# Yumuşak çan: temel + iki üst ton, hızlı düşüş
+	var n := int(RATE * 0.5)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var e := _env(i, n, 0.01, 4.0)
+		out[i] = (sin(TAU * 660.0 * t) * 0.5 + sin(TAU * 1320.0 * t) * 0.18 + sin(TAU * 1980.0 * t) * 0.07) * e
+	return out
+
+
+func _gen_fever() -> PackedFloat32Array:
+	# Alev seli: yükselen hışırtı + parlak akor arpeji
+	var n := int(RATE * 1.2)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var k := float(i) / n
+		lp += (randf_range(-1.0, 1.0) - lp) * lerpf(0.02, 0.3, k)
+		out[i] = lp * 0.9 * sin(PI * k)
+	var notes := [440.0, 554.4, 659.3, 880.0, 1108.7]
+	for ni in notes.size():
+		var start := int(RATE * 0.08 * ni)
+		var f: float = notes[ni]
+		var m := n - start
+		for j in m:
+			var t := float(j) / RATE
+			out[start + j] += sin(TAU * f * t) * 0.28 * _env(j, m, 0.01, 2.5)
 	return out
 
 

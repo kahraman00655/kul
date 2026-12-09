@@ -1414,6 +1414,7 @@ func _update_landmarks() -> void:
 			flag.passed = true
 			stats["record"] = true
 			_show_banner(tr("Rekor mesafeyi geçtin!"))
+			sfx.play("fever", -4.0, 0.0)
 			_burst(fire.position, Color(1.0, 0.9, 0.4, 1.0), 40, 320.0)
 			sfx.play("pickup", 0.0, 0.0)
 
@@ -1605,6 +1606,8 @@ func _collide() -> void:
 		best_combo = maxi(best_combo, combo)
 		var mult := combo_mult()
 		bonus += int(w.score() * mult * (1.3 if night_event == "storm" else 1.0) * (2.0 if fever_t > 0.0 else 1.0))
+		if combo >= 2:
+			sfx.play_combo(combo)
 		if combo >= FEVER_COMBO and combo % FEVER_COMBO == 0:
 			_start_fever()
 		elif combo >= 5 and combo % 5 == 0:
@@ -1674,6 +1677,7 @@ func _start_fever() -> void:
 	resin_timer = maxf(resin_timer, FEVER_TIME)
 	stats["fever"] = int(stats.get("fever", 0)) + 1
 	_show_banner(tr("ALEV SELİ!"))
+	sfx.play("fever", -2.0, 0.0)
 	_burst(fire.position, Color(1.0, 0.95, 0.6, 1.0), 50, 380.0)
 	fire.pulse_ring(Color(1.0, 0.9, 0.5))
 	sfx.play("flare", 0.0, 0.0)
