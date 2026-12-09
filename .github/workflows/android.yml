@@ -8,6 +8,9 @@ on:
 env:
   GODOT_VERSION: 4.7.2
 
+permissions:
+  contents: write
+
 jobs:
   android:
     runs-on: ubuntu-22.04
@@ -53,6 +56,16 @@ jobs:
         with:
           name: kul-apk
           path: build/kul.apk
+
+      # Telefondan zip açmadan indirilebilsin diye APK'yı "Releases" sayfasına da koy
+      - name: APK'yı sürüm sayfasına koy
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Kül derleme ${{ github.run_number }}
+          prerelease: true
+          files: build/kul.apk
 
       # Play Store paketi (AAB): yalnızca depo sırlarında yükleme anahtarı varsa derlenir.
       - name: Play AAB derle
