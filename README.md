@@ -1,4 +1,4 @@
-# Kül (Ash) — prototip v0.2
+# Kül (Ash) — prototip v0.3
 
 Karanlık ve rüzgârlı bir dünyada sönmemeye çalışan küçük bir ateş. Godot 4.3+ (GDScript), Android hedefli, dikey ekran.
 
@@ -17,6 +17,12 @@ Karanlık ve rüzgârlı bir dünyada sönmemeye çalışan küçük bir ateş. 
 - Engeller 12 m'den sonra başlar, mesafe arttıkça sıklaşır ve güçlenir.
 - **Sönme:** küller savrulur, ince duman yükselir, geride yavaşça kararan küçük bir kor kalır.
 - **Sesler** (hepsi kodla üretiliyor, dosya yok): sürekli çıtırtı (sıcaklığa göre), rüzgâr uğultusu, yağmur, parlama, odun tutuşması, ıslak tıslama, buz çınlaması, sönme. İleride gerçek kayıtlarla değiştirilebilir (`scripts/sfx.gd`).
+
+## v0.3: görünüm
+- Katmanlı arka plan: gökyüzü, ay, yıldızlar, üç kat kayan siluet, sis, kenar gölgesi (`scripts/backdrop.gd`).
+- Her 300 m'de değişen 4 dünya: **Orman** (ateş böcekleri), **Bozkır** (toz), **Karlı Dağ** (kar), **Harabe** (kor parçaları).
+- Alev renkleri: Klasik, Altın (200), Mavi (400), Mor (700). Başlangıç ekranından seçilir (`scripts/picker.gd`).
+- Outfit yazı tipi (`fonts/`, SIL Open Font License), uzun yazılar satır kaydırıyor, çentikli ekranlarda üst bilgi güvenli alana iniyor.
 
 Tüm denge değerleri `scripts/main.gd` dosyasının başında (`GRAVITY`, `DECAY_BASE`, `DRY_HEAT` ...).
 

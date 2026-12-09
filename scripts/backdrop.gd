@@ -145,7 +145,7 @@ func _gen_layer(rng: RandomNumberGenerator, shape: String, li: int) -> Dictionar
 			# Bozkır: tek tük ağaç ve kaya
 			if li >= 1:
 				for p in [3, 4][li - 1]:
-					props.append({"type": "tree", "x": rng.randf() * TILE, "s": rng.randf_range(0.7, 1.3) * (1.0 + li * 0.4)})
+					props.append({"type": "tree", "x": rng.randf() * TILE, "s": rng.randf_range(0.7, 1.3) * (1.0 + li * 0.2)})
 			if li == 2:
 				for p in 10:
 					props.append({"type": "grass", "x": rng.randf() * TILE, "s": rng.randf_range(0.6, 1.4)})

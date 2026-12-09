@@ -354,8 +354,8 @@ func _autoplay_step() -> void:
 			if fire.position.y > view.y * 0.55 and vel.y > 0.0:
 				_on_press()
 				_on_release()
-			# 2. turdan sonra 800 m'ye kadar sönmez: temaların hepsi denenmiş olur
-			if _autoplay_runs > 0 and meters < 800.0 and temp < 25.0:
+			# 2. turdan sonra 1000 m'ye kadar sönmez: temaların hepsi denenmiş olur
+			if _autoplay_runs > 0 and meters < 1000.0 and temp < 25.0:
 				temp = 60.0
 		State.DEAD:
 			if dead_time > 1.0:
