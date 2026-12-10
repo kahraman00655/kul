@@ -695,7 +695,7 @@ func _die() -> void:
 	center_label.text = tr("Söndün")
 	center_label.show()
 	var has_item := int(progress.inventory["revive"]) > 0
-	var can_ad := not ad_revive_used and services.test_mode and progress.can_offer_revive_ad()
+	var can_ad := not ad_revive_used and services.ad_ready("revive") and progress.can_offer_revive_ad()
 	if not revived and (has_item or can_ad):
 		awaiting_revive = true
 		revive_timer = 6.0

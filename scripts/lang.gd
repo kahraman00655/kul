@@ -110,7 +110,7 @@ const EN := {
 	"%d skorda düşer": "drops at score %d",
 	"Tamamlandı": "Done",
 	"Kor: %d": "Embers: %d",
-	"Test modu: ödeme alınmaz, reklamlar sahte": "Test mode: no payments, fake ads",
+	"Test modu: ödeme alınmaz, reklamlar test reklamı": "Test mode: no payments, test ads",
 	"Güçler": "Powers",
 	"%s  (elinde %d)": "%s  (owned %d)",
 	"Sonraki turda: açık": "Next run: on",
@@ -402,6 +402,8 @@ const EN := {
 	"Her dünyada bir kez büyük bir an yaşanır: Orman'da kıvılcım yağmuru, Bozkır'da hortum, Çöl'de kum fırtınası, Bataklık'ta sis, Karlı Dağ'da çığ, Harabe'de çöküş. Atlatırsan +40 puan.": "Each world has one big moment: a spark shower in the Forest, a twister in the Steppe, a sandstorm in the Desert, fog in the Swamp, an avalanche on the Snowy Peak, a collapse in the Ruins. Survive it for +40 points.",
 	"Ara reklam (test modu)\n\n%d": "Ad break (test mode)\n\n%d",
 	"ASHBOUND": "ASHBOUND",
+	"Reklam henüz hazır değil, biraz sonra dene": "Ad not ready yet, try again soon",
+	"Reklam gizlilik seçenekleri": "Ad privacy options",
 }
 
 

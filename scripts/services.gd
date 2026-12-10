@@ -1,15 +1,17 @@
 extends CanvasLayer
 ## Reklam ve satın alma katmanı.
 ##
-## Şu an TEST MODUNDA: ödüllü reklam 3 saniyelik sahte bir ekran gösterir, satın alma
-## ödeme almadan ürünü verir. Yayından önce bu dosyadaki iki "GERÇEK" noktası
-## Google Play Billing ve AdMob eklentilerine bağlanacak (bkz. docs/yayin.md).
-## Test modu yalnızca debug derlemelerde çalışır; release derlemede hiçbir şey vermez.
+## Reklamlar: Android'de gerçek AdMob (scripts/admob_bridge.gd). Masaüstü test modunda
+## 3 saniyelik sahte ekran. Satın alma hâlâ TEST MODUNDA: ödeme almadan ürünü verir;
+## Google Play Billing bağlanana kadar release derlemede satın alma gösterilmez.
 
 signal ad_finished(placement: String, rewarded: bool)
 signal purchase_finished(product_id: String, ok: bool)
 
 var test_mode := OS.is_debug_build() or OS.has_feature("testmode")
+## Android'de gerçek AdMob (test derlemesinde Google'ın test reklamları)
+var ads_real := OS.get_name() == "Android"
+var _admob: Node
 var _overlay: ColorRect
 var _label: Label
 var _busy := false
@@ -31,6 +33,44 @@ func _ready() -> void:
 	_label.add_theme_font_size_override("font_size", 34)
 	_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.78))
 	_overlay.add_child(_label)
+	if ads_real:
+		_admob = load("res://scripts/admob_bridge.gd").new()
+		add_child(_admob)
+		_admob.finished.connect(_on_admob_finished)
+
+
+## Reklam özelliği açık mı (gerçek AdMob ya da masaüstü test modu)
+func ads_on() -> bool:
+	return ads_real or test_mode
+
+
+## Bu yerleşim için reklam şu an gösterilebilir mi
+func ad_ready(placement: String) -> bool:
+	if ads_real:
+		return _admob != null and _admob.is_ready(placement)
+	return test_mode
+
+
+func privacy_options_required() -> bool:
+	return _admob != null and _admob.privacy_options_required()
+
+
+func show_privacy_options() -> void:
+	if _admob:
+		_admob.show_privacy_options()
+
+
+func _on_admob_finished(placement: String, rewarded: bool) -> void:
+	_busy = false
+	ad_finished.emit(placement, rewarded)
+
+
+func _toast(text: String) -> void:
+	_overlay.visible = true
+	_label.text = text
+	await get_tree().create_timer(1.3).timeout
+	if not _busy:
+		_overlay.visible = false
 
 
 func is_busy() -> bool:
@@ -41,8 +81,14 @@ func is_busy() -> bool:
 func show_rewarded_ad(placement: String) -> void:
 	if _busy:
 		return
+	if ads_real:
+		if _admob.show_rewarded("revive" if placement == "revive" else "kor"):
+			_busy = true
+		else:
+			_toast(tr("Reklam henüz hazır değil, biraz sonra dene"))
+			ad_finished.emit(placement, false)
+		return
 	if not test_mode:
-		# GERÇEK: AdMob ödüllü reklamı burada yüklenip gösterilecek.
 		ad_finished.emit(placement, false)
 		return
 	_busy = true
@@ -59,8 +105,13 @@ func show_rewarded_ad(placement: String) -> void:
 func show_interstitial() -> void:
 	if _busy:
 		return
+	if ads_real:
+		if _admob.show_inter():
+			_busy = true
+		else:
+			ad_finished.emit("inter", false)
+		return
 	if not test_mode:
-		# GERÇEK: AdMob geçiş reklamı burada gösterilecek.
 		ad_finished.emit("inter", false)
 		return
 	_busy = true

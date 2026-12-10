@@ -319,7 +319,7 @@ func _build_shop() -> void:
 	_box.add_child(_label(tr("Mağaza"), 52, INK, true))
 	_box.add_child(_label(tr("Kor: %d") % progress.kor, 28, EMBER))
 	if services and services.test_mode:
-		var tm := _label(tr("Test modu: ödeme alınmaz, reklamlar sahte"), 20, Color(INK, 0.5))
+		var tm := _label(tr("Test modu: ödeme alınmaz, reklamlar test reklamı"), 20, Color(INK, 0.5))
 		_box.add_child(tm)
 	_box.add_child(_label(tr("Güçler"), 34, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
 	for pw: Dictionary in ProgressScript.POWERS:
@@ -360,8 +360,8 @@ func _build_shop() -> void:
 		th.add_child(tb)
 		_box.add_child(trow)
 
-	# Reklam ve satın alma yalnızca bağlıysa (şimdilik test modu) gösterilir
-	if services == null or not services.test_mode:
+	# Reklam: AdMob bağlıysa; satın alma: şimdilik yalnızca test modunda
+	if services == null or not services.ads_on():
 		return
 	_box.add_child(_label(tr("Ücretsiz Kor"), 34, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
 	var arow := _row()
@@ -375,6 +375,8 @@ func _build_shop() -> void:
 	ah.add_child(ab)
 	_box.add_child(arow)
 
+	if not services.test_mode:
+		return
 	_box.add_child(_label(tr("Kor paketleri"), 34, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
 	for it: Dictionary in ProgressScript.IAP:
 		var pid: String = it["id"]
@@ -452,6 +454,8 @@ func _build_settings() -> void:
 	var reset := _btn(tr("Rehberi tekrar göster"), _replay_tutorial, Vector2(0, 72))
 	_box.add_child(reset)
 	_box.add_child(_btn(tr("Hata raporu"), func() -> void: open_panel("report"), Vector2(0, 72)))
+	if services and services.privacy_options_required():
+		_box.add_child(_btn(tr("Reklam gizlilik seçenekleri"), func() -> void: services.show_privacy_options(), Vector2(0, 72)))
 
 
 func _cycle_lang() -> void:

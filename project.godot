@@ -6,7 +6,7 @@ config_version=5
 [application]
 
 config/name="Ashbound"
-config/version="1.22.0"
+config/version="1.23.0"
 config/description="Rüzgârlı karanlıkta sönmemeye çalışan küçük bir ateş."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
@@ -42,3 +42,13 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.035, 0.03, 0.04, 1)
+
+[admob]
+
+general/android/enabled=true
+general/android/app_id="ca-app-pub-5211518223864057~6886683292"
+general/ios/enabled=false
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/admob/plugin.cfg")
