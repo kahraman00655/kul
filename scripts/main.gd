@@ -23,6 +23,7 @@ const FINAL_M := 2400.0           # Kaynak'ın sonu: final sahnesi
 const CampfireScript := preload("res://scripts/campfire.gd")
 const RecordFlagScript := preload("res://scripts/recordflag.gd")
 const TrailScript := preload("res://scripts/trail.gd")
+const BeaconScript := preload("res://scripts/beacon.gd")
 
 const CAMP_FIRST_M := 300.0       # ilk kamp ateşi
 const CAMP_EVERY_M := 400.0       # sonra her 400 m'de bir
@@ -100,9 +101,18 @@ var best_combo := 0
 var icicle_announced := false
 var thermal_announced := false
 var gas_announced := false
+var lantern_announced := false
 var moth_announced := false
 var gust: GustScript
 var campfires: Array[Node2D] = []
+## Yakılabilir fener/meşale/çalılar
+var beacons: Array[BeaconScript] = []
+var beacon_timer := 8.0
+var light_chain := 0
+var light_chain_t := 0.0
+const BEACON_START_M := 40.0
+const LIGHT_HEAT := 6.0
+const LIGHT_SCORE := 12
 var next_camp_m := CAMP_FIRST_M
 var camp_announced := false
 var flag: RecordFlagScript
@@ -193,6 +203,7 @@ const RUN_GOALS := [
 	{"stat": "coal", "name": "kömür", "t": [1, 2]},
 	{"stat": "near", "name": "kıl payı", "t": [2, 3]},
 	{"stat": "combo", "name": "seri", "t": [5, 7, 9]},
+	{"stat": "lit", "name": "fener yak", "t": [4, 6, 8]},
 	{"stat": "meters", "name": "m", "t": []},
 ]
 var run_goal := {}
@@ -459,6 +470,11 @@ func _enter_ready() -> void:
 	for c in campfires:
 		c.queue_free()
 	campfires.clear()
+	for b in beacons:
+		b.queue_free()
+	beacons.clear()
+	beacon_timer = 8.0
+	light_chain = 0
 	if gust != null:
 		gust.strength = 0.0
 	for w in woods:
@@ -473,7 +489,7 @@ func _enter_ready() -> void:
 	temp_max = progress.max_temp()
 	temp = temp_max * START_TEMP_RATIO
 	hud.max_temp = temp_max
-	stats = {"meters": 0, "rain_m": 0.0, "nowet_score": 0, "fuel": 0, "coal": 0, "powers": 0, "cold_dodged": 0, "score": 0, "combo": 0, "camps": 0, "near": 0, "record": false, "finale": false}
+	stats = {"meters": 0, "rain_m": 0.0, "nowet_score": 0, "fuel": 0, "coal": 0, "powers": 0, "cold_dodged": 0, "score": 0, "combo": 0, "camps": 0, "near": 0, "lit": 0, "record": false, "finale": false}
 	wet_taken = false
 	memory_dropped = -1
 	if shard:
@@ -562,6 +578,11 @@ func _start() -> void:
 	for c in campfires:
 		c.queue_free()
 	campfires.clear()
+	for b in beacons:
+		b.queue_free()
+	beacons.clear()
+	beacon_timer = 8.0
+	light_chain = 0
 	next_camp_m = CAMP_FIRST_M
 	run_start_best_m = progress.best_m
 	ghost.begin()
@@ -1337,6 +1358,7 @@ func _update_play(delta: float) -> void:
 	_update_memory()
 	_collide()
 	_update_landmarks()
+	_update_beacons(delta)
 	_update_run_goal()
 	ghost.step(delta, meters, fire.position.y, fire_home_x, PX_PER_METER)
 	trail.feed(delta, fire.position)
@@ -1373,6 +1395,12 @@ func _scroll(delta: float, spd: float) -> void:
 		if c.position.x < -250.0:
 			c.queue_free()
 			campfires.remove_at(i)
+	for i in range(beacons.size() - 1, -1, -1):
+		var b := beacons[i]
+		b.position.x -= spd * delta
+		if b.position.x < -120.0:
+			b.queue_free()
+			beacons.remove_at(i)
 	for i in range(hazards.size() - 1, -1, -1):
 		var h := hazards[i]
 		h.position.x -= spd * delta
@@ -1687,6 +1715,70 @@ func _collide() -> void:
 		_suck_into_fire(w)
 
 
+## Fener dizileri, tek meşaleler ve yere yakın kuru çalılar gelir; değince tutuşur
+func _update_beacons(delta: float) -> void:
+	light_chain_t -= delta
+	if light_chain_t <= 0.0:
+		light_chain = 0
+	if meters > BEACON_START_M:
+		beacon_timer -= delta
+		if beacon_timer <= 0.0:
+			beacon_timer = randf_range(9.0, 16.0)
+			_spawn_beacons()
+	var reach := 52.0 * progress.reach_mult()
+	for b in beacons:
+		if b.lit or fire.position.distance_to(b.hit_point()) > reach:
+			continue
+		b.light()
+		light_chain = light_chain + 1 if light_chain_t > 0.0 else 1
+		light_chain_t = 3.5
+		stats["lit"] = int(stats["lit"]) + 1
+		var pts := LIGHT_SCORE * light_chain
+		bonus += pts
+		temp = minf(temp_max, temp + LIGHT_HEAT)
+		fire.pulse_ring(Color(1.0, 0.8, 0.4))
+		_burst(b.position, Color(1.0, 0.75, 0.35, 1.0), 26, 240.0)
+		var txt := "+%d" % pts
+		if light_chain >= 2:
+			txt = tr("Zincir x%d  +%d") % [light_chain, pts]
+		_popup(b.position + Vector2(-40, -60), txt, Color(1.0, 0.85, 0.45))
+		sfx.play_combo(light_chain + 2, -6.0)
+		sfx.play("flare", -6.0, 0.1)
+		_vibrate(20)
+		if not lantern_announced:
+			lantern_announced = true
+			_show_banner(tr("Değdiğin her şeyi tutuştur! Art arda yakarsan zincir"))
+
+
+func _spawn_beacons() -> void:
+	var x0 := view.x + 80.0
+	var roll := randf()
+	if roll < 0.55:
+		# Hafif kavisli fener dizisi
+		var n := randi_range(3, 5)
+		var y0 := randf_range(300.0, ground_y - 420.0)
+		var amp := randf_range(-140.0, 140.0)
+		for i in n:
+			var k := float(i) / float(maxi(n - 1, 1))
+			_add_beacon(BeaconScript.Kind.LANTERN, Vector2(x0 + i * 210.0, y0 + sin(k * PI) * amp))
+	elif roll < 0.8:
+		var n2 := randi_range(2, 3)
+		for i in n2:
+			_add_beacon(BeaconScript.Kind.TORCH, Vector2(x0 + i * 300.0, randf_range(ground_y - 420.0, ground_y - 220.0)))
+	else:
+		# Kuru çalı: alçaktan geçmek gerekir, yere değme!
+		_add_beacon(BeaconScript.Kind.BUSH, Vector2(x0, ground_y - 95.0))
+
+
+func _add_beacon(k: BeaconScript.Kind, p: Vector2) -> void:
+	var b := BeaconScript.new()
+	world.add_child(b)
+	world.move_child(b, 0)
+	b.position.x = p.x
+	b.setup(k, p.y, ground_y)
+	beacons.append(b)
+
+
 func _pick_run_goal() -> void:
 	run_goal_done = false
 	var g: Dictionary = RUN_GOALS[randi() % RUN_GOALS.size()]
@@ -1709,6 +1801,8 @@ func _run_goal_value() -> int:
 			return int(stats["near"])
 		"combo":
 			return best_combo
+		"lit":
+			return int(stats["lit"])
 		"meters":
 			return int(meters)
 	return 0

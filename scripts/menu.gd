@@ -487,6 +487,7 @@ func _build_help() -> void:
 		[tr("Reçine"), tr("Nadir kehribar damla. +35° ve 2.5 saniye hiç soğumazsın.")],
 		[tr("Güçlendiriciler"), tr("Seyrek gelir, aynı anda tek biri. Koruma (soğuğa bağışıklık), Mıknatıs (yakıtı çeker), Yavaşlatma, Anlık ısı (+40°).")],
 		[tr("Seri"), tr("Yakıtları 2.4 saniye içinde art arda topla. Her 5 toplamada puan çarpanı artar (en çok x4).")],
+		[tr("Tutuştur"), tr("Yolda asılı fenerler, meşaleler ve kuru çalılar çıkar. Değince tutuşur: +6° ve puan. 3.5 saniye içinde art arda yakarsan zincir büyür.")],
 		[tr("Tur görevi"), tr("Her turun başında küçük bir görev gelir (yakıt, kömür, seri, mesafe…). Tamamlarsan +25 Kor.")],
 		[tr("Alev seli"), tr("10'luk seride 5 saniye boyunca soğumazsın, yakıtlar sana çekilir ve puan iki kat olur.")],
 		[tr("Dizilimler"), tr("Bazen odunlar yay, merdiven ya da sıra halinde gelir. Sonundaki kuru odun ya da kömür ödüldür.")],

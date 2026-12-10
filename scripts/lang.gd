@@ -368,6 +368,13 @@ const EN := {
 	"Skor %d   ·   %d m": "Score %d   ·   %d m",
 	"En iyi: %d": "Best: %d",
 	"Tekrar": "Retry",
+	"Zincir x%d  +%d": "Chain x%d  +%d",
+	"Değdiğin her şeyi tutuştur! Art arda yakarsan zincir": "Ignite everything you touch! Light them in a row for a chain",
+	"fener yak": "lights",
+	"Fenerci": "Lamplighter",
+	"Bir turda 15 şey tutuştur": "Ignite 15 things in one run",
+	"Tutuştur": "Ignite",
+	"Yolda asılı fenerler, meşaleler ve kuru çalılar çıkar. Değince tutuşur: +6° ve puan. 3.5 saniye içinde art arda yakarsan zincir büyür.": "Hanging lanterns, torches and dry bushes appear along the way. Touch them to ignite: +6° and points. Light them within 3.5 seconds of each other to grow a chain.",
 }
 
 
