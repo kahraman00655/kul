@@ -2,7 +2,8 @@ extends RefCounted
 ## Dil desteği: kaynak metinler Türkçe, İngilizce çeviriler burada.
 ## Arayüz metinleri tr() ile çevrilir; cihaz dili Türkçe değilse İngilizce açılır.
 
-static var _loaded := false
+static var _en: Translation = null
+static var _en_added := false
 
 const EN := {
 	"Dokun: alevi yukarı it": "Tap: push the flame up",
@@ -409,21 +410,23 @@ const EN := {
 
 
 ## mode: "auto", "tr" ya da "en"
+## Türkçe kaynak dildir. Godot eksik çeviride yedek dile (en) düştüğü için Türkçe seçiliyken
+## İngilizce çeviri tamamen kaldırılır; yoksa "tr" seçilse bile yazılar İngilizce kalıyordu.
 static func apply(mode: String) -> void:
-	if not _loaded:
-		_loaded = true
-		var t := Translation.new()
-		t.locale = "en"
+	if _en == null:
+		_en = Translation.new()
+		_en.locale = "en"
 		for k: String in EN.keys():
-			t.add_message(k, EN[k])
-		TranslationServer.add_translation(t)
-		# Türkçe kaynak dildir ama boş bir "tr" çevirisi kayıtlı olmalı: yoksa Godot
-		# "tr" yerel ayarını tanımayıp İngilizceye düşüyor (Ahmet: dil değişmiyor).
-		var t_tr := Translation.new()
-		t_tr.locale = "tr"
-		t_tr.add_message("__tr__", "__tr__")
-		TranslationServer.add_translation(t_tr)
-	TranslationServer.set_locale(resolve(mode))
+			_en.add_message(k, EN[k])
+	var want := resolve(mode)
+	if want == "en":
+		if not _en_added:
+			TranslationServer.add_translation(_en)
+			_en_added = true
+	elif _en_added:
+		TranslationServer.remove_translation(_en)
+		_en_added = false
+	TranslationServer.set_locale(want)
 
 
 static func resolve(mode: String) -> String:

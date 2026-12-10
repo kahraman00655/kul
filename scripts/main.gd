@@ -402,8 +402,12 @@ func _ready() -> void:
 		print("AUTOPLAY menus ok, decay level=", progress.level("decay"))
 		LangScript.apply("tr")
 		print("AUTOPLAY lang tr: ", TranslationServer.get_locale(), " ", tr("Mağaza"))
+		if tr("Mağaza") != "Mağaza":
+			push_error("Türkçe dil çalışmıyor")
 		LangScript.apply("en")
 		print("AUTOPLAY lang en: ", TranslationServer.get_locale(), " ", tr("Mağaza"))
+		if tr("Mağaza") != "Shop":
+			push_error("İngilizce dil çalışmıyor")
 		LangScript.apply(progress.lang)
 	_enter_ready()
 	# Günün ilk açılışı: ateş serisi ödülü kendiliğinden gösterilir
