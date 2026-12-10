@@ -106,6 +106,15 @@ jobs:
           timeout 1500 godot --headless --export-release "Android AAB" build/kul.aab
           rm -f /tmp/upload.keystore
           ls -la build/kul.aab
+          # İmza kontrolü: yükleme anahtarının parmak izi görünmeli
+          keytool -printcert -jarfile build/kul.aab | grep -E "SHA256|Owner" || true
+
+      - uses: softprops/action-gh-release@v2
+        if: hashFiles('build/kul.aab') != ''
+        with:
+          tag_name: build-${{ github.run_number }}
+          prerelease: true
+          files: build/kul.aab
 
       - uses: actions/upload-artifact@v4
         if: hashFiles('build/kul.aab') != ''
