@@ -109,6 +109,7 @@ var chase: ChaseScript
 var chase_t := 0.0
 var chase_timer := 45.0
 var chase_hit := false
+var chase_warn := 0.0
 ## Yol seçimi: dikenli dal yolu ikiye böler
 var split_timer := 30.0
 ## Biyom olayları: her dünyada bir kez büyük bir an (kum fırtınası, çığ, sis…)
@@ -123,8 +124,9 @@ var split_announced := false
 const SPLIT_START_M := 150.0
 const LEDGE_HIT := 10.0
 const CHASE_START_M := 250.0
-const CHASE_LEN := 9.0
-const CHASE_COLD := 18.0
+const CHASE_LEN := 7.5
+const CHASE_COLD := 11.0
+const CHASE_WARN := 2.5
 ## Atılma: sağa kaydırınca kısa, hızlı hamle; ısı harcar, kısa süre engellerden etkilenmez
 var _press_pos := Vector2.ZERO
 var _press_ms := 0
@@ -520,6 +522,7 @@ func _enter_ready() -> void:
 	if chase != null:
 		chase.edge_x = -200.0
 		chase_t = 0.0
+		chase_warn = 0.0
 	_end_biome_event()
 	if gust != null:
 		gust.strength = 0.0
@@ -616,6 +619,7 @@ func _start() -> void:
 	resin_timer = 0.0
 	fever_t = 0.0
 	chase_t = 0.0
+	chase_warn = 0.0
 	_end_biome_event()
 	bev_at = randf_range(110.0, 200.0)
 	split_timer = randf_range(20.0, 35.0)
@@ -640,6 +644,7 @@ func _start() -> void:
 	if chase != null:
 		chase.edge_x = -200.0
 		chase_t = 0.0
+		chase_warn = 0.0
 	_end_biome_event()
 	next_camp_m = CAMP_FIRST_M
 	run_start_best_m = progress.best_m
@@ -2084,23 +2089,32 @@ func _update_split(delta: float) -> void:
 
 func _update_chase(delta: float) -> void:
 	chase.height = view.y
+	if chase_warn > 0.0:
+		# Önce uyarı: sol kenarda karanlık kıpırdar, sonra gelir
+		chase_warn -= delta
+		chase.edge_x = -200.0 + 60.0 * (1.0 - chase_warn / CHASE_WARN) + sin(chase_warn * 14.0) * 12.0
+		if chase_warn <= 0.0:
+			chase_t = CHASE_LEN
+			chase_hit = false
+		return
 	if chase_t <= 0.0:
 		if meters > CHASE_START_M:
 			chase_timer -= delta
 			if chase_timer <= 0.0:
-				chase_t = CHASE_LEN
-				chase_hit = false
-				_show_banner(tr("Karanlık kovalıyor!\nSağa atılarak önünde kal"))
-				sfx.play("die", -12.0, 0.0)
-				_vibrate(60)
+				chase_warn = CHASE_WARN
+				_show_banner(tr("Karanlık geliyor!\nAlevin ortada kalsın, sola kayma. Hızlı sağa kaydırırsan atılırsın"))
+				sfx.play("die", -14.0, 0.0)
+				_vibrate(40)
 		return
 	chase_t -= delta
 	var k := 1.0 - chase_t / CHASE_LEN
-	var peak := fire_home_x + 40.0
+	# Karanlık alevin hemen arkasında durur: ortada kalan alev değmez,
+	# rüzgârla ya da sola savrulursan üşütür; sağa atılmak ekstra güvenlik ve puan verir.
+	var peak := fire_home_x - 80.0
 	if k < 0.4:
 		chase.edge_x = lerpf(-200.0, peak, k / 0.4)
 	elif k < 0.75:
-		chase.edge_x = peak + sin((k - 0.4) * 30.0) * 25.0
+		chase.edge_x = peak + sin((k - 0.4) * 30.0) * 18.0
 	else:
 		chase.edge_x = lerpf(peak, -260.0, (k - 0.75) / 0.25)
 	if fire.position.x < chase.edge_x + 30.0:

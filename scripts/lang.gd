@@ -404,6 +404,7 @@ const EN := {
 	"ASHBOUND": "ASHBOUND",
 	"Reklam henüz hazır değil, biraz sonra dene": "Ad not ready yet, try again soon",
 	"Reklam gizlilik seçenekleri": "Ad privacy options",
+	"Karanlık geliyor!\nAlevin ortada kalsın, sola kayma. Hızlı sağa kaydırırsan atılırsın": "The dark is coming!\nStay in the middle, don't drift left. Swipe right fast to dash",
 }
 
 
@@ -422,4 +423,8 @@ static func apply(mode: String) -> void:
 static func resolve(mode: String) -> String:
 	if mode == "tr" or mode == "en":
 		return mode
-	return "tr" if OS.get_locale_language() == "tr" else "en"
+	# Telefon dili Türkçe ya da bölgesi Türkiye ise (ör. en_TR) Türkçe başla
+	var loc := OS.get_locale()
+	if OS.get_locale_language() == "tr" or loc.ends_with("_TR") or loc.ends_with("-TR"):
+		return "tr"
+	return "en"

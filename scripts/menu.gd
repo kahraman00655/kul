@@ -19,6 +19,7 @@ var crashlog  # crashlog.gd örneği
 
 var _buttons: GridContainer
 var _daily_btn: Button
+var _lang_btn: Button
 var _overlay: ColorRect
 var _box: VBoxContainer
 var _open := ""
@@ -47,6 +48,10 @@ func _ready() -> void:
 	_daily_btn.add_theme_font_size_override("font_size", 28)
 	_daily_btn.add_theme_color_override("font_color", EMBER)
 	add_child(_daily_btn)
+	# Ana ekranda her zaman görünen dil düğmesi: dokununca Türkçe <-> English
+	_lang_btn = _btn("Dil: Türkçe", _toggle_lang, Vector2(210, 64))
+	_lang_btn.add_theme_font_size_override("font_size", 24)
+	add_child(_lang_btn)
 
 	_overlay = ColorRect.new()
 	_overlay.color = Color(0.02, 0.015, 0.02, 0.93)
@@ -82,11 +87,15 @@ func layout(view: Vector2, top_inset: float) -> void:
 	_buttons.position = Vector2((view.x - 640.0) * 0.5, view.y - 196.0)
 	_daily_btn.size = Vector2(640, 76)
 	_daily_btn.position = Vector2((view.x - 640.0) * 0.5, view.y - 290.0)
+	_lang_btn.size = Vector2(210, 64)
+	_lang_btn.position = Vector2(24.0, 88.0 + top_inset)
 
 
 func show_buttons(on: bool) -> void:
 	_buttons.visible = on
 	_daily_btn.visible = on
+	_lang_btn.visible = on
+	_lang_btn.text = "Dil: Türkçe" if TranslationServer.get_locale().begins_with("tr") else "Language: EN"
 	if on and progress:
 		_daily_btn.text = tr("Günün turu  ·  en iyi %d") % progress.daily_best if progress.daily_best > 0 else tr("Günün turu  ·  herkese aynı gece")
 
@@ -456,6 +465,13 @@ func _build_settings() -> void:
 	_box.add_child(_btn(tr("Hata raporu"), func() -> void: open_panel("report"), Vector2(0, 72)))
 	if services and services.privacy_options_required():
 		_box.add_child(_btn(tr("Reklam gizlilik seçenekleri"), func() -> void: services.show_privacy_options(), Vector2(0, 72)))
+
+
+func _toggle_lang() -> void:
+	progress.lang = "en" if TranslationServer.get_locale().begins_with("tr") else "tr"
+	progress.save()
+	LangScript.apply(progress.lang)
+	get_tree().reload_current_scene()
 
 
 func _cycle_lang() -> void:
