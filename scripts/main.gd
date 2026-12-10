@@ -53,8 +53,8 @@ const X_DAMP := 1.6
 
 const TEMP_START := 100.0
 const START_TEMP_RATIO := 0.6     # tur, en yüksek sıcaklığın %60'ıyla başlar
-const DECAY_BASE := 5.0           # saniyede sıcaklık kaybı
-const DECAY_MAX := 8.5
+const DECAY_BASE := 5.8           # saniyede sıcaklık kaybı
+const DECAY_MAX := 9.8
 const GROUND_DRAIN := 22.0        # yerdeyken ek kayıp
 const TAP_COST := 0.6             # her parlama biraz ısı yakar
 const DRY_HEAT := 17.0
@@ -65,7 +65,7 @@ const WET_SCORE := 30
 const SPEED_START := 240.0
 const SPEED_MAX := 520.0
 const PX_PER_METER := 50.0
-const HIT_DIST := 54.0
+const HIT_DIST := 50.0
 const WET_CHANCE := 0.3
 
 const HAZARD_START_M := 12.0      # engeller bu mesafeden sonra başlar
@@ -78,7 +78,7 @@ const THERMAL_LIFT := 900.0        # sıcak hava akımı yukarı iter (px/s²)
 const THERMAL_HEAT := 9.0          # saniyede ısıtır
 const MOTH_HIT := 14.0            # güve alevi kemirir
 const MOTH_START_M := 150.0       # güveler bu mesafeden sonra gelir
-const GUST_START_M := 80.0        # genel esintiler bu mesafeden sonra başlar
+const GUST_START_M := 30.0        # genel esintiler bu mesafeden sonra başlar
 const GUST_FORCE := 820.0         # esinti kuvveti (px/s²)
 const WIND_MIN := 850.0
 const WIND_MAX := 1350.0
@@ -142,7 +142,7 @@ var beacon_timer := 8.0
 var light_chain := 0
 var light_chain_t := 0.0
 const BEACON_START_M := 40.0
-const LIGHT_HEAT := 6.0
+const LIGHT_HEAT := 4.0
 const LIGHT_SCORE := 12
 var next_camp_m := CAMP_FIRST_M
 var camp_announced := false
@@ -641,7 +641,8 @@ func _start() -> void:
 	_end_biome_event()
 	next_camp_m = CAMP_FIRST_M
 	run_start_best_m = progress.best_m
-	ghost.begin()
+	# Rekor hayaleti kafa karıştırdığı için kapalı (Ahmet'in isteği)
+	ghost.hide()
 	if menu_btn != null:
 		menu_btn.hide()
 		retry_btn.hide()
@@ -775,7 +776,7 @@ func _finalize_run() -> void:
 	if not progress.tutorial_done and tut_seen.size() >= 3:
 		progress.tutorial_done = true
 	if int(meters) > run_start_best_m and not finale_test:
-		ghost.save_best()
+		pass
 	var reward_lines := progress.finish_run(score, stats)
 	if daily_run:
 		var dl := progress.finish_daily(score)
@@ -1454,7 +1455,6 @@ func _update_play(delta: float) -> void:
 	_update_split(delta)
 	_update_biome_event(delta)
 	_update_run_goal()
-	ghost.step(delta, meters, fire.position.y, fire_home_x, PX_PER_METER)
 	trail.feed(delta, fire.position)
 	if meters >= FINAL_M:
 		_start_finale()
@@ -1510,13 +1510,13 @@ func _spawn(delta: float) -> void:
 	if spawn_timer > 0.0:
 		return
 	var factor := SPEED_START / speed
-	spawn_timer = randf_range(1.7, 2.9) * lerpf(1.0, 1.4, 1.0 - factor)
+	spawn_timer = randf_range(2.0, 3.3) * lerpf(1.0, 1.4, 1.0 - factor)
 	# Ara sıra odunlar dizilim halinde gelir: yay, merdiven ya da düz sıra
 	if meters > 60.0 and randf() < 0.08:
 		_spawn_formation()
 		return
 	# Hareketli yakıtlar: ateş böceği sürüsü, yuvarlanan kozalak, savrulan yapraklar
-	if meters > 50.0 and randf() < 0.14:
+	if meters > 50.0 and randf() < 0.10:
 		_spawn_moving()
 		return
 	_add_wood(view.x + 60.0, randf_range(220.0, ground_y - 60.0), _pick_fuel(view.x + 60.0))
@@ -1941,7 +1941,7 @@ func _run_goal_text() -> String:
 
 ## Her turun ilk 200 m'si daha yumuşak: önce öğren, sonra zorlaşsın
 func _early_mult() -> float:
-	return lerpf(0.72, 1.0, clampf(meters / 200.0, 0.0, 1.0))
+	return 1.0
 
 
 ## İlk 3 tur biraz daha yavaş soğur: yeni oyuncu oyunu öğrenirken hemen sönmesin

@@ -11,7 +11,6 @@ Rüzgârlı, soğuk ve karanlık bir dünyada küçük bir ateş parçasısın. 
 Dokun ve sıçra, basılı tut ve yüksel. Odun, kömür ve reçine topla, ısın. Yere değersen sönersin.
 
 • Tek dokunuşla oynanır, saniyeler içinde başlar; söndüğün an tek dokunuşla yeniden
-• Rekor hayaletin: en iyi turun soluk mavi bir alev olarak seninle yarışır
 • 7 dünya: Orman, Bozkır, Çöl, Bataklık, Karlı Dağ, Harabe ve en zor bölüm Kaynak
 • Sonuna ulaşanlara ateşin nasıl doğduğunu anlatan final hikâyesi
 • Yağmur, rüzgâr, buz akımları, güveler ve düşen buz sarkıtları
@@ -34,7 +33,6 @@ You are a small ember in a dark, windy, freezing world, and you can go out at an
 Tap to hop, hold to rise. Collect wood, coal and resin to stay warm. Touch the ground and you go out.
 
 • One-touch gameplay; when you go out, one tap and you are back
-• Your record ghost: your best run races you as a pale blue flame
 • 7 worlds: Forest, Steppe, Desert, Swamp, Snowy Peak, Ruins and the hardest, the Source
 • Reach the end to see the story of how fire was born
 • Rain, wind, cold currents, moths and falling icicles

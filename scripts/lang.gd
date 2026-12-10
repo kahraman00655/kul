@@ -374,7 +374,7 @@ const EN := {
 	"Fenerci": "Lamplighter",
 	"Bir turda 15 şey tutuştur": "Ignite 15 things in one run",
 	"Tutuştur": "Ignite",
-	"Yolda asılı fenerler, meşaleler ve kuru çalılar çıkar. Değince tutuşur: +6° ve puan. 3.5 saniye içinde art arda yakarsan zincir büyür.": "Hanging lanterns, torches and dry bushes appear along the way. Touch them to ignite: +6° and points. Light them within 3.5 seconds of each other to grow a chain.",
+	"Yolda asılı fenerler, meşaleler ve kuru çalılar çıkar. Değince tutuşur: +4° ve puan. 3.5 saniye içinde art arda yakarsan zincir büyür.": "Hanging lanterns, torches and dry bushes appear along the way. Touch them to ignite: +4° and points. Light them within 3.5 seconds of each other to grow a chain.",
 	"Ateş böceği": "Firefly",
 	"Kozalak": "Pinecone",
 	"Kuru yaprak": "Dry leaf",
