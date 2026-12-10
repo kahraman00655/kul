@@ -55,6 +55,11 @@ func pull_toward(target: Vector2, amount: float) -> void:
 	_base_y += d.y * amount
 
 
+func _ready() -> void:
+	# Küçük ekranlarda da kolay seçilsin
+	scale = Vector2(1.15, 1.15)
+
+
 func _process(delta: float) -> void:
 	_bob_phase += delta * 2.2
 	position.y = _base_y + sin(_bob_phase) * 6.0
@@ -67,7 +72,9 @@ func _draw() -> void:
 	var g := glow_color()
 	var pulse := 0.6 + 0.4 * sin(_bob_phase * 2.0)
 	for i in 4:
-		draw_circle(Vector2.ZERO, 30.0 + i * 9.0, Color(g, (0.07 - i * 0.012) * (0.7 + pulse * 0.5)))
+		draw_circle(Vector2.ZERO, 30.0 + i * 9.0, Color(g, (0.11 - i * 0.02) * (0.7 + pulse * 0.5)))
+	# Yağmur ve rüzgârda da seçilsin diye ince, nabız gibi atan halka
+	draw_arc(Vector2.ZERO, 40.0 + pulse * 4.0, 0.0, TAU, 36, Color(g, 0.22 + 0.2 * pulse), 2.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	match fuel:
 		Fuel.COAL:

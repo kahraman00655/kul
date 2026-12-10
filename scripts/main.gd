@@ -63,7 +63,7 @@ const WET_SCORE := 30
 const SPEED_START := 240.0
 const SPEED_MAX := 520.0
 const PX_PER_METER := 50.0
-const HIT_DIST := 46.0
+const HIT_DIST := 54.0
 const WET_CHANCE := 0.3
 
 const HAZARD_START_M := 12.0      # engeller bu mesafeden sonra başlar
@@ -76,7 +76,7 @@ const THERMAL_LIFT := 900.0        # sıcak hava akımı yukarı iter (px/s²)
 const THERMAL_HEAT := 9.0          # saniyede ısıtır
 const MOTH_HIT := 14.0            # güve alevi kemirir
 const MOTH_START_M := 150.0       # güveler bu mesafeden sonra gelir
-const GUST_START_M := 25.0        # genel esintiler bu mesafeden sonra başlar
+const GUST_START_M := 80.0        # genel esintiler bu mesafeden sonra başlar
 const GUST_FORCE := 820.0         # esinti kuvveti (px/s²)
 const WIND_MIN := 850.0
 const WIND_MAX := 1350.0
@@ -112,6 +112,7 @@ var night_event := ""
 var daily_run := false
 var finale: FinaleScript
 var ghost: GhostScript
+var retry_btn: Button
 var menu_btn: Button          # tur sonunda menüye dönüş (dokunmak hemen yeni tur başlatır)
 var run_start_best_m := 0
 var finale_test := false          # `-- --finale-test`: tura finale yakın başla (CI)
@@ -321,6 +322,7 @@ func _ready() -> void:
 	_build_revive_box()
 	_build_pause()
 	_build_menu_btn()
+	_build_retry_btn()
 	_apply_settings()
 
 	_on_resize()
@@ -401,7 +403,9 @@ func _on_resize() -> void:
 		pause_btn.position = Vector2(34, 74.0 + top_inset)
 		pause_box.size = view
 	if menu_btn != null:
-		menu_btn.position = Vector2((view.x - 240.0) * 0.5, view.y - 190.0)
+		menu_btn.position = Vector2(view.x * 0.5 - 260.0, view.y - 190.0)
+	if retry_btn != null:
+		retry_btn.position = Vector2(view.x * 0.5 + 20.0, view.y - 190.0)
 	if revive_box:
 		revive_box.size = Vector2(520, 0)
 		revive_box.position = Vector2((view.x - 520.0) * 0.5, view.y * 0.56)
@@ -436,6 +440,7 @@ func _enter_ready() -> void:
 	state = State.READY
 	if menu_btn != null:
 		menu_btn.hide()
+		retry_btn.hide()
 	if ghost != null:
 		ghost.hide()
 	if trail != null:
@@ -562,6 +567,7 @@ func _start() -> void:
 	ghost.begin()
 	if menu_btn != null:
 		menu_btn.hide()
+		retry_btn.hide()
 	flag.meters = progress.best_m
 	flag.passed = false
 	flag.position = Vector2(-500, ground_y)
@@ -682,7 +688,6 @@ func _finalize_run() -> void:
 	revive_box.hide()
 	dead_time = minf(dead_time, 0.3)
 	var score := _score()
-	var old_best := best
 	var new_best := score > best
 	stats["meters"] = int(meters)
 	stats["combo"] = best_combo
@@ -702,23 +707,23 @@ func _finalize_run() -> void:
 	best = progress.best
 	unlocked_msg = "\n" + "\n".join(reward_lines)
 	center_label.text = tr("Söndün")
-	var lines := tr("%s\n\nSkor: %d\nMesafe: %d m\nEn iyi: %d") % [_cause_text(), score, int(meters), best]
-	if best_combo >= 5:
-		lines += tr("\nEn uzun seri: %d") % best_combo
+	# Sade ölüm ekranı: neden, sonuç, rekor durumu, ödüller, sıradaki hedef
+	var lines := _cause_text() + "\n\n" + tr("Skor %d   ·   %d m") % [score, int(meters)]
 	var gap := run_start_best_m - int(meters)
-	if gap > 0 and gap <= 120 and death_cause != "quit":
-		lines += tr("\nRekora %d m kaldı!") % gap
 	if new_best and score > 0:
 		lines += tr("\nYeni rekor!")
-	elif old_best > 0 and score >= int(old_best * 0.85):
-		lines += tr("\nÇok az kaldı…")
+	elif gap > 0 and gap <= 120 and death_cause != "quit":
+		lines += tr("\nRekora %d m kaldı!") % gap
+	else:
+		lines += "\n" + tr("En iyi: %d") % best
 	if run_goal_done:
 		lines += tr("\nTur görevi tamam: +%d Kor") % RUN_GOAL_KOR
 	var goal := progress.next_goal(score)
 	if goal != "":
 		lines += "\n\n" + tr("Hedef: ") + goal
-	hint_label.text = lines + unlocked_msg + tr("\n\nHemen tekrar için dokun")
+	hint_label.text = lines + unlocked_msg
 	menu_btn.show()
+	retry_btn.show()
 	center_label.show()
 	hint_label.show()
 
@@ -805,6 +810,19 @@ func _build_menu_btn() -> void:
 	menu_btn.pressed.connect(_go_menu)
 	menu_btn.hide()
 	ui_layer.add_child(menu_btn)
+
+
+func _build_retry_btn() -> void:
+	retry_btn = Button.new()
+	retry_btn.theme = menu.theme
+	retry_btn.text = tr("Tekrar")
+	retry_btn.focus_mode = Control.FOCUS_NONE
+	retry_btn.custom_minimum_size = Vector2(240, 80)
+	retry_btn.add_theme_font_size_override("font_size", 30)
+	retry_btn.add_theme_color_override("font_color", Color(1.0, 0.7, 0.35))
+	retry_btn.pressed.connect(_retry)
+	retry_btn.hide()
+	ui_layer.add_child(retry_btn)
 
 
 func _go_menu() -> void:
@@ -1021,14 +1039,20 @@ func _on_press() -> void:
 				if dead_time > 0.8 and not services.is_busy():
 					_finalize_run()
 			elif dead_time > 0.8:
-				# Anında yeni tur: menüye uğramadan
-				var was_daily := daily_run
-				_enter_ready()
-				if was_daily:
-					_start_daily()
-				else:
-					_start()
-					_tap()
+				_retry()
+
+
+## Anında yeni tur: menüye uğramadan
+func _retry() -> void:
+	if state != State.DEAD or awaiting_revive:
+		return
+	var was_daily := daily_run
+	_enter_ready()
+	if was_daily:
+		_start_daily()
+	else:
+		_start()
+		_tap()
 
 
 func _pick_skin(i: int) -> void:
@@ -1154,6 +1178,7 @@ func _process(delta: float) -> void:
 	backdrop.light_pos = fire.position
 	backdrop.light_heat = fire.heat * fire.shrink
 	hud.temp = temp
+	hud.playing = state == State.PLAYING
 	_update_atmosphere(delta)
 	var camp_near := 0.0
 	for c in campfires:
@@ -1189,7 +1214,7 @@ func _update_play(delta: float) -> void:
 	var decay := minf(DECAY_MAX, DECAY_BASE + meters * 0.0016)
 	var theme_decay: float = backdrop.current()["decay"]
 	if resin_timer <= 0.0:
-		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * _newbie_mult() * delta * (1.15 if night_event == "frost" else 1.0)
+		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * _newbie_mult() * _early_mult() * delta * (1.15 if night_event == "frost" else 1.0)
 
 	# Engel bölgeleri
 	in_rain = false
@@ -1707,6 +1732,11 @@ func _run_goal_text() -> String:
 	return tr("Görev: %d/%d %s") % [mini(_run_goal_value(), int(run_goal["target"])), int(run_goal["target"]), tr(run_goal["name"])]
 
 
+## Her turun ilk 200 m'si daha yumuşak: önce öğren, sonra zorlaşsın
+func _early_mult() -> float:
+	return lerpf(0.72, 1.0, clampf(meters / 200.0, 0.0, 1.0))
+
+
 ## İlk 3 tur biraz daha yavaş soğur: yeni oyuncu oyunu öğrenirken hemen sönmesin
 func _newbie_mult() -> float:
 	var runs := int(progress.life["runs"])
@@ -1785,11 +1815,11 @@ func _update_powerups(delta: float) -> void:
 			crashlog.note("güç " + pu.label())
 			match pu.kind:
 				PowerupScript.Kind.SHIELD:
-					pw_time["shield"] = pu.duration()
+					pw_time["shield"] = pu.duration() * progress.power_mult()
 				PowerupScript.Kind.MAGNET:
-					pw_time["magnet"] = pu.duration()
+					pw_time["magnet"] = pu.duration() * progress.power_mult()
 				PowerupScript.Kind.SLOW:
-					pw_time["slow"] = pu.duration()
+					pw_time["slow"] = pu.duration() * progress.power_mult()
 				PowerupScript.Kind.HEAT:
 					temp = minf(temp_max, temp + 40.0)
 					fire.swell(1.2)

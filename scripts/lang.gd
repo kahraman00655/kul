@@ -361,6 +361,13 @@ const EN := {
 	"%s: bu sayfa için oraya ulaş": "%s: reach it to unlock this page",
 	"Kül'ün günlüğü": "Ash's journal",
 	"Her dünyaya ilk varışında Kül'ün günlüğüne bir sayfa eklenir (+30 Kor). Görevler ekranından oku.": "Each time you reach a new world for the first time, a page is added to Ash's journal (+30 Embers). Read it on the Tasks screen.",
+	"Uzun güç": "Longer powers",
+	"Her seviye güçlendiricilerin süresini %15 uzatır": "Each level makes power-ups last 15% longer",
+	"ISI": "HEAT",
+	"Soğuyorsun! Yakıt topla": "You're cooling! Grab fuel",
+	"Skor %d   ·   %d m": "Score %d   ·   %d m",
+	"En iyi: %d": "Best: %d",
+	"Tekrar": "Retry",
 }
 
 

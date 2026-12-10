@@ -5,6 +5,9 @@ var temp: float = 100.0
 var flash: float = 0.0
 var top_inset: float = 0.0
 var max_temp: float = 100.0
+## Oyun sırasında mı (uyarı yazısı yalnızca oyunda)
+var playing: bool = false
+var _font: Font = preload("res://fonts/Outfit_800ExtraBold.ttf")
 
 
 func _ready() -> void:
@@ -31,3 +34,12 @@ func _draw() -> void:
 	draw_rect(Rect2(r.position, Vector2(r.size.x * f, r.size.y)), col)
 	if flash > 0.0:
 		draw_rect(r.grow(3.0), Color(1, 1, 1, flash * 0.6), false, 2.0)
+	# Çubuğun ne olduğu ilk bakışta anlaşılsın
+	var lbl := tr("ISI")
+	draw_string_outline(_font, Vector2(r.position.x + 8, r.position.y + 15), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0, 0, 0, 0.7))
+	draw_string(_font, Vector2(r.position.x + 8, r.position.y + 15), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, 0.9))
+	if playing and f < 0.25:
+		var warn := tr("Soğuyorsun! Yakıt topla")
+		var a := 0.55 + 0.45 * absf(sin(Time.get_ticks_msec() * 0.008))
+		draw_string_outline(_font, Vector2(r.position.x, r.position.y + 50), warn, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 24, 5, Color(0, 0, 0, 0.6 * a))
+		draw_string(_font, Vector2(r.position.x, r.position.y + 50), warn, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 24, Color(0.6, 0.8, 1.0, a))

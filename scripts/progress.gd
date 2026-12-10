@@ -11,6 +11,7 @@ const UPGRADES := [
 	{"id": "wind", "name": "Rüzgâr direnci", "desc": "Her seviye rüzgârın itişini %10 azaltır", "base": 45},
 	{"id": "reach", "name": "Toplama alanı", "desc": "Her seviye yakıt toplama mesafesini %12 büyütür", "base": 50},
 	{"id": "sight", "name": "Karanlıkta görüş", "desc": "Her seviye karanlığın çevreni daraltmasını azaltır", "base": 55},
+	{"id": "power", "name": "Uzun güç", "desc": "Her seviye güçlendiricilerin süresini %15 uzatır", "base": 55},
 ]
 const MAX_LEVEL := 5
 
@@ -118,7 +119,7 @@ const DAILY_RUN_REWARD := 50
 var skin := 0
 var kor := 0
 var kor_lifetime := 0
-var levels := {"start": 0, "decay": 0, "wood": 0, "wind": 0, "reach": 0, "sight": 0}
+var levels := {"start": 0, "decay": 0, "wood": 0, "wind": 0, "reach": 0, "sight": 0, "power": 0}
 var skins_owned: Array = [0]
 var daily := {"key": "", "progress": 0, "done": false}
 var weekly := {"key": "", "progress": 0, "done": false}
@@ -293,6 +294,10 @@ func buy(id: String) -> bool:
 # Oyun değerlerine etkileri
 func max_temp() -> float:
 	return 100.0 + level("start") * 10.0
+
+
+func power_mult() -> float:
+	return 1.0 + level("power") * 0.15
 
 
 func decay_mult() -> float:
