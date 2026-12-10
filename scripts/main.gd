@@ -102,6 +102,15 @@ var icicle_announced := false
 var thermal_announced := false
 var gas_announced := false
 var lantern_announced := false
+var dash_announced := false
+## Atılma: sağa kaydırınca kısa, hızlı hamle; ısı harcar, kısa süre engellerden etkilenmez
+var _press_pos := Vector2.ZERO
+var _press_ms := 0
+var _swiped := false
+var dash_t := 0.0
+var dash_cd := 0.0
+const DASH_COST := 5.0
+const DASH_SPEED := 1150.0
 var moth_announced := false
 var gust: GustScript
 var campfires: Array[Node2D] = []
@@ -569,6 +578,8 @@ func _start() -> void:
 	pw_time = {"shield": 0.0, "magnet": 0.0, "slow": 0.0}
 	resin_timer = 0.0
 	fever_t = 0.0
+	dash_t = 0.0
+	dash_cd = 0.0
 	fire.modulate = Color.WHITE
 	_pick_run_goal()
 	progress.unlock_page(0)
@@ -1034,10 +1045,23 @@ func _unhandled_input(event: InputEvent) -> void:
 					_pick_skin(slot)
 					return
 			_on_press()
+			_press_pos = mb.position
+			_press_ms = Time.get_ticks_msec()
+			_swiped = false
 		else:
 			_on_release()
 		return
+	# Sağa hızlı kaydırma: atılma
+	var mm := event as InputEventMouseMotion
+	if mm != null and pressing and not _swiped and state == State.PLAYING:
+		if mm.position.x - _press_pos.x > 80.0 and Time.get_ticks_msec() - _press_ms < 350:
+			_swiped = true
+			_dash()
+		return
 	var key := event as InputEventKey
+	if key != null and key.keycode == KEY_D and key.pressed and not key.echo and state == State.PLAYING:
+		_dash()
+		return
 	if key != null and key.keycode == KEY_SPACE and not key.echo:
 		if key.pressed:
 			_on_press()
@@ -1143,6 +1167,8 @@ func _autoplay_step() -> void:
 			_on_press()
 			_on_release()
 		State.PLAYING:
+			if randf() < 0.01:
+				_dash()
 			if fire.position.y > view.y * 0.55 and vel.y > 0.0:
 				_on_press()
 				_on_release()
@@ -1220,6 +1246,11 @@ func _update_play(delta: float) -> void:
 	for k in pw_time.keys():
 		pw_time[k] = maxf(0.0, float(pw_time[k]) - delta)
 	resin_timer = maxf(0.0, resin_timer - delta)
+	dash_t = maxf(0.0, dash_t - delta)
+	dash_cd = maxf(0.0, dash_cd - delta)
+	if not dash_announced and meters > 70.0:
+		dash_announced = true
+		_show_banner(tr("Yeni hamle: sağa hızlı kaydır, atıl!\nIsı harcar, kısa süre buzdan etkilenmezsin"))
 	if fever_t > 0.0:
 		fever_t = maxf(0.0, fever_t - delta)
 		var fk := clampf(fever_t, 0.0, 1.0)
@@ -1245,6 +1276,8 @@ func _update_play(delta: float) -> void:
 			h.target_y = fire.position.y
 		_check_near_miss(h)
 		if not h.contains(fire.position):
+			continue
+		if dash_t > 0.0 and (h.kind == HazardScript.Kind.COLD or h.kind == HazardScript.Kind.MOTH or h.kind == HazardScript.Kind.ICICLE):
 			continue
 		match h.kind:
 			HazardScript.Kind.RAIN:
@@ -1421,15 +1454,34 @@ func _spawn(delta: float) -> void:
 	if meters > 60.0 and randf() < 0.08:
 		_spawn_formation()
 		return
+	# Hareketli yakıtlar: ateş böceği sürüsü, yuvarlanan kozalak, savrulan yapraklar
+	if meters > 50.0 and randf() < 0.14:
+		_spawn_moving()
+		return
 	_add_wood(view.x + 60.0, randf_range(220.0, ground_y - 60.0), _pick_fuel(view.x + 60.0))
 
 
 func _add_wood(x: float, y: float, kind: WoodScript.Fuel) -> void:
 	var w: WoodScript = WoodScript.new()
-	world.add_child(w)
+	w.ground_y = ground_y
 	w.position.x = x
 	w.setup(kind, y)
+	world.add_child(w)
 	woods.append(w)
+
+
+func _spawn_moving() -> void:
+	var roll := randf()
+	var x := view.x + 60.0
+	if roll < 0.45:
+		var cy := randf_range(300.0, ground_y - 300.0)
+		for i in randi_range(4, 6):
+			_add_wood(x + randf_range(-40.0, 40.0), cy + randf_range(-50.0, 50.0), WoodScript.Fuel.FIREFLY)
+	elif roll < 0.75:
+		_add_wood(x + 40.0, ground_y - 55.0, WoodScript.Fuel.CONE)
+	else:
+		for i in 3:
+			_add_wood(x + i * 120.0, randf_range(190.0, 320.0), WoodScript.Fuel.LEAF)
 
 
 func _spawn_formation() -> void:
@@ -1837,6 +1889,22 @@ func _newbie_mult() -> float:
 	if runs >= 3 or daily_run:
 		return 1.0
 	return 0.7 + runs * 0.1
+
+
+func _dash() -> void:
+	if dash_cd > 0.0 or paused:
+		return
+	dash_cd = 1.0
+	dash_t = 0.3
+	pressing = false
+	temp = maxf(0.0, temp - DASH_COST)
+	vel = Vector2(DASH_SPEED, minf(vel.y, 0.0) * 0.3 - 120.0)
+	fire.do_flare()
+	fire.swell(0.6)
+	_burst(fire.position, Color(1.0, 0.75, 0.35, 1.0), 22, 260.0)
+	sfx.play("flare", -2.0, 0.1)
+	_vibrate(25)
+	stats["dash"] = int(stats.get("dash", 0)) + 1
 
 
 func _start_fever() -> void:

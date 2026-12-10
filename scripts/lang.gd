@@ -375,6 +375,14 @@ const EN := {
 	"Bir turda 15 şey tutuştur": "Ignite 15 things in one run",
 	"Tutuştur": "Ignite",
 	"Yolda asılı fenerler, meşaleler ve kuru çalılar çıkar. Değince tutuşur: +6° ve puan. 3.5 saniye içinde art arda yakarsan zincir büyür.": "Hanging lanterns, torches and dry bushes appear along the way. Touch them to ignite: +6° and points. Light them within 3.5 seconds of each other to grow a chain.",
+	"Ateş böceği": "Firefly",
+	"Kozalak": "Pinecone",
+	"Kuru yaprak": "Dry leaf",
+	"Hareketli yakıtlar": "Moving fuel",
+	"Ateş böceği sürüleri döner (+5° her biri, seriyi büyütür), kozalak yerde yuvarlanır (+24°, ama yere yakın), kuru yapraklar savrularak düşer (+9°).": "Firefly swarms circle (+5° each, great for streaks), pinecones roll along the ground (+24°, but close to it), dry leaves flutter down (+9°).",
+	"Yeni hamle: sağa hızlı kaydır, atıl!\nIsı harcar, kısa süre buzdan etkilenmezsin": "New move: swipe right fast to dash!\nCosts heat, briefly immune to ice",
+	"Atılma": "Dash",
+	"Sağa hızlı kaydır: ileri doğru atılırsın. 5° ısı harcar, 0.3 saniye buz, güve ve sarkıttan etkilenmezsin. Saniyede bir kullanılabilir.": "Swipe right fast to dash forward. Costs 5° of heat; for 0.3 seconds ice, moths and icicles can't hurt you. Usable once per second.",
 }
 
 

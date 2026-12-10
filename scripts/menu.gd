@@ -468,6 +468,7 @@ func _build_help() -> void:
 	var lines := [
 		[tr("Dokun"), tr("Küçük bir sıçrama. Kısa ve sık dokunuşlarla dengede kal.")],
 		[tr("Basılı tut"), tr("Güçlü yükseliş, ama alev yana savrulur.")],
+		[tr("Atılma"), tr("Sağa hızlı kaydır: ileri doğru atılırsın. 5° ısı harcar, 0.3 saniye buz, güve ve sarkıttan etkilenmezsin. Saniyede bir kullanılabilir.")],
 		[tr("Sıcaklık"), tr("Sürekli düşer. 0 olursa sönersin.")],
 		[tr("Yer"), tr("Yere değersen sönersin. Sadece Koruma açıkken yerden sekersin.")],
 		[tr("Kamp ateşi"), tr("300 m'de, sonra her 400 m'de yerde bir kamp ateşi var. Üstünden alçaktan geçersen tam ısınırsın. Ama yere değme!")],
@@ -487,6 +488,7 @@ func _build_help() -> void:
 		[tr("Reçine"), tr("Nadir kehribar damla. +35° ve 2.5 saniye hiç soğumazsın.")],
 		[tr("Güçlendiriciler"), tr("Seyrek gelir, aynı anda tek biri. Koruma (soğuğa bağışıklık), Mıknatıs (yakıtı çeker), Yavaşlatma, Anlık ısı (+40°).")],
 		[tr("Seri"), tr("Yakıtları 2.4 saniye içinde art arda topla. Her 5 toplamada puan çarpanı artar (en çok x4).")],
+		[tr("Hareketli yakıtlar"), tr("Ateş böceği sürüleri döner (+5° her biri, seriyi büyütür), kozalak yerde yuvarlanır (+24°, ama yere yakın), kuru yapraklar savrularak düşer (+9°).")],
 		[tr("Tutuştur"), tr("Yolda asılı fenerler, meşaleler ve kuru çalılar çıkar. Değince tutuşur: +6° ve puan. 3.5 saniye içinde art arda yakarsan zincir büyür.")],
 		[tr("Tur görevi"), tr("Her turun başında küçük bir görev gelir (yakıt, kömür, seri, mesafe…). Tamamlarsan +25 Kor.")],
 		[tr("Alev seli"), tr("10'luk seride 5 saniye boyunca soğumazsın, yakıtlar sana çekilir ve puan iki kat olur.")],

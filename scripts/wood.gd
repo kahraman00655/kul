@@ -2,7 +2,7 @@ extends Node2D
 ## Toplanabilir yakıt: normal odun, kuru odun, ıslak odun, kömür, reçine.
 ## Karanlıkta görülsün diye her birinin etrafında hafif bir parıltı ve kenar çizgisi var.
 
-enum Fuel { NORMAL, DRY, WET, COAL, RESIN }
+enum Fuel { NORMAL, DRY, WET, COAL, RESIN, FIREFLY, CONE, LEAF }
 
 ## Isı (°) ve puan değerleri
 const INFO := {
@@ -11,6 +11,9 @@ const INFO := {
 	Fuel.WET: {"heat": 9.0, "score": 20, "name": "Islak odun", "glow": Color(0.5, 0.75, 1.0)},
 	Fuel.COAL: {"heat": 45.0, "score": 25, "name": "Kömür", "glow": Color(1.0, 0.35, 0.1)},
 	Fuel.RESIN: {"heat": 35.0, "score": 25, "name": "Reçine", "glow": Color(1.0, 0.7, 0.15)},
+	Fuel.FIREFLY: {"heat": 5.0, "score": 8, "name": "Ateş böceği", "glow": Color(0.85, 1.0, 0.4)},
+	Fuel.CONE: {"heat": 24.0, "score": 18, "name": "Kozalak", "glow": Color(1.0, 0.65, 0.3)},
+	Fuel.LEAF: {"heat": 9.0, "score": 8, "name": "Kuru yaprak", "glow": Color(1.0, 0.6, 0.2)},
 }
 
 var fuel: Fuel = Fuel.NORMAL
@@ -22,6 +25,12 @@ var wet: bool:
 var _bob_phase: float = 0.0
 var _base_y: float = 0.0
 var _glow_tex: Texture2D
+## Hareket: "" (durur), "orbit" (sürü halinde döner), "roll" (yerde yuvarlanır), "fall" (savrularak düşer)
+var motion := ""
+var ground_y := 1170.0
+var _t := 0.0
+var _off := Vector2.ZERO
+var _phase := 0.0
 
 
 func setup(kind: Fuel, y: float) -> void:
@@ -58,10 +67,37 @@ func pull_toward(target: Vector2, amount: float) -> void:
 func _ready() -> void:
 	# Küçük ekranlarda da kolay seçilsin
 	scale = Vector2(1.15, 1.15)
+	match fuel:
+		Fuel.FIREFLY:
+			motion = "orbit"
+		Fuel.CONE:
+			motion = "roll"
+		Fuel.LEAF:
+			motion = "fall"
+	if motion != "":
+		rotation = 0.0
+	_phase = randf() * TAU
 
 
 func _process(delta: float) -> void:
 	_bob_phase += delta * 2.2
+	_t += delta
+	match motion:
+		"orbit":
+			var o := Vector2(cos(_t * 2.2 + _phase) * 46.0, sin(_t * 2.2 + _phase) * 30.0)
+			position.x += o.x - _off.x - 30.0 * delta
+			_base_y += o.y - _off.y
+			_off = o
+		"roll":
+			position.x -= 140.0 * delta
+			rotation -= 5.0 * delta
+			position.y = _base_y
+			return
+		"fall":
+			if _base_y < ground_y - 60.0:
+				_base_y += 95.0 * delta
+			position.x += sin(_t * 3.0 + _phase) * 70.0 * delta - 25.0 * delta
+			rotation = sin(_t * 3.0 + _phase) * 0.6
 	position.y = _base_y + sin(_bob_phase) * 6.0
 	queue_redraw()
 
@@ -71,16 +107,23 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, -rotation, Vector2.ONE)
 	var g := glow_color()
 	var pulse := 0.6 + 0.4 * sin(_bob_phase * 2.0)
+	var gr := 0.45 if fuel == Fuel.FIREFLY else 1.0
 	for i in 4:
-		draw_circle(Vector2.ZERO, 30.0 + i * 9.0, Color(g, (0.11 - i * 0.02) * (0.7 + pulse * 0.5)))
+		draw_circle(Vector2.ZERO, (30.0 + i * 9.0) * gr, Color(g, (0.11 - i * 0.02) * (0.7 + pulse * 0.5)))
 	# Yağmur ve rüzgârda da seçilsin diye ince, nabız gibi atan halka
-	draw_arc(Vector2.ZERO, 40.0 + pulse * 4.0, 0.0, TAU, 36, Color(g, 0.22 + 0.2 * pulse), 2.0)
+	draw_arc(Vector2.ZERO, (40.0 + pulse * 4.0) * gr, 0.0, TAU, 36, Color(g, 0.22 + 0.2 * pulse), 2.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	match fuel:
 		Fuel.COAL:
 			_draw_coal(pulse)
 		Fuel.RESIN:
 			_draw_resin(pulse)
+		Fuel.FIREFLY:
+			_draw_firefly(pulse)
+		Fuel.CONE:
+			_draw_cone()
+		Fuel.LEAF:
+			_draw_leaf()
 		_:
 			_draw_log()
 
@@ -143,3 +186,37 @@ func _draw_resin(pulse: float) -> void:
 	draw_colored_polygon(pts, Color(0.95, 0.55, 0.05, 0.92))
 	draw_polyline(outline, Color(1.0, 0.85, 0.4, 0.9), 2.0)
 	draw_circle(Vector2(-4, 6), 5.0, Color(1.0, 0.95, 0.7, 0.5 + pulse * 0.3))
+
+
+func _draw_firefly(pulse: float) -> void:
+	var c := Color(0.9, 1.0, 0.5, 0.7 + 0.3 * pulse)
+	draw_circle(Vector2.ZERO, 7.0 + pulse * 2.0, Color(0.85, 1.0, 0.4, 0.35))
+	draw_circle(Vector2.ZERO, 4.5, c)
+	var flap := absf(sin(_t * 18.0))
+	draw_line(Vector2(-2, -3), Vector2(-9, -6 - flap * 4.0), Color(1, 1, 1, 0.5), 2.0)
+	draw_line(Vector2(2, -3), Vector2(9, -6 - flap * 4.0), Color(1, 1, 1, 0.5), 2.0)
+
+
+func _draw_cone() -> void:
+	var body := Color(0.5, 0.3, 0.15)
+	var scale_c := Color(0.72, 0.48, 0.25)
+	draw_circle(Vector2.ZERO, 22.0, Color(1.0, 0.7, 0.35, 0.8))
+	draw_circle(Vector2.ZERO, 20.0, body)
+	for i in 8:
+		var a := TAU * i / 8.0
+		var p := Vector2(cos(a), sin(a)) * 12.0
+		draw_colored_polygon(PackedVector2Array([p + Vector2(cos(a), sin(a)) * 9.0, p + Vector2(cos(a + 1.3), sin(a + 1.3)) * 6.0, p + Vector2(cos(a - 1.3), sin(a - 1.3)) * 6.0]), scale_c)
+	draw_circle(Vector2.ZERO, 5.0, scale_c)
+
+
+func _draw_leaf() -> void:
+	var col := Color(0.95, 0.55, 0.15)
+	var pts := PackedVector2Array()
+	for i in 16:
+		var t := TAU * i / 16.0
+		pts.append(Vector2(cos(t) * 20.0, sin(t) * 10.0 * (1.0 - 0.4 * cos(t))))
+	draw_colored_polygon(pts, col)
+	pts.append(pts[0])
+	draw_polyline(pts, Color(1.0, 0.8, 0.4, 0.9), 1.5)
+	draw_line(Vector2(-20, 0), Vector2(18, 0), Color(0.6, 0.3, 0.1), 1.5)
+	draw_line(Vector2(-22, 0), Vector2(-28, 3), Color(0.6, 0.3, 0.1), 2.0)
