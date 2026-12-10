@@ -161,7 +161,7 @@ func _draw() -> void:
 		draw_multiline_string(Font600, Vector2(50, h * 0.18), tr(text), HORIZONTAL_ALIGNMENT_CENTER, w - 100.0, 36, -1, Color(1.0, 0.92, 0.8, a))
 	if _t >= END_T:
 		var a2 := clampf((_t - END_T) / 1.0, 0.0, 1.0)
-		draw_string(FontBold, Vector2(0, h * 0.2), tr("KÜL"), HORIZONTAL_ALIGNMENT_CENTER, w, 96, Color(1.0, 0.92, 0.8, a2))
+		draw_string(FontBold, Vector2(0, h * 0.2), tr("ASHBOUND"), HORIZONTAL_ALIGNMENT_CENTER, w, 96, Color(1.0, 0.92, 0.8, a2))
 		draw_string(Font600, Vector2(0, h * 0.2 + 70.0), tr("Ateş eve döndü"), HORIZONTAL_ALIGNMENT_CENTER, w, 38, Color(1.0, 0.8, 0.55, a2))
 		if _t > END_T + 1.0:
 			draw_string(Font600, Vector2(0, h * 0.9), tr("Devam etmek için dokun"), HORIZONTAL_ALIGNMENT_CENTER, w, 28, Color(1, 1, 1, 0.5 + 0.3 * sin(_t * 3.0)))

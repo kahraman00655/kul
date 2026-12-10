@@ -1,7 +1,7 @@
-# Kül — Play Store sayfası
+# Ashbound — Play Store sayfası
 
 ## Türkçe
-**Uygulama adı (30):** Kül: Sönmeyen Alev
+**Uygulama adı (30):** Ashbound: Son Kıvılcım
 
 **Kısa açıklama (80):** Karanlıkta küçük bir alevsin. Tek dokunuşla sönmemeye çalış, ne kadar dayanabilirsin?
 
@@ -23,7 +23,7 @@ Dokun ve sıçra, basılı tut ve yüksel. Odun, kömür ve reçine topla, ısı
 Biraz daha dayanabilir miydin? Bir tur daha.
 
 ## English
-**App name:** Kül: The Last Ember
+**App name:** Ashbound: The Last Ember
 
 **Short description:** You are a tiny flame in the dark. Tap to stay alight. How long can you last?
 

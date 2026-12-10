@@ -559,7 +559,7 @@ func _enter_ready() -> void:
 	pressing = false
 	fire.position = Vector2(fire_home_x, view.y * 0.5)
 	fire.reset()
-	center_label.text = tr("KÜL")
+	center_label.text = tr("ASHBOUND")
 	_refresh_ready_text()
 	center_label.show()
 	hint_label.show()
