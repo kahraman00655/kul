@@ -136,6 +136,10 @@ var lang := "auto"
 var finale_done := false   # Kaynağa en az bir kez ulaşıldı   # "auto", "tr" ya da "en"
 var tutorial_done := false
 var journal: Array = []   # açılan günlük sayfaları (dünya sırası)
+## Reklam dengesi: oyuncuyu bıktırmadan gelir
+var runs_since_ad := 0     # son reklamdan bu yana biten tur
+var last_ad_unix := 0      # son reklamın zamanı
+var paid := false          # bir şey satın aldıysa ara reklam gösterilmez
 var trail := 0             # seçili alev izi
 var trails_owned: Array = [0]
 var streak_day := 0        # serinin kaçıncı günü alındı (1..7)
@@ -188,6 +192,9 @@ func load_data() -> void:
 		settings[k] = bool(st.get(k, true))
 	tutorial_done = bool(cfg.get_value("settings", "tutorial_done", false))
 	journal = cfg.get_value("stats", "journal", [])
+	runs_since_ad = int(cfg.get_value("ads", "since", 0))
+	last_ad_unix = int(cfg.get_value("ads", "last", 0))
+	paid = bool(cfg.get_value("ads", "paid", false))
 	trail = int(cfg.get_value("look", "trail", 0))
 	trails_owned = cfg.get_value("look", "trails", [0])
 	if not trails_owned.has(trail):
@@ -224,6 +231,9 @@ func save() -> void:
 	cfg.set_value("settings", "values", settings)
 	cfg.set_value("settings", "tutorial_done", tutorial_done)
 	cfg.set_value("stats", "journal", journal)
+	cfg.set_value("ads", "since", runs_since_ad)
+	cfg.set_value("ads", "last", last_ad_unix)
+	cfg.set_value("ads", "paid", paid)
 	cfg.set_value("look", "trail", trail)
 	cfg.set_value("look", "trails", trails_owned)
 	cfg.set_value("streak", "day", streak_day)
@@ -415,6 +425,7 @@ func finish_run(score: int, stats: Dictionary) -> PackedStringArray:
 			lines.append(tr("%s görev tamam! +%d Kor") % [p[4], p[3]])
 	# yaşam boyu sayaçlar, skor tablosu, başarımlar
 	life["runs"] = int(life["runs"]) + 1
+	runs_since_ad += 1
 	life["fuel"] = int(life["fuel"]) + int(stats.get("fuel", 0))
 	life["coal"] = int(life["coal"]) + int(stats.get("coal", 0))
 	life["powers"] = int(life["powers"]) + int(stats.get("powers", 0))
@@ -508,6 +519,7 @@ func grant_iap(id: String) -> void:
 			kor += int(p["kor"])
 	if id == "pass_premium":
 		pass_premium = true
+	paid = true
 	save()
 
 
@@ -614,6 +626,37 @@ func unlock_page(i: int) -> bool:
 	kor_lifetime += JOURNAL_KOR
 	save()
 	return true
+
+
+# ------------------------------------------------------------ reklam dengesi
+## Kurallar (hepsi birlikte):
+## - Yeni oyuncu ilk 5 turunda hiç reklam görmez (ne teklif ne ara reklam).
+## - Bir reklamdan sonra en az 3 tur reklamsız geçer.
+## - Ara reklam (zorunlu) en erken 4 turda bir ve en az 4 dakikada bir; kısa turlardan sonra
+##   (20 saniyeden kısa) gösterilmez; bir şey satın alan oyuncuya hiç gösterilmez.
+## - "Reklam izle, devam et" teklifi isteğe bağlıdır; o da 3 tur kuralına uyar.
+const AD_FREE_RUNS := 5
+const AD_GAP_RUNS := 3
+const INTER_GAP_RUNS := 4
+const INTER_GAP_SEC := 240
+
+
+func can_offer_revive_ad() -> bool:
+	return int(life["runs"]) >= AD_FREE_RUNS and runs_since_ad >= AD_GAP_RUNS
+
+
+func should_show_interstitial(run_seconds: float) -> bool:
+	if paid or int(life["runs"]) < AD_FREE_RUNS or run_seconds < 20.0:
+		return false
+	if runs_since_ad < INTER_GAP_RUNS:
+		return false
+	return int(Time.get_unix_time_from_system()) - last_ad_unix >= INTER_GAP_SEC
+
+
+func ad_shown() -> void:
+	runs_since_ad = 0
+	last_ad_unix = int(Time.get_unix_time_from_system())
+	save()
 
 
 ## Alev izi al ya da seç

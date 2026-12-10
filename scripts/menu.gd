@@ -491,7 +491,7 @@ func _build_help() -> void:
 		[tr("Biyom olayları"), tr("Her dünyada bir kez büyük bir an yaşanır: Orman'da kıvılcım yağmuru, Bozkır'da hortum, Çöl'de kum fırtınası, Bataklık'ta sis, Karlı Dağ'da çığ, Harabe'de çöküş. Atlatırsan +40 puan.")],
 		[tr("Yol seçimi"), tr("Ara sıra dikenli bir dal yolu ikiye böler. Üstte kömür ve kuru odun ama buz kristali var, altta sıradan odun. Dala değersen -10° ve seker.")],
 		[tr("Karanlık cephesi"), tr("250 m'den sonra ara sıra soldan kara bir duvar gelir. İçinde kalırsan hızla soğursun. Sağa atılarak önünde kal; hiç değmeden kaçarsan +80 puan.")],
-		[tr("Tutuştur"), tr("Yolda asılı fenerler, meşaleler ve kuru çalılar çıkar. Değince tutuşur: +4° ve puan. 3.5 saniye içinde art arda yakarsan zincir büyür.")],
+		[tr("Tutuştur"), tr("Yolda asılı fenerler, meşaleler ve kuru çalılar çıkar. Değince tutuşur: +5° ve puan. 3.5 saniye içinde art arda yakarsan zincir büyür.")],
 		[tr("Tur görevi"), tr("Her turun başında küçük bir görev gelir (yakıt, kömür, seri, mesafe…). Tamamlarsan +25 Kor.")],
 		[tr("Alev seli"), tr("10'luk seride 5 saniye boyunca soğumazsın, yakıtlar sana çekilir ve puan iki kat olur.")],
 		[tr("Dizilimler"), tr("Bazen odunlar yay, merdiven ya da sıra halinde gelir. Sonundaki kuru odun ya da kömür ödüldür.")],

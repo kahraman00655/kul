@@ -53,8 +53,8 @@ const X_DAMP := 1.6
 
 const TEMP_START := 100.0
 const START_TEMP_RATIO := 0.6     # tur, en yüksek sıcaklığın %60'ıyla başlar
-const DECAY_BASE := 5.8           # saniyede sıcaklık kaybı
-const DECAY_MAX := 9.8
+const DECAY_BASE := 5.4           # saniyede sıcaklık kaybı
+const DECAY_MAX := 9.1
 const GROUND_DRAIN := 22.0        # yerdeyken ek kayıp
 const TAP_COST := 0.6             # her parlama biraz ısı yakar
 const DRY_HEAT := 17.0
@@ -65,7 +65,7 @@ const WET_SCORE := 30
 const SPEED_START := 240.0
 const SPEED_MAX := 520.0
 const PX_PER_METER := 50.0
-const HIT_DIST := 50.0
+const HIT_DIST := 52.0
 const WET_CHANCE := 0.3
 
 const HAZARD_START_M := 12.0      # engeller bu mesafeden sonra başlar
@@ -142,7 +142,7 @@ var beacon_timer := 8.0
 var light_chain := 0
 var light_chain_t := 0.0
 const BEACON_START_M := 40.0
-const LIGHT_HEAT := 4.0
+const LIGHT_HEAT := 5.0
 const LIGHT_SCORE := 12
 var next_camp_m := CAMP_FIRST_M
 var camp_announced := false
@@ -211,6 +211,8 @@ var shield_hits := 0
 var calm := false
 var revived := false
 var ad_revive_used := false
+var run_seconds := 0.0      # turun süresi (kısa turlardan sonra ara reklam yok)
+var _after_inter := ""      # ara reklamdan sonra: "retry" ya da "menu"
 var awaiting_revive := false
 var revive_timer := 0.0
 var revive_box: VBoxContainer
@@ -662,6 +664,7 @@ func _start() -> void:
 	calm = active.has("calm")
 	revived = false
 	ad_revive_used = false
+	run_seconds = 0.0
 	var notes := PackedStringArray()
 	if shield_hits > 0:
 		notes.append(tr("Kalkan açık"))
@@ -692,7 +695,7 @@ func _die() -> void:
 	center_label.text = tr("Söndün")
 	center_label.show()
 	var has_item := int(progress.inventory["revive"]) > 0
-	var can_ad := not ad_revive_used and services.test_mode
+	var can_ad := not ad_revive_used and services.test_mode and progress.can_offer_revive_ad()
 	if not revived and (has_item or can_ad):
 		awaiting_revive = true
 		revive_timer = 6.0
@@ -905,7 +908,19 @@ func _build_retry_btn() -> void:
 
 func _go_menu() -> void:
 	if state == State.DEAD and not awaiting_revive:
+		if _maybe_interstitial("menu"):
+			return
 		_enter_ready()
+
+
+## Tur arası reklam: kurallar progress.should_show_interstitial içinde
+func _maybe_interstitial(next: String) -> bool:
+	if services.is_busy() or not progress.should_show_interstitial(run_seconds):
+		return false
+	progress.ad_shown()
+	_after_inter = next
+	services.show_interstitial()
+	return true
 
 
 func _build_pause() -> void:
@@ -1016,6 +1031,7 @@ func _update_tutorial(delta: float) -> void:
 
 func _revive_with_ad() -> void:
 	ad_revive_used = true
+	progress.ad_shown()
 	awaiting_revive = false
 	revive_box.hide()
 	services.show_rewarded_ad("revive")
@@ -1056,8 +1072,17 @@ func _on_ad_finished(placement: String, rewarded: bool) -> void:
 			_revive()
 		elif state == State.DEAD:
 			_finalize_run()
+	elif placement == "inter":
+		var nxt := _after_inter
+		_after_inter = ""
+		if state == State.DEAD:
+			if nxt == "retry":
+				_retry()
+			else:
+				_enter_ready()
 	elif placement == "kor" and rewarded:
 		progress.reward_kor_ad()
+		progress.ad_shown()
 		menu.refresh()
 		_refresh_ready_text()
 
@@ -1135,7 +1160,9 @@ func _on_press() -> void:
 
 ## Anında yeni tur: menüye uğramadan
 func _retry() -> void:
-	if state != State.DEAD or awaiting_revive:
+	if state != State.DEAD or awaiting_revive or services.is_busy():
+		return
+	if _maybe_interstitial("retry"):
 		return
 	var was_daily := daily_run
 	_enter_ready()
@@ -1293,6 +1320,7 @@ func _update_play(delta: float) -> void:
 		pw_time[k] = maxf(0.0, float(pw_time[k]) - delta)
 	resin_timer = maxf(0.0, resin_timer - delta)
 	dash_t = maxf(0.0, dash_t - delta)
+	run_seconds += delta
 	dash_cd = maxf(0.0, dash_cd - delta)
 	if not dash_announced and meters > 70.0:
 		dash_announced = true
@@ -1510,13 +1538,13 @@ func _spawn(delta: float) -> void:
 	if spawn_timer > 0.0:
 		return
 	var factor := SPEED_START / speed
-	spawn_timer = randf_range(2.0, 3.3) * lerpf(1.0, 1.4, 1.0 - factor)
+	spawn_timer = randf_range(1.85, 3.1) * lerpf(1.0, 1.4, 1.0 - factor)
 	# Ara sıra odunlar dizilim halinde gelir: yay, merdiven ya da düz sıra
 	if meters > 60.0 and randf() < 0.08:
 		_spawn_formation()
 		return
 	# Hareketli yakıtlar: ateş böceği sürüsü, yuvarlanan kozalak, savrulan yapraklar
-	if meters > 50.0 and randf() < 0.10:
+	if meters > 50.0 and randf() < 0.12:
 		_spawn_moving()
 		return
 	_add_wood(view.x + 60.0, randf_range(220.0, ground_y - 60.0), _pick_fuel(view.x + 60.0))

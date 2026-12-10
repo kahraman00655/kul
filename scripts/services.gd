@@ -55,6 +55,24 @@ func show_rewarded_ad(placement: String) -> void:
 	ad_finished.emit(placement, true)
 
 
+## Ara reklam (zorunlu, kısa). Gösterilip gösterilmeyeceğine progress.should_show_interstitial karar verir.
+func show_interstitial() -> void:
+	if _busy:
+		return
+	if not test_mode:
+		# GERÇEK: AdMob geçiş reklamı burada gösterilecek.
+		ad_finished.emit("inter", false)
+		return
+	_busy = true
+	_overlay.visible = true
+	for i in range(2, 0, -1):
+		_label.text = tr("Ara reklam (test modu)\n\n%d") % i
+		await get_tree().create_timer(1.0).timeout
+	_overlay.visible = false
+	_busy = false
+	ad_finished.emit("inter", true)
+
+
 func purchase(product_id: String) -> void:
 	if _busy:
 		return

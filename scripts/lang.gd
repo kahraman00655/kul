@@ -374,7 +374,7 @@ const EN := {
 	"Fenerci": "Lamplighter",
 	"Bir turda 15 şey tutuştur": "Ignite 15 things in one run",
 	"Tutuştur": "Ignite",
-	"Yolda asılı fenerler, meşaleler ve kuru çalılar çıkar. Değince tutuşur: +4° ve puan. 3.5 saniye içinde art arda yakarsan zincir büyür.": "Hanging lanterns, torches and dry bushes appear along the way. Touch them to ignite: +4° and points. Light them within 3.5 seconds of each other to grow a chain.",
+	"Yolda asılı fenerler, meşaleler ve kuru çalılar çıkar. Değince tutuşur: +5° ve puan. 3.5 saniye içinde art arda yakarsan zincir büyür.": "Hanging lanterns, torches and dry bushes appear along the way. Touch them to ignite: +5° and points. Light them within 3.5 seconds of each other to grow a chain.",
 	"Ateş böceği": "Firefly",
 	"Kozalak": "Pinecone",
 	"Kuru yaprak": "Dry leaf",
@@ -400,6 +400,7 @@ const EN := {
 	"Harabe çöküyor!\nTaşların altından çekil": "The ruins are collapsing!\nGet out from under the stones",
 	"Biyom olayları": "World events",
 	"Her dünyada bir kez büyük bir an yaşanır: Orman'da kıvılcım yağmuru, Bozkır'da hortum, Çöl'de kum fırtınası, Bataklık'ta sis, Karlı Dağ'da çığ, Harabe'de çöküş. Atlatırsan +40 puan.": "Each world has one big moment: a spark shower in the Forest, a twister in the Steppe, a sandstorm in the Desert, fog in the Swamp, an avalanche on the Snowy Peak, a collapse in the Ruins. Survive it for +40 points.",
+	"Ara reklam (test modu)\n\n%d": "Ad break (test mode)\n\n%d",
 }
 
 
