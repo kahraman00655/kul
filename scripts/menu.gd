@@ -95,7 +95,7 @@ func show_buttons(on: bool) -> void:
 	_buttons.visible = on
 	_daily_btn.visible = on
 	_lang_btn.visible = on
-	_lang_btn.text = "Dil: Türkçe" if TranslationServer.get_locale().begins_with("tr") else "Language: EN"
+	_lang_btn.text = "Dil: Türkçe" if LangScript.resolve(progress.lang) == "tr" else "Language: EN"
 	if on and progress:
 		_daily_btn.text = tr("Günün turu  ·  en iyi %d") % progress.daily_best if progress.daily_best > 0 else tr("Günün turu  ·  herkese aynı gece")
 
@@ -468,7 +468,7 @@ func _build_settings() -> void:
 
 
 func _toggle_lang() -> void:
-	progress.lang = "en" if TranslationServer.get_locale().begins_with("tr") else "tr"
+	progress.lang = "en" if LangScript.resolve(progress.lang) == "tr" else "tr"
 	progress.save()
 	LangScript.apply(progress.lang)
 	get_tree().reload_current_scene()

@@ -400,6 +400,11 @@ func _ready() -> void:
 			print("AUTOPLAY streak day=", progress.streak_day)
 			menu.close()
 		print("AUTOPLAY menus ok, decay level=", progress.level("decay"))
+		LangScript.apply("tr")
+		print("AUTOPLAY lang tr: ", TranslationServer.get_locale(), " ", tr("Mağaza"))
+		LangScript.apply("en")
+		print("AUTOPLAY lang en: ", TranslationServer.get_locale(), " ", tr("Mağaza"))
+		LangScript.apply(progress.lang)
 	_enter_ready()
 	# Günün ilk açılışı: ateş serisi ödülü kendiliğinden gösterilir
 	if not autoplay and progress.streak_pending() > 0:

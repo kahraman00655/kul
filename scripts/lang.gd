@@ -417,6 +417,12 @@ static func apply(mode: String) -> void:
 		for k: String in EN.keys():
 			t.add_message(k, EN[k])
 		TranslationServer.add_translation(t)
+		# Türkçe kaynak dildir ama boş bir "tr" çevirisi kayıtlı olmalı: yoksa Godot
+		# "tr" yerel ayarını tanımayıp İngilizceye düşüyor (Ahmet: dil değişmiyor).
+		var t_tr := Translation.new()
+		t_tr.locale = "tr"
+		t_tr.add_message("__tr__", "__tr__")
+		TranslationServer.add_translation(t_tr)
 	TranslationServer.set_locale(resolve(mode))
 
 
