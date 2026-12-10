@@ -1,11 +1,11 @@
-# Kül — Play Store yayın kontrol listesi
+# Ashbound — Play Store yayın kontrol listesi
 
 Bu liste, oyunu Google Play'e çıkarmak için kalan işleri sırayla gösterir.
 "Ahmet" yazan maddeler hesap ve karar gerektirdiği için senin elinde.
 
 ## 1. Hesaplar ve kararlar (Ahmet)
 - [ ] **Google Play Console** geliştirici hesabı (tek seferlik 25 USD). Kişisel hesaplarda yayından önce 12 test kullanıcısıyla 14 gün kapalı test şartı olabilir; Console'da kontrol et.
-- [ ] **Paket adı**: şu an geçici `com.kuloyun.kul`. Yayından sonra değiştirilemez. Örnek: `com.<senin-adın>.kul`.
+- [x] **Paket adı**: `com.kahramangames.ashbound` (kesin, yayından sonra değiştirilemez).
 - [ ] **AdMob** hesabı (ödüllü reklam için). Uygulama kimliği ve ödüllü reklam birimi kimliği gerekir.
 - [ ] **Gizlilik politikası** için herkese açık bir adres (taslak: `docs/gizlilik.md`; GitHub Pages veya Google Sites'ta yayınlanabilir).
 
