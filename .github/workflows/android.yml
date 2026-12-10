@@ -69,6 +69,8 @@ jobs:
           apt-get update -qq > /dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb xauth libgl1-mesa-dri libglx-mesa0 libgl1 libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0 libxkbcommon-x11-0 libxrender1 libxext6 libx11-6 > /dev/null || true
           timeout 240 xvfb-run -a -s "-screen 0 720x1440x24" godot --display-driver x11 --rendering-driver opengl3 --audio-driver Dummy --resolution 720x1440 -- --shots 2>&1 | grep -E "SHOT|AUTOPLAY|ERROR" | head -20 || true
           timeout 240 xvfb-run -a -s "-screen 0 720x1440x24" godot --display-driver x11 --rendering-driver opengl3 --audio-driver Dummy --resolution 720x1440 -- --shots --finale-test 2>&1 | grep -E "SHOT|ERROR" | head -20 || true
+          # Tablet (3:4) düzeni
+          timeout 240 xvfb-run -a -s "-screen 0 960x1280x24" godot --display-driver x11 --rendering-driver opengl3 --audio-driver Dummy --resolution 960x1280 -- --shots --tab 2>&1 | grep -E "SHOT|ERROR" | head -20 || true
           mkdir -p shots && cp ~/.local/share/godot/app_userdata/*/shots/*.png shots/ 2>/dev/null || true
           ls -la shots
           if ls shots/*.png > /dev/null 2>&1; then

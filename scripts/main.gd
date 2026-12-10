@@ -1207,7 +1207,7 @@ func _take_shots(delta: float) -> void:
 	if _shot_i < SHOT_TIMES.size() and _shot_t >= float(SHOT_TIMES[_shot_i]):
 		var img := get_viewport().get_texture().get_image()
 		DirAccess.make_dir_recursive_absolute("user://shots")
-		var name := ("fin_%d.png" if finale_test else "kul_%d.png") % _shot_i
+		var name := ("fin_%d.png" if finale_test else ("tab_%d.png" if OS.get_cmdline_user_args().has("--tab") else "kul_%d.png")) % _shot_i
 		img.save_png("user://shots/" + name)
 		print("SHOT ", name)
 		_shot_i += 1
@@ -1222,7 +1222,7 @@ func _autoplay_step() -> void:
 		if _shot_t > 0.8:
 			var img := get_viewport().get_texture().get_image()
 			DirAccess.make_dir_recursive_absolute("user://shots")
-			img.save_png("user://shots/streak.png" if not finale_test else "user://shots/streak_f.png")
+			img.save_png("user://shots/streak_f.png" if finale_test else ("user://shots/streak_tab.png" if OS.get_cmdline_user_args().has("--tab") else "user://shots/streak.png"))
 			print("SHOT streak.png")
 			menu.close()
 			_shot_t = 0.0
