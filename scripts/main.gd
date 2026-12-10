@@ -1692,7 +1692,7 @@ func _pick_run_goal() -> void:
 	var g: Dictionary = RUN_GOALS[randi() % RUN_GOALS.size()]
 	var target := 0
 	if str(g["stat"]) == "meters":
-		target = maxi(100, int(roundf(progress.best_m * 0.7 / 50.0)) * 50)
+		target = clampi(int(roundf(progress.best_m * 0.5 / 50.0)) * 50, 100, 600)
 	else:
 		var ts: Array = g["t"]
 		target = int(ts[randi() % ts.size()])
