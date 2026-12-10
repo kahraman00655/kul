@@ -8,6 +8,7 @@ const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
 const ProgressScript := preload("res://scripts/progress.gd")
 const LangScript := preload("res://scripts/lang.gd")
 const TrailScript := preload("res://scripts/trail.gd")
+const BackdropScript := preload("res://scripts/backdrop.gd")
 const INK := Color(1.0, 0.9, 0.78)
 const EMBER := Color(1.0, 0.55, 0.2)
 
@@ -186,6 +187,16 @@ func _build_tasks() -> void:
 	var wl := _label("%s\n%s" % [tr(we["name"]), tr(we["desc"])], 24, EMBER)
 	wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_box.add_child(wl)
+	_box.add_child(_label(tr("Kül'ün günlüğü  %d / %d") % [progress.journal.size(), ProgressScript.JOURNAL.size()], 34, INK, true))
+	for i in ProgressScript.JOURNAL.size():
+		var jl: Label
+		var biome := tr(BackdropScript.THEMES[i]["name"])
+		if progress.journal.has(i):
+			jl = _label("%s\n%s" % [biome, tr(ProgressScript.JOURNAL[i])], 22, Color(INK, 0.9), false, HORIZONTAL_ALIGNMENT_LEFT)
+		else:
+			jl = _label(tr("%s: bu sayfa için oraya ulaş") % biome, 22, Color(INK, 0.4), false, HORIZONTAL_ALIGNMENT_LEFT)
+		jl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_box.add_child(jl)
 	_box.add_child(_label(tr("Unvanlar"), 34, INK, true))
 	var cur := progress.rank_index()
 	for i in ProgressScript.RANKS.size():
@@ -464,6 +475,7 @@ func _build_help() -> void:
 		[tr("Rekor bayrağı"), tr("En uzun mesafen yerde bayrakla işaretli. Onu geçmeye çalış.")],
 		[tr("Gece olayları"), tr("Bazı turlar özel bir gece olur: Dolunay, Fırtına, Kıvılcım gecesi, Ayaz.")],
 		[tr("Haftanın olayı"), tr("Her hafta herkese aynı bir olay: sert rüzgâr, bol kömür, ayaz ya da güve akını. Olay haftasında turlar daha çok Kor verir.")],
+		[tr("Kül'ün günlüğü"), tr("Her dünyaya ilk varışında Kül'ün günlüğüne bir sayfa eklenir (+30 Kor). Görevler ekranından oku.")],
 		[tr("Unvanlar"), tr("En uzun mesafen arttıkça unvanın yükselir: Köz, Alev, Ocak, Meşale… Her yeni unvan Kor verir.")],
 		[tr("Rekor hayaleti"), tr("Mavi soluk alev en iyi turun. Onunla yarış, geçersen yeni hayalet sen olursun.")],
 		[tr("Ateş serisi"), tr("Her gün oyunu aç, ödülü al. 7. gün yeni alev Şafak açılır. Bir gün kaçırırsan seri baştan başlar.")],

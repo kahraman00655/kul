@@ -278,7 +278,7 @@ func _ready() -> void:
 	banner_label = _make_label(40, HORIZONTAL_ALIGNMENT_CENTER)
 	banner_label.add_theme_font_override("font", FontBold)
 	banner_label.modulate.a = 0.0
-	power_label = _make_label(24, HORIZONTAL_ALIGNMENT_LEFT)
+	power_label = _make_label(22, HORIZONTAL_ALIGNMENT_CENTER)
 	power_label.add_theme_color_override("font_color", Color(0.75, 0.9, 1.0))
 	combo_label = _make_label(30, HORIZONTAL_ALIGNMENT_LEFT)
 	combo_label.add_theme_font_override("font", FontBold)
@@ -381,8 +381,9 @@ func _on_resize() -> void:
 	vignette.scale = Vector2(view.x / 256.0 * 1.5, view.y / 256.0 * 1.2)
 	red_vignette.position = view * 0.5
 	red_vignette.scale = Vector2(view.x / 256.0 * 1.25, view.y / 256.0 * 1.0)
-	power_label.position = Vector2(124, 86.0 + top_inset)
-	power_label.size.x = view.x - 300.0
+	# Skorun altında ortalı: uzun metinler skorla çakışmasın
+	power_label.position = Vector2(40, 168.0 + top_inset)
+	power_label.size.x = view.x - 80.0
 	combo_label.position = Vector2(124, 118.0 + top_inset)
 	combo_label.size.x = 300.0
 	for l: Label in [temp_label, score_label, center_label, hint_label, banner_label]:
@@ -421,6 +422,8 @@ func _on_theme_changed(theme_name: String) -> void:
 	banner_label.text = tr(theme_name)
 	if backdrop.theme_index == backdrop.FINAL_THEME:
 		banner_label.text = tr("Son bölüm: Kaynak\nİlk ateşin doğduğu yer. Dayan!")
+	if progress.unlock_page(backdrop.theme_index):
+		banner_label.text += "\n" + tr("Yeni günlük sayfası  +%d Kor") % ProgressScript.JOURNAL_KOR
 	var tw := create_tween()
 	tw.tween_property(banner_label, "modulate:a", 1.0, 0.4)
 	tw.tween_interval(1.4)
@@ -547,6 +550,7 @@ func _start() -> void:
 	fever_t = 0.0
 	fire.modulate = Color.WHITE
 	_pick_run_goal()
+	progress.unlock_page(0)
 	tut_seen = {}
 	tut_time = 0.0
 	death_cause = ""

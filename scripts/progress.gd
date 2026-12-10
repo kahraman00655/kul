@@ -83,6 +83,17 @@ const WEEK_EVENTS := [
 	{"name": "Ayaz haftası", "desc": "Daha hızlı soğursun ama yakıt daha çok ısıtır. Kor x1.5", "decay": 1.12, "heat": 1.15, "kor": 1.5},
 	{"name": "Güve haftası", "desc": "Engeller daha sık gelir. Kor x1.5", "hazard": 0.8, "kor": 1.5},
 ]
+## Kül'ün günlüğü: her dünyaya ilk varışta bir sayfa açılır (+30 Kor)
+const JOURNAL_KOR := 30
+const JOURNAL := [
+	"Uyandığımda ağaçların arasındaydım. Küçüktüm, titriyordum. Tek bildiğim, sönmemem gerektiğiydi.",
+	"Ağaçlar bitti, rüzgâr başladı. Otlar fısıldıyordu: daha uzağa git.",
+	"Gündüzün sıcağı geceye sızmıştı. Kumların altında eski ocakların izlerini gördüm.",
+	"Su her yerdeydi. Ama bataklığın gazı bile bir zamanlar ateşti, biliyordum.",
+	"Soğuk içime işledi. Zirvede, çok uzakta kırmızı bir ışık gördüm.",
+	"Burada bir zamanlar insanlar yaşamış. Ocakları sönmüş, ama duvarlar hâlâ isli.",
+	"Kırmızı ışık yaklaştı. Toprak sıcaktı. Eve yaklaşıyordum.",
+]
 ## Unvanlar: en uzun mesafeye göre. Yeni unvan bir kez Kor verir.
 const RANKS := [
 	{"m": 0, "name": "Kıvılcım", "kor": 0},
@@ -122,6 +133,7 @@ var settings := {"sound": true, "music": true, "vibration": true}
 var lang := "auto"
 var finale_done := false   # Kaynağa en az bir kez ulaşıldı   # "auto", "tr" ya da "en"
 var tutorial_done := false
+var journal: Array = []   # açılan günlük sayfaları (dünya sırası)
 var trail := 0             # seçili alev izi
 var trails_owned: Array = [0]
 var streak_day := 0        # serinin kaçıncı günü alındı (1..7)
@@ -173,6 +185,7 @@ func load_data() -> void:
 	for k in settings.keys():
 		settings[k] = bool(st.get(k, true))
 	tutorial_done = bool(cfg.get_value("settings", "tutorial_done", false))
+	journal = cfg.get_value("stats", "journal", [])
 	trail = int(cfg.get_value("look", "trail", 0))
 	trails_owned = cfg.get_value("look", "trails", [0])
 	if not trails_owned.has(trail):
@@ -208,6 +221,7 @@ func save() -> void:
 	cfg.set_value("tasks", "weekly", weekly)
 	cfg.set_value("settings", "values", settings)
 	cfg.set_value("settings", "tutorial_done", tutorial_done)
+	cfg.set_value("stats", "journal", journal)
 	cfg.set_value("look", "trail", trail)
 	cfg.set_value("look", "trails", trails_owned)
 	cfg.set_value("streak", "day", streak_day)
@@ -581,6 +595,17 @@ func _achieved_now(id: String, st: Dictionary) -> bool:
 		"source":
 			return bool(st.get("finale", false))
 	return false
+
+
+## Yeni günlük sayfası açıldıysa true (Kor verir)
+func unlock_page(i: int) -> bool:
+	if i < 0 or i >= JOURNAL.size() or journal.has(i):
+		return false
+	journal.append(i)
+	kor += JOURNAL_KOR
+	kor_lifetime += JOURNAL_KOR
+	save()
+	return true
 
 
 ## Alev izi al ya da seç

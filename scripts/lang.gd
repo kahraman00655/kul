@@ -349,6 +349,18 @@ const EN := {
 	"Bataklık gazı! Değersen patlar: ısıtır ama savurur": "Swamp gas! It bursts on touch: warms you but throws you",
 	"Bataklık gazı": "Swamp gas",
 	"Bataklık'ta yerden yeşil kabarcıklar yükselir. Değersen patlar: +14° ve +20 puan, ama seni yukarı ve yana savurur.": "In the Swamp green bubbles rise from the ground. Touch one and it bursts: +14° and +20 points, but it throws you up and sideways.",
+	"Uyandığımda ağaçların arasındaydım. Küçüktüm, titriyordum. Tek bildiğim, sönmemem gerektiğiydi.": "I woke among the trees. I was small and shivering. All I knew was that I must not go out.",
+	"Ağaçlar bitti, rüzgâr başladı. Otlar fısıldıyordu: daha uzağa git.": "The trees ended and the wind began. The grass whispered: go further.",
+	"Gündüzün sıcağı geceye sızmıştı. Kumların altında eski ocakların izlerini gördüm.": "The day's heat had leaked into the night. Under the sand I saw traces of old hearths.",
+	"Su her yerdeydi. Ama bataklığın gazı bile bir zamanlar ateşti, biliyordum.": "Water was everywhere. But even the swamp's gas was once fire, I knew.",
+	"Soğuk içime işledi. Zirvede, çok uzakta kırmızı bir ışık gördüm.": "The cold went right through me. From the peak I saw a red light, far away.",
+	"Burada bir zamanlar insanlar yaşamış. Ocakları sönmüş, ama duvarlar hâlâ isli.": "People once lived here. Their hearths are out, but the walls are still sooty.",
+	"Kırmızı ışık yaklaştı. Toprak sıcaktı. Eve yaklaşıyordum.": "The red light came closer. The earth was warm. I was nearly home.",
+	"Yeni günlük sayfası  +%d Kor": "New journal page  +%d Embers",
+	"Kül'ün günlüğü  %d / %d": "Ash's journal  %d / %d",
+	"%s: bu sayfa için oraya ulaş": "%s: reach it to unlock this page",
+	"Kül'ün günlüğü": "Ash's journal",
+	"Her dünyaya ilk varışında Kül'ün günlüğüne bir sayfa eklenir (+30 Kor). Görevler ekranından oku.": "Each time you reach a new world for the first time, a page is added to Ash's journal (+30 Embers). Read it on the Tasks screen.",
 }
 
 
