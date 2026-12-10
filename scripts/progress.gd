@@ -629,32 +629,32 @@ func unlock_page(i: int) -> bool:
 
 
 # ------------------------------------------------------------ reklam dengesi
-## Kurallar (hepsi birlikte):
-## - Yeni oyuncu ilk 5 turunda hiç reklam görmez (ne teklif ne ara reklam).
-## - Bir reklamdan sonra en az 3 tur reklamsız geçer.
-## - Ara reklam (zorunlu) en erken 4 turda bir ve en az 4 dakikada bir; kısa turlardan sonra
-##   (20 saniyeden kısa) gösterilmez; bir şey satın alan oyuncuya hiç gösterilmez.
-## - "Reklam izle, devam et" teklifi isteğe bağlıdır; o da 3 tur kuralına uyar.
-const AD_FREE_RUNS := 5
-const AD_GAP_RUNS := 3
-const INTER_GAP_RUNS := 4
-const INTER_GAP_SEC := 240
+## Kurallar (Ahmet, 2026-12-10):
+## - İlk 4 ölümde hiç reklam yok.
+## - Sonra her 2-3 ölümde bir ara reklam (2 ve 3 sırayla), iki reklam arası en az 30 sn.
+## - Satın alma yapan oyuncuya ara reklam yok.
+## - "Reklam izle, devam et" isteğe bağlı; 5. ölümden itibaren her turda bir kez sunulur.
+const AD_FREE_DEATHS := 4   # ilk 4 ölümde hiç reklam yok (Ahmet)
+const INTER_MIN_SEC := 30   # iki reklam arası en az 30 sn
+var inter_gap := 2          # sonraki ara reklama kaç ölüm var: 2 ya da 3, sırayla değişir
 
 
 func can_offer_revive_ad() -> bool:
-	return int(life["runs"]) >= AD_FREE_RUNS and runs_since_ad >= AD_GAP_RUNS
+	# Bu ölüm 5. ya da sonraki ölümse (life.runs henüz bu ölümü saymadı)
+	return int(life["runs"]) >= AD_FREE_DEATHS
 
 
-func should_show_interstitial(run_seconds: float) -> bool:
-	if paid or int(life["runs"]) < AD_FREE_RUNS or run_seconds < 20.0:
+func should_show_interstitial(_run_seconds: float) -> bool:
+	if paid or int(life["runs"]) <= AD_FREE_DEATHS:
 		return false
-	if runs_since_ad < INTER_GAP_RUNS:
+	if runs_since_ad < inter_gap:
 		return false
-	return int(Time.get_unix_time_from_system()) - last_ad_unix >= INTER_GAP_SEC
+	return int(Time.get_unix_time_from_system()) - last_ad_unix >= INTER_MIN_SEC
 
 
 func ad_shown() -> void:
 	runs_since_ad = 0
+	inter_gap = 3 if inter_gap == 2 else 2
 	last_ad_unix = int(Time.get_unix_time_from_system())
 	save()
 

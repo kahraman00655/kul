@@ -1082,7 +1082,6 @@ func _on_ad_finished(placement: String, rewarded: bool) -> void:
 				_enter_ready()
 	elif placement == "kor" and rewarded:
 		progress.reward_kor_ad()
-		progress.ad_shown()
 		menu.refresh()
 		_refresh_ready_text()
 
