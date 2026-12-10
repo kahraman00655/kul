@@ -383,6 +383,23 @@ const EN := {
 	"Yeni hamle: sağa hızlı kaydır, atıl!\nIsı harcar, kısa süre buzdan etkilenmezsin": "New move: swipe right fast to dash!\nCosts heat, briefly immune to ice",
 	"Atılma": "Dash",
 	"Sağa hızlı kaydır: ileri doğru atılırsın. 5° ısı harcar, 0.3 saniye buz, güve ve sarkıttan etkilenmezsin. Saniyede bir kullanılabilir.": "Swipe right fast to dash forward. Costs 5° of heat; for 0.3 seconds ice, moths and icicles can't hurt you. Usable once per second.",
+	"Karanlık kovalıyor!\nSağa atılarak önünde kal": "The dark is chasing you!\nDash right to stay ahead",
+	"Kaçtın! +%d": "Escaped! +%d",
+	"Kurtuldun +%d": "Survived +%d",
+	"Karanlık cephesi": "Dark front",
+	"250 m'den sonra ara sıra soldan kara bir duvar gelir. İçinde kalırsan hızla soğursun. Sağa atılarak önünde kal; hiç değmeden kaçarsan +80 puan.": "After 250 m a black wall sometimes rolls in from the left. Inside it you cool fast. Dash right to stay ahead; escape untouched for +80 points.",
+	"Yol ikiye ayrılıyor!\nÜstü zengin ama tehlikeli, altı güvenli": "The path splits!\nTop is rich but dangerous, bottom is safe",
+	"Yol seçimi": "Path choice",
+	"Ara sıra dikenli bir dal yolu ikiye böler. Üstte kömür ve kuru odun ama buz kristali var, altta sıradan odun. Dala değersen -10° ve seker.": "Sometimes a thorny branch splits the path. Above: coal and dry wood but an ice crystal. Below: plain wood. Touch the branch for -10° and a bounce.",
+	"Atlattın! +40": "You made it! +40",
+	"Kıvılcım yağmuru!\nDüşen yaprakları kap": "Spark shower!\nCatch the falling leaves",
+	"Hortum!\nRüzgâr seni aşağı yukarı savuruyor": "Twister!\nThe wind throws you up and down",
+	"Kum fırtınası!\nGörüş azaldı, rüzgâr seni geri itiyor": "Sandstorm!\nLow visibility, the wind pushes you back",
+	"Sis çöktü!\nAteş böceklerini izle": "Fog rolls in!\nFollow the fireflies",
+	"Çığ!\nBuz sarkıtları peş peşe düşüyor": "Avalanche!\nIcicles fall one after another",
+	"Harabe çöküyor!\nTaşların altından çekil": "The ruins are collapsing!\nGet out from under the stones",
+	"Biyom olayları": "World events",
+	"Her dünyada bir kez büyük bir an yaşanır: Orman'da kıvılcım yağmuru, Bozkır'da hortum, Çöl'de kum fırtınası, Bataklık'ta sis, Karlı Dağ'da çığ, Harabe'de çöküş. Atlatırsan +40 puan.": "Each world has one big moment: a spark shower in the Forest, a twister in the Steppe, a sandstorm in the Desert, fog in the Swamp, an avalanche on the Snowy Peak, a collapse in the Ruins. Survive it for +40 points.",
 }
 
 

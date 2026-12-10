@@ -24,6 +24,7 @@ const CampfireScript := preload("res://scripts/campfire.gd")
 const RecordFlagScript := preload("res://scripts/recordflag.gd")
 const TrailScript := preload("res://scripts/trail.gd")
 const BeaconScript := preload("res://scripts/beacon.gd")
+const ChaseScript := preload("res://scripts/chase.gd")
 
 const CAMP_FIRST_M := 300.0       # ilk kamp ateşi
 const CAMP_EVERY_M := 400.0       # sonra her 400 m'de bir
@@ -103,6 +104,27 @@ var thermal_announced := false
 var gas_announced := false
 var lantern_announced := false
 var dash_announced := false
+## Kovalamaca: soldan gelen karanlık cephesi
+var chase: ChaseScript
+var chase_t := 0.0
+var chase_timer := 45.0
+var chase_hit := false
+## Yol seçimi: dikenli dal yolu ikiye böler
+var split_timer := 30.0
+## Biyom olayları: her dünyada bir kez büyük bir an (kum fırtınası, çığ, sis…)
+var event_overlay: ColorRect
+var bev_name := ""
+var bev_t := 0.0
+var bev_at := -1.0
+var bev_tick := 0.0
+var bev_wind := Vector2.ZERO
+const BEV_LEN := {"sand": 7.0, "avalanche": 6.0, "fog": 8.0, "sparkfall": 6.0, "twister": 6.0, "rubble": 6.0}
+var split_announced := false
+const SPLIT_START_M := 150.0
+const LEDGE_HIT := 10.0
+const CHASE_START_M := 250.0
+const CHASE_LEN := 9.0
+const CHASE_COLD := 18.0
 ## Atılma: sağa kaydırınca kısa, hızlı hamle; ısı harcar, kısa süre engellerden etkilenmez
 var _press_pos := Vector2.ZERO
 var _press_ms := 0
@@ -279,6 +301,11 @@ func _ready() -> void:
 	vt.height = 256
 	vignette.texture = vt
 	ui_layer.add_child(vignette)
+	# Biyom olayı renk katmanı (kum, sis…)
+	event_overlay = ColorRect.new()
+	event_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	event_overlay.color = Color(0, 0, 0, 0)
+	ui_layer.add_child(event_overlay)
 	# Düşük sıcaklık uyarısı: kırmızı kenar
 	red_vignette = Sprite2D.new()
 	red_vignette.texture = vt
@@ -304,6 +331,9 @@ func _ready() -> void:
 	combo_label = _make_label(30, HORIZONTAL_ALIGNMENT_LEFT)
 	combo_label.add_theme_font_override("font", FontBold)
 	combo_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
+	chase = ChaseScript.new()
+	world.add_child(chase)
+	chase.z_index = 5
 	gust = GustScript.new()
 	ui_layer.add_child(gust)
 	trail = TrailScript.new()
@@ -446,6 +476,7 @@ func _on_theme_changed(theme_name: String) -> void:
 	banner_label.text = tr(theme_name)
 	if backdrop.theme_index == backdrop.FINAL_THEME:
 		banner_label.text = tr("Son bölüm: Kaynak\nİlk ateşin doğduğu yer. Dayan!")
+	bev_at = float(backdrop.theme_index) * backdrop.THEME_LENGTH + randf_range(90.0, 200.0)
 	if progress.unlock_page(backdrop.theme_index):
 		banner_label.text += "\n" + tr("Yeni günlük sayfası  +%d Kor") % ProgressScript.JOURNAL_KOR
 	var tw := create_tween()
@@ -484,6 +515,10 @@ func _enter_ready() -> void:
 	beacons.clear()
 	beacon_timer = 8.0
 	light_chain = 0
+	if chase != null:
+		chase.edge_x = -200.0
+		chase_t = 0.0
+	_end_biome_event()
 	if gust != null:
 		gust.strength = 0.0
 	for w in woods:
@@ -578,6 +613,12 @@ func _start() -> void:
 	pw_time = {"shield": 0.0, "magnet": 0.0, "slow": 0.0}
 	resin_timer = 0.0
 	fever_t = 0.0
+	chase_t = 0.0
+	_end_biome_event()
+	bev_at = randf_range(110.0, 200.0)
+	split_timer = randf_range(20.0, 35.0)
+	chase_timer = randf_range(35.0, 55.0)
+	chase.edge_x = -200.0
 	dash_t = 0.0
 	dash_cd = 0.0
 	fire.modulate = Color.WHITE
@@ -594,6 +635,10 @@ func _start() -> void:
 	beacons.clear()
 	beacon_timer = 8.0
 	light_chain = 0
+	if chase != null:
+		chase.edge_x = -200.0
+		chase_t = 0.0
+	_end_biome_event()
 	next_camp_m = CAMP_FIRST_M
 	run_start_best_m = progress.best_m
 	ghost.begin()
@@ -1167,7 +1212,7 @@ func _autoplay_step() -> void:
 			_on_press()
 			_on_release()
 		State.PLAYING:
-			if randf() < 0.01:
+			if randf() < 0.01 or (chase_t > 0.0 and fire.position.x < chase.edge_x + 90.0):
 				_dash()
 			if fire.position.y > view.y * 0.55 and vel.y > 0.0:
 				_on_press()
@@ -1282,6 +1327,19 @@ func _update_play(delta: float) -> void:
 		match h.kind:
 			HazardScript.Kind.RAIN:
 				in_rain = true
+			HazardScript.Kind.LEDGE:
+				# Dikenli dala çarpınca geri seker
+				if h.used:
+					continue
+				h.used = true
+				temp -= LEDGE_HIT
+				vel.y = -420.0 if fire.position.y < h.position.y else 380.0
+				shake = 0.6
+				hud.flash = 1.0
+				_popup(fire.position, "-%d°" % int(LEDGE_HIT), Color(1.0, 0.6, 0.5))
+				_burst(fire.position, Color(0.6, 0.4, 0.3, 0.9), 18, 200.0)
+				sfx.play("hiss", -4.0)
+				_vibrate(50)
 			HazardScript.Kind.GAS:
 				h.used = true
 				temp = minf(temp_max, temp + GAS_HEAT)
@@ -1337,7 +1395,7 @@ func _update_play(delta: float) -> void:
 				sfx.play("hiss", -4.0)
 				_vibrate(60)
 	# Rüzgâr aniden değil, birkaç karede bastırır
-	wind_target += _update_gust(delta)
+	wind_target += _update_gust(delta) + bev_wind
 	wind_now = wind_now.lerp(wind_target, minf(1.0, delta * 5.0))
 	vel += wind_now * delta
 	fire.wind = wind_now
@@ -1392,6 +1450,9 @@ func _update_play(delta: float) -> void:
 	_collide()
 	_update_landmarks()
 	_update_beacons(delta)
+	_update_chase(delta)
+	_update_split(delta)
+	_update_biome_event(delta)
 	_update_run_goal()
 	ghost.step(delta, meters, fire.position.y, fire_home_x, PX_PER_METER)
 	trail.feed(delta, fire.position)
@@ -1889,6 +1950,145 @@ func _newbie_mult() -> float:
 	if runs >= 3 or daily_run:
 		return 1.0
 	return 0.7 + runs * 0.1
+
+
+func _update_biome_event(delta: float) -> void:
+	event_overlay.size = view
+	if bev_name == "":
+		if bev_at > 0.0 and meters >= bev_at and chase_t <= 0.0 and backdrop.theme_index != backdrop.FINAL_THEME:
+			bev_at = -1.0
+			_start_biome_event()
+		return
+	bev_t -= delta
+	bev_tick -= delta
+	var total: float = BEV_LEN[bev_name]
+	var k := 1.0 - bev_t / total
+	var fade := clampf(minf(k * 5.0, (1.0 - k) * 5.0), 0.0, 1.0)
+	match bev_name:
+		"sand":
+			event_overlay.color = Color(0.62, 0.45, 0.25, 0.38 * fade)
+			bev_wind = Vector2(-520.0, sin(k * 20.0) * 160.0) * fade
+		"fog":
+			event_overlay.color = Color(0.55, 0.6, 0.6, 0.5 * fade)
+		"twister":
+			bev_wind = Vector2(0.0, sin(k * 16.0) * 900.0) * fade
+		"avalanche", "rubble":
+			event_overlay.color = Color(0.8, 0.88, 1.0, 0.12 * fade) if bev_name == "avalanche" else Color(0.3, 0.2, 0.15, 0.15 * fade)
+			if bev_tick <= 0.0 and bev_t > 1.2:
+				bev_tick = 0.9
+				var h: HazardScript = HazardScript.new()
+				hazard_layer.add_child(h)
+				h.position.x = fire_home_x + speed * (HazardScript.ICICLE_WARN + 0.35) * randf_range(0.6, 1.4) + randf_range(-80.0, 80.0)
+				h.setup_icicle(150.0, ground_y)
+				hazards.append(h)
+				shake = maxf(shake, 0.3)
+		"sparkfall":
+			event_overlay.color = Color(1.0, 0.5, 0.2, 0.08 * fade)
+			if bev_tick <= 0.0:
+				bev_tick = 0.45
+				_add_wood(randf_range(view.x * 0.4, view.x + 60.0), randf_range(170.0, 260.0), WoodScript.Fuel.LEAF)
+	if bev_t <= 0.0:
+		_end_biome_event()
+		stats["events"] = int(stats.get("events", 0)) + 1
+		bonus += 40
+		_popup(fire.position + Vector2(-70, -150), tr("Atlattın! +40"), Color(1.0, 0.9, 0.6))
+
+
+func _start_biome_event() -> void:
+	var names := {"Orman": "sparkfall", "Bozkır": "twister", "Çöl": "sand", "Bataklık": "fog", "Karlı Dağ": "avalanche", "Harabe": "rubble"}
+	var th_name: String = backdrop.current()["name"]
+	if not names.has(th_name):
+		return
+	bev_name = names[th_name]
+	bev_t = BEV_LEN[bev_name]
+	bev_tick = 0.5
+	var titles := {"sparkfall": tr("Kıvılcım yağmuru!\nDüşen yaprakları kap"), "twister": tr("Hortum!\nRüzgâr seni aşağı yukarı savuruyor"), "sand": tr("Kum fırtınası!\nGörüş azaldı, rüzgâr seni geri itiyor"), "fog": tr("Sis çöktü!\nAteş böceklerini izle"), "avalanche": tr("Çığ!\nBuz sarkıtları peş peşe düşüyor"), "rubble": tr("Harabe çöküyor!\nTaşların altından çekil")}
+	_show_banner(titles[bev_name])
+	sfx.play("die", -10.0, 0.0)
+	_vibrate(80)
+	shake = maxf(shake, 0.6)
+	if bev_name == "fog":
+		var cy := randf_range(320.0, ground_y - 320.0)
+		for i in 6:
+			_add_wood(view.x + 60.0 + i * 70.0, cy + sin(i * 1.3) * 90.0, WoodScript.Fuel.FIREFLY)
+	crashlog.note("biyom olayı " + bev_name)
+
+
+func _end_biome_event() -> void:
+	bev_name = ""
+	bev_t = 0.0
+	bev_wind = Vector2.ZERO
+	if event_overlay != null:
+		event_overlay.color = Color(0, 0, 0, 0)
+
+
+func _update_split(delta: float) -> void:
+	if meters < SPLIT_START_M or chase_t > 0.0:
+		return
+	split_timer -= delta
+	if split_timer > 0.0:
+		return
+	split_timer = randf_range(40.0, 65.0)
+	var w := 640.0
+	var y := randf_range(view.y * 0.42, view.y * 0.55)
+	var x := view.x + 60.0
+	var h: HazardScript = HazardScript.new()
+	hazard_layer.add_child(h)
+	h.position.x = x
+	h.setup_ledge(y, w)
+	hazards.append(h)
+	# Üst: kömür ve kuru odun, ama buz kristali; alt: sıradan odun, güvenli
+	_add_wood(x + 120.0, y - 140.0, WoodScript.Fuel.DRY)
+	_add_wood(x + 340.0, y - 170.0, WoodScript.Fuel.COAL)
+	_add_wood(x + 560.0, y - 140.0, WoodScript.Fuel.DRY)
+	var c: HazardScript = HazardScript.new()
+	hazard_layer.add_child(c)
+	c.position.x = x + 450.0
+	c.setup_cold(y - 230.0)
+	hazards.append(c)
+	_add_wood(x + 160.0, y + 160.0, WoodScript.Fuel.NORMAL)
+	_add_wood(x + 460.0, y + 170.0, WoodScript.Fuel.NORMAL)
+	spawn_timer = maxf(spawn_timer, w / maxf(speed, 1.0))
+	hazard_timer = maxf(hazard_timer, w / maxf(speed, 1.0))
+	if not split_announced:
+		split_announced = true
+		_show_banner(tr("Yol ikiye ayrılıyor!\nÜstü zengin ama tehlikeli, altı güvenli"))
+
+
+func _update_chase(delta: float) -> void:
+	chase.height = view.y
+	if chase_t <= 0.0:
+		if meters > CHASE_START_M:
+			chase_timer -= delta
+			if chase_timer <= 0.0:
+				chase_t = CHASE_LEN
+				chase_hit = false
+				_show_banner(tr("Karanlık kovalıyor!\nSağa atılarak önünde kal"))
+				sfx.play("die", -12.0, 0.0)
+				_vibrate(60)
+		return
+	chase_t -= delta
+	var k := 1.0 - chase_t / CHASE_LEN
+	var peak := fire_home_x + 40.0
+	if k < 0.4:
+		chase.edge_x = lerpf(-200.0, peak, k / 0.4)
+	elif k < 0.75:
+		chase.edge_x = peak + sin((k - 0.4) * 30.0) * 25.0
+	else:
+		chase.edge_x = lerpf(peak, -260.0, (k - 0.75) / 0.25)
+	if fire.position.x < chase.edge_x + 30.0:
+		chase_hit = true
+		temp -= CHASE_COLD * delta
+		hud.flash = maxf(hud.flash, 0.4)
+		shake = maxf(shake, 0.25)
+	if chase_t <= 0.0:
+		chase.edge_x = -200.0
+		chase_timer = randf_range(55.0, 85.0)
+		stats["chase"] = int(stats.get("chase", 0)) + 1
+		var pts := 30 if chase_hit else 80
+		bonus += pts
+		_popup(fire.position + Vector2(-80, -150), (tr("Kaçtın! +%d") if not chase_hit else tr("Kurtuldun +%d")) % pts, Color(0.85, 0.75, 1.0))
+		sfx.play("fever", -6.0, 0.0)
 
 
 func _dash() -> void:

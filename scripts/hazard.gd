@@ -1,7 +1,7 @@
 extends Node2D
 ## Sağdan gelen engel bölgeleri: yağmur, rüzgâr, soğuk hava akımı.
 
-enum Kind { RAIN, WIND, COLD, MOTH, ICICLE, THERMAL, GAS }
+enum Kind { RAIN, WIND, COLD, MOTH, ICICLE, THERMAL, GAS, LEDGE }
 
 var kind: Kind = Kind.RAIN
 ## RAIN/WIND için bölge genişliği
@@ -64,6 +64,16 @@ func setup_gas(ground_y: float) -> void:
 	_t = randf() * TAU
 
 
+## Dikenli dal: yolu ikiye böler (üst riskli, alt güvenli). Değersen sekersin ve soğursun.
+func setup_ledge(y: float, w: float) -> void:
+	kind = Kind.LEDGE
+	width = w
+	position.y = y
+	_seeds.clear()
+	for i in 40:
+		_seeds.append(randf())
+
+
 func setup_cold(y: float) -> void:
 	kind = Kind.COLD
 	_base_y = y
@@ -73,6 +83,8 @@ func setup_cold(y: float) -> void:
 
 ## Ateş bu bölgenin içinde mi? (global x/y, dünya koordinatı)
 func contains(p: Vector2) -> bool:
+	if kind == Kind.LEDGE:
+		return p.x > position.x and p.x < position.x + width and absf(p.y - position.y) < 30.0
 	if kind == Kind.ICICLE:
 		return not used and _t > ICICLE_WARN and absf(p.x - position.x) < radius + 14.0 and absf(p.y - (position.y - 30.0)) < 52.0
 	if kind == Kind.COLD or kind == Kind.MOTH or kind == Kind.GAS:
@@ -116,6 +128,8 @@ func _draw() -> void:
 			_draw_thermal()
 		Kind.GAS:
 			_draw_gas()
+		Kind.LEDGE:
+			_draw_ledge()
 
 
 func _draw_rain() -> void:
@@ -246,3 +260,20 @@ func _draw_gas() -> void:
 	for i in 3:
 		var a := _t * 1.5 + i * 2.1
 		draw_circle(Vector2(cos(a) * (r + 12.0), sin(a) * 8.0 + r * 0.6), 4.0, Color(0.6, 1.0, 0.5, 0.35))
+
+
+func _draw_ledge() -> void:
+	var dark := Color(0.16, 0.11, 0.08)
+	var hi := Color(0.45, 0.3, 0.2)
+	draw_rect(Rect2(0, -9, width, 18), dark)
+	draw_line(Vector2(0, -6), Vector2(width, -6), hi, 2.0)
+	# Dikenler, alttan ve üstten
+	for i in 40:
+		var x := _seeds[i] * width
+		var up := 1.0 if i % 2 == 0 else -1.0
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 6, up * 8.0), Vector2(x + 6, up * 8.0), Vector2(x + 2, up * 24.0)]), dark)
+	# Uçlarda sarmaşık yaprakları
+	for e in [0.0, width]:
+		draw_circle(Vector2(e, 0), 14.0, Color(0.2, 0.3, 0.15))
+	# Kırmızımsı uyarı parıltısı
+	draw_rect(Rect2(0, -14, width, 28), Color(1.0, 0.3, 0.2, 0.05 + 0.04 * sin(_t * 4.0)))
