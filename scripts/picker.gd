@@ -68,6 +68,8 @@ func _draw() -> void:
 				label = tr("Anı %d") % ms
 			elif i == ProgressScript.STREAK_SKIN:
 				label = tr("7. gün")
+			elif i == ProgressScript.XMAS_SKIN:
+				label = tr("%d hediye") % ProgressScript.XMAS_GIFTS
 			elif i == ProgressScript.STAR_SKIN:
 				label = tr("%d yıldız") % ProgressScript.STAR_SKIN_AT
 			else:

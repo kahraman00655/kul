@@ -20,6 +20,10 @@ const INFO := {
 }
 
 var fuel: Fuel = Fuel.NORMAL
+## Yılbaşı etkinliği: hediye kutusu görünümlü yakıt (+Kor)
+var gift := false
+## Ayarlar > Yüksek kontrast: parıltı daha belirgin
+static var contrast := false
 ## Eski kodla uyum: ıslak mı?
 var wet: bool:
 	get:
@@ -121,8 +125,11 @@ func _draw() -> void:
 	var g := glow_color()
 	var pulse := 0.6 + 0.4 * sin(_bob_phase * 2.0)
 	var gr := 0.45 if fuel == Fuel.FIREFLY else 1.0
+	var ca := 1.8 if contrast else 1.0
 	for i in 4:
-		draw_circle(Vector2.ZERO, (30.0 + i * 9.0) * gr, Color(g, (0.11 - i * 0.02) * (0.7 + pulse * 0.5)))
+		draw_circle(Vector2.ZERO, (30.0 + i * 9.0) * gr, Color(g, (0.11 - i * 0.02) * (0.7 + pulse * 0.5) * ca))
+	if contrast:
+		draw_arc(Vector2.ZERO, 46.0 * gr, 0.0, TAU, 36, Color(1, 1, 1, 0.75), 3.0)
 	# Yağmur ve rüzgârda da seçilsin diye ince, nabız gibi atan halka
 	draw_arc(Vector2.ZERO, (40.0 + pulse * 4.0) * gr, 0.0, TAU, 36, Color(g, 0.22 + 0.2 * pulse), 2.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -143,6 +150,15 @@ func _draw() -> void:
 			_draw_chest(pulse)
 		_:
 			_draw_log()
+	if gift:
+		# Hediye kutusu: dönmeyen kırmızı kutu, sarı kurdele
+		draw_set_transform(Vector2.ZERO, -rotation, Vector2.ONE)
+		draw_rect(Rect2(-20, -16, 40, 32), Color(0.85, 0.12, 0.15))
+		draw_rect(Rect2(-22, -20, 44, 8), Color(0.95, 0.2, 0.2))
+		draw_rect(Rect2(-4, -20, 8, 36), Color(1.0, 0.85, 0.3))
+		draw_circle(Vector2(-7, -23), 6.0, Color(1.0, 0.85, 0.3))
+		draw_circle(Vector2(7, -23), 6.0, Color(1.0, 0.85, 0.3))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_log() -> void:

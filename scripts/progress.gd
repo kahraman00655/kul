@@ -13,6 +13,7 @@ const UPGRADES := [
 	{"id": "reach", "name": "Toplama alanı", "desc": "Her seviye yakıt toplama mesafesini %12 büyütür", "base": 50},
 	{"id": "sight", "name": "Karanlıkta görüş", "desc": "Her seviye karanlığın çevreni daraltmasını azaltır", "base": 55},
 	{"id": "power", "name": "Uzun güç", "desc": "Her seviye güçlendiricilerin süresini %15 uzatır", "base": 55},
+	{"id": "buddy", "name": "Kıvılcım yoldaşı", "desc": "Yanında uçan kıvılcım yakındaki odunu sana getirir. Her seviye daha sık ve daha uzaktan", "base": 70},
 ]
 const MAX_LEVEL := 5
 
@@ -121,6 +122,23 @@ const STAR_TRAIL := 5       # "Yıldız yolu" izi
 const STAR_TRAIL_AT := 18
 const WORLD_START_KOR := 50 # dünyadan başlama: dünya sırası x 50 Kor
 const CHEST_EVERY := 3      # her 3 turda bir ücretsiz sandık
+## Alev yetenekleri: her alevin küçük bir özelliği (FireScript.SKINS sırasıyla)
+const PERKS := [
+	"Dengeli alev, özel yeteneği yok",
+	"Turdan %10 fazla Kor",
+	"Yağmurda %30 daha az söner",
+	"Atılma 2° daha ucuz",
+	"Seri süresi 0.4 sn daha uzun",
+	"Güçlendiriciler %25 daha uzun sürer",
+	"Tura %10 daha sıcak başlar",
+	"Yakıtlar %8 daha fazla ısıtır",
+	"Soğuk darbeler %15 daha hafif",
+]
+## Yılbaşı etkinliği: 20 Aralık - 6 Ocak
+const XMAS_SKIN := 8
+const XMAS_GIFTS := 25
+const GIFT_KOR := 3
+static var force_xmas := false
 const WEEKLY_REWARD := 200
 
 var best := 0
@@ -131,7 +149,7 @@ const DAILY_RUN_REWARD := 50
 var skin := 0
 var kor := 0
 var kor_lifetime := 0
-var levels := {"start": 0, "decay": 0, "wood": 0, "wind": 0, "reach": 0, "sight": 0, "power": 0}
+var levels := {"start": 0, "decay": 0, "wood": 0, "wind": 0, "reach": 0, "sight": 0, "power": 0, "buddy": 0}
 var skins_owned: Array = [0]
 var companion := 0          # seçili eşlikçi ateş ruhu (companion.gd)
 var daily := {"key": "", "progress": 0, "done": false}
@@ -143,7 +161,7 @@ var pass_premium := false
 var pass_claimed_free: Array = []
 var pass_claimed_prem: Array = []
 var ad_day := ""
-var settings := {"sound": true, "music": true, "vibration": true}
+var settings := {"sound": true, "music": true, "vibration": true, "shake": true, "battery": false, "contrast": false, "left": false}
 ## Ses seviyeleri (0..1): müzik ve efektler ayrı
 var vol_music := 0.8
 var vol_sfx := 1.0
@@ -164,6 +182,11 @@ var life := {"runs": 0, "fuel": 0, "coal": 0, "powers": 0}
 var top_scores: Array = []   # [{"score": int, "meters": int, "date": String}]
 var ads_today := 0
 var stars: Array = []      # "2a", "2b", "2c" ...
+var rate_state := 0        # 0: puan istenmedi, 1: "sonra" dendi, 2: puan sayfası açıldı
+var xmas_gifts := 0        # Yılbaşı etkinliğinde toplanan hediye
+var endless_best := 0      # Sonsuz gece: tüm zamanların en iyisi (m)
+var endless_week := -1     # haftalık rekorun haftası
+var endless_week_best := 0
 var chest_runs := 0        # son sandıktan bu yana biten tur
 
 
@@ -207,7 +230,7 @@ func load_data() -> void:
 		skins_owned.append(PREMIUM_SKIN)
 	var st: Dictionary = cfg.get_value("settings", "values", settings)
 	for k in settings.keys():
-		settings[k] = bool(st.get(k, true))
+		settings[k] = bool(st.get(k, settings[k]))
 	tutorial_done = bool(cfg.get_value("settings", "tutorial_done", false))
 	vol_music = clampf(float(cfg.get_value("settings", "vol_music", 0.8)), 0.0, 1.0)
 	vol_sfx = clampf(float(cfg.get_value("settings", "vol_sfx", 1.0)), 0.0, 1.0)
@@ -224,6 +247,12 @@ func load_data() -> void:
 	lang = str(cfg.get_value("settings", "lang", "auto"))
 	finale_done = bool(cfg.get_value("score", "finale_done", false))
 	stars = cfg.get_value("stats", "stars", [])
+	rate_state = int(cfg.get_value("stats", "rate", 0))
+	rate_later_run = int(cfg.get_value("stats", "rate_later", 0))
+	xmas_gifts = int(cfg.get_value("event", "xmas_gifts", 0))
+	endless_best = int(cfg.get_value("endless", "best", 0))
+	endless_week = int(cfg.get_value("endless", "week", -1))
+	endless_week_best = int(cfg.get_value("endless", "week_best", 0))
 	chest_runs = int(cfg.get_value("chest", "runs", 0))
 	achieved = cfg.get_value("stats", "achieved", [])
 	var lf: Dictionary = cfg.get_value("stats", "life", life)
@@ -266,6 +295,12 @@ func save() -> void:
 	cfg.set_value("settings", "lang", lang)
 	cfg.set_value("score", "finale_done", finale_done)
 	cfg.set_value("stats", "stars", stars)
+	cfg.set_value("stats", "rate", rate_state)
+	cfg.set_value("stats", "rate_later", rate_later_run)
+	cfg.set_value("event", "xmas_gifts", xmas_gifts)
+	cfg.set_value("endless", "best", endless_best)
+	cfg.set_value("endless", "week", endless_week)
+	cfg.set_value("endless", "week_best", endless_week_best)
 	cfg.set_value("chest", "runs", chest_runs)
 	cfg.set_value("stats", "achieved", achieved)
 	cfg.set_value("stats", "life", life)
@@ -288,7 +323,7 @@ func kor_level() -> int:
 
 
 func kor_for_run(score: int) -> int:
-	return int(score / 8.0 * float(week_event().get("kor", 1.0)))
+	return int(score / 8.0 * float(week_event().get("kor", 1.0)) * (1.1 if skin == 1 else 1.0))
 
 
 static func week_index() -> int:
@@ -347,7 +382,7 @@ func max_temp() -> float:
 
 
 func power_mult() -> float:
-	return 1.0 + level("power") * 0.15
+	return (1.0 + level("power") * 0.15) * (1.25 if skin == 5 else 1.0)
 
 
 func decay_mult() -> float:
@@ -916,4 +951,62 @@ func chest_tick() -> String:
 		out = tr("+%d Kor") % k
 	save()
 	return out
+
+
+# ------------------------------------------------------------ Yılbaşı etkinliği
+
+static func xmas_on() -> bool:
+	if force_xmas:
+		return true
+	var d := Time.get_date_dict_from_system()
+	return (int(d["month"]) == 12 and int(d["day"]) >= 20) or (int(d["month"]) == 1 and int(d["day"]) <= 6)
+
+
+## Hediye toplandı: Kor verir, 25'te Yılbaşı alevini açar (açıldıysa satırı döner)
+func add_gift() -> String:
+	xmas_gifts += 1
+	kor += GIFT_KOR
+	kor_lifetime += GIFT_KOR
+	var line := ""
+	if xmas_gifts >= XMAS_GIFTS and not skins_owned.has(XMAS_SKIN):
+		skins_owned.append(XMAS_SKIN)
+		line = tr("Yılbaşı alevi açıldı!")
+	save()
+	return line
+
+
+# ------------------------------------------------------------ puanlama
+
+## Rekor kırınca bir kez puan iste; "sonra" denirse 8 tur sonra bir kez daha
+func should_ask_rate(new_best: bool) -> bool:
+	if not new_best or int(life["runs"]) < 5:
+		return false
+	if rate_state == 0:
+		return true
+	return rate_state == 1 and int(life["runs"]) >= rate_later_run + 8
+
+
+var rate_later_run := 0
+
+
+# ------------------------------------------------------------ Sonsuz gece
+
+func endless_week_value() -> int:
+	return endless_week_best if endless_week == week_index() else 0
+
+
+## Sonsuz gece turu bitti: rekor satırını döner
+func finish_endless(m: int) -> String:
+	var line := ""
+	if endless_week != week_index():
+		endless_week = week_index()
+		endless_week_best = 0
+	if m > endless_week_best:
+		endless_week_best = m
+		line = tr("Haftanın Sonsuz gece rekoru: %d m") % m
+	if m > endless_best:
+		endless_best = m
+		line = tr("Sonsuz gece rekoru: %d m!") % m
+	save()
+	return line
 

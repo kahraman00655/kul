@@ -83,15 +83,19 @@ func _process(delta: float) -> bool:
 			for i in C.SPIRITS.size():
 				_check(m.LangScript.EN.has(C.SPIRITS[i]["name"]), "çeviri eksik: " + C.SPIRITS[i]["name"])
 			_check(m.companion != null and m.companion.is_inside_tree(), "eşlikçi ruh sahnede yok")
-			# Dünya sonu sınavı: 230. metrede başlar, üç halkadan geçince Kor
-			m.meters = 1430.0
+			# Dünya sonu sınavı: patron anıyla birlikte başlar, üç halkadan geçince Kor
+			m.meters = 1440.0
 			phase = 1
 			t = 0.0
 		1:
 			m.temp = 80.0
-			if not m.trial.active and t < 0.5:
+			m.bev_t = 0.0
+			m.chase_t = 0.0
+			m.chase_warn = 0.0
+			if not m.trial.active and t < 4.0:
 				return false
 			_check(m.trial.active and m.trial.world == 4, "Karlı Dağ sınavı başlamadı")
+			_check(m.boss_t > 0.0, "sınav patron anı dışında başladı")
 			kor0 = m.progress.kor
 			# Alevi halkaların üstüne taşı: her karede sıradaki halkaya ışınla
 			phase = 2

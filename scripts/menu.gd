@@ -9,6 +9,8 @@ signal daily_pressed  # "Günün turu" düğmesi
 signal world_pressed(w: int, by_ad: bool)  # Dünyalar panelinden "buradan başla"
 signal play_pressed  # büyük OYNA düğmesi
 signal companion_changed(i: int)
+signal rate_pressed  # Daha fazla > Oyunu puanla
+signal endless_pressed  # Daha fazla > Sonsuz gece
 signal skin_pressed(i: int)  # Koleksiyon panelinde alev seçimi
 
 const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
@@ -210,7 +212,7 @@ func _build_collection() -> void:
 	_box.add_child(_label(tr("Koleksiyon"), 52, INK, true))
 	_box.add_child(_label(tr("Alevler: %d/%d") % [progress.skins_owned.size(), FireScriptRef.SKINS.size()], 28, EMBER))
 	_picker = PickerScript.new()
-	_picker.slot = 76.0
+	_picker.slot = minf(76.0, 600.0 / float(FireScriptRef.SKINS.size()))
 	_picker.owned = progress.skins_owned
 	_picker.selected = progress.skin
 	_picker.custom_minimum_size = Vector2(0, 170)
@@ -221,9 +223,17 @@ func _build_collection() -> void:
 			if i >= 0:
 				skin_pressed.emit(i)
 				if _picker != null and is_instance_valid(_picker):
-					_picker.selected = progress.skin)
+					_picker.selected = progress.skin
+				var pl := _box.get_node_or_null("Perk") as Label
+				if pl != null:
+					pl.text = tr("Yetenek") + ": " + tr(ProgressScript.PERKS[clampi(progress.skin, 0, ProgressScript.PERKS.size() - 1)]))
 	_box.add_child(_picker)
 	_picker.mouse_filter = Control.MOUSE_FILTER_STOP  # picker kendi _ready'sinde IGNORE yapıyor
+	var pk := clampi(progress.skin, 0, ProgressScript.PERKS.size() - 1)
+	var perk := _label(tr("Yetenek") + ": " + tr(ProgressScript.PERKS[pk]), 26, EMBER, true)
+	perk.name = "Perk"
+	perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_box.add_child(perk)
 	_box.add_child(_label(tr("Kilitli alevlerin altında nasıl açılacağı yazar."), 22, Color(INK, 0.6)))
 	# Eşlikçi ateş ruhları
 	_box.add_child(_label(tr("Ateş ruhları: %d/%d") % [CompanionScript.unlocked_count(progress), CompanionScript.SPIRITS.size()], 34, INK, true))
@@ -253,10 +263,18 @@ func _build_more() -> void:
 		daily_pressed.emit(), Vector2(0, 84))
 	d.add_theme_color_override("font_color", EMBER)
 	_box.add_child(d)
+	var et := tr("Sonsuz gece") + ("  ·  " + tr("bu hafta %d m") % progress.endless_week_value() if progress.endless_week_value() > 0 else "")
+	if not progress.finale_done:
+		et = tr("Sonsuz gece  (Kaynak'ı bitirince açılır)")
+	var eb := _btn(et, func() -> void: endless_pressed.emit(), Vector2(0, 84))
+	eb.disabled = not progress.finale_done
+	eb.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0))
+	_box.add_child(eb)
 	_box.add_child(_btn(tr("Kor Yolu") + ("  •  " + tr("ödül var") if progress.pass_claimable() else ""), func() -> void: open_panel("pass"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Ateş serisi") + ("  •  " + tr("ödül var") if progress.streak_pending() > 0 else ""), func() -> void: open_panel("streak"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Ayarlar"), func() -> void: open_panel("settings"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Nasıl oynanır?"), func() -> void: open_panel("help"), Vector2(0, 84)))
+	_box.add_child(_btn(tr("Oyunu puanla"), func() -> void: rate_pressed.emit(), Vector2(0, 84)))
 
 
 func _build_upgrades() -> void:
@@ -625,7 +643,7 @@ func _build_pass() -> void:
 
 func _build_settings() -> void:
 	_box.add_child(_label(tr("Ayarlar"), 52, INK, true))
-	var names := {"sound": tr("Ses efektleri"), "music": tr("Müzik"), "vibration": tr("Titreşim")}
+	var names := {"sound": tr("Ses efektleri"), "music": tr("Müzik"), "vibration": tr("Titreşim"), "shake": tr("Ekran sallantısı"), "battery": tr("Pil tasarrufu (30 FPS)"), "contrast": tr("Yüksek kontrast"), "left": tr("Sol el modu")}
 	for k: String in names.keys():
 		var row := _row()
 		var h: HBoxContainer = row.get_child(0)

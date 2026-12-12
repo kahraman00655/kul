@@ -72,7 +72,7 @@ func _process(delta: float) -> void:
 	if randf() < delta * 0.25:
 		_blink = 0.15
 	# Hafif gecikmeyle izler, yukarı aşağı süzülür
-	var goal := target + Vector2(-70.0, -40.0 + sin(_t * 2.4) * 10.0)
+	var goal := target + Vector2(-95.0, 22.0 + sin(_t * 2.4) * 8.0)  # Kıvılcım yoldaşının yörüngesinin dışında
 	position = position.lerp(goal, minf(1.0, delta * 4.0))
 	queue_redraw()
 
