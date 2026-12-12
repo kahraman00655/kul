@@ -30,6 +30,7 @@ const SpiritScript := preload("res://scripts/spirit.gd")
 const Analytics := preload("res://scripts/analytics.gd")
 const ShareCardScript := preload("res://scripts/share_card.gd")
 const SnowScript := preload("res://scripts/snow.gd")
+const BuddyScript := preload("res://scripts/buddy.gd")
 const STORE_URL := "https://play.google.com/store/apps/details?id=com.kahramangames.ashbound"
 
 const CAMP_FIRST_M := 300.0       # ilk kamp ateşi
@@ -189,6 +190,19 @@ var res_goal: Label
 var res_share: Button
 var res_rate: Button
 var snow: Node2D
+## Sonsuz gece: hikâye bitince açılan, sonu olmayan mod
+var endless := false
+var endless_line := ""
+## Kıvılcım yoldaşı
+var buddy: Node2D
+var buddy_cd := 4.0
+## Patron anı: her dünyanın sonunda 12 saniyelik sınav
+const BOSS_LEN := 12.0
+const BOSS_KOR := 15
+const BOSS_NAMES := ["Kıvılcım fırtınası", "Hortum geçidi", "Kum duvarı", "Güve sürüsü", "Buz devi", "Çöken kule", "Karanlık dalgası"]
+var boss_t := 0.0
+var boss_next := 300.0
+var boss_wood_t := 0.0
 var share_card: ShareCardScript = null
 const RESULT_MAX_REWARDS := 4
 const FIRST_RUNS_SIMPLE := 3     # bu kadar tur oynanana kadar ana ekran sade
@@ -422,6 +436,7 @@ func _ready() -> void:
 	menu.changed.connect(_refresh_ready_text)
 	menu.changed.connect(menu.update_dots)
 	menu.rate_pressed.connect(_open_store_page)
+	menu.endless_pressed.connect(_start_endless)
 	menu.daily_pressed.connect(_start_daily)
 	menu.world_pressed.connect(_on_world_pressed)
 	menu.play_pressed.connect(_on_play_pressed)
@@ -555,13 +570,13 @@ func _on_theme_changed(theme_name: String) -> void:
 		print("AUTOPLAY theme: ", theme_name)
 	if state != State.PLAYING:
 		return
-	if backdrop.theme_index > cur_world:
+	if backdrop.theme_index > cur_world and not endless:
 		_world_passed(cur_world)
 		cur_world = backdrop.theme_index
 	banner_label.text = tr(theme_name)
 	if backdrop.theme_index == backdrop.FINAL_THEME:
 		banner_label.text = tr("Son bölüm: Kaynak\nİlk ateşin doğduğu yer. Dayan!")
-	bev_at = float(backdrop.theme_index) * backdrop.THEME_LENGTH + randf_range(90.0, 200.0)
+	bev_at = floorf(meters / backdrop.THEME_LENGTH) * backdrop.THEME_LENGTH + randf_range(90.0, 200.0)
 	if biome_rules.rule_text() != "":
 		banner_label.text += "\n" + tr(biome_rules.rule_text())
 	if progress.unlock_page(backdrop.theme_index):
@@ -576,6 +591,10 @@ func _on_theme_changed(theme_name: String) -> void:
 
 func _enter_ready() -> void:
 	state = State.READY
+	endless = false
+	boss_t = 0.0
+	if buddy != null:
+		buddy.hide()
 	if menu_btn != null:
 		menu_btn.hide()
 		retry_btn.hide()
@@ -680,6 +699,86 @@ func _refresh_ready_text() -> void:
 	hud.max_temp = temp_max
 
 
+## Sonsuz gece: Kaynak bitince açılır
+func _start_endless() -> void:
+	if state != State.READY or not progress.finale_done:
+		return
+	menu.close()
+	endless = true
+	_start()
+	_tap()
+
+
+func _cold_mult() -> float:
+	return 0.85 if skin == 8 else 1.0
+
+
+## Patron anı: dünyanın sonuna yaklaşınca 12 saniyelik sınav; dayanırsan bonus
+func _update_boss(delta: float) -> void:
+	if state != State.PLAYING or finale_test:
+		return
+	if boss_t > 0.0:
+		boss_t -= delta
+		hazard_timer = minf(hazard_timer, 1.0)
+		boss_wood_t -= delta
+		if boss_wood_t <= 0.0:
+			# Adil olsun: sınav boyunca düzenli yakıt gelir
+			boss_wood_t = 1.4
+			_add_wood(view.x + 60.0, randf_range(240.0, ground_y - 120.0), WoodScript.Fuel.DRY)
+		if boss_t <= 0.0:
+			bonus += 100
+			progress.kor += BOSS_KOR
+			progress.kor_lifetime += BOSS_KOR
+			_popup(fire.position + Vector2(-110, -150), tr("Sınavı geçtin! +100 · +%d Kor") % BOSS_KOR, Color(1.0, 0.85, 0.35))
+			_burst(fire.position, Color(1.0, 0.8, 0.3, 1.0), 40, 340.0)
+			sfx.play("fever", -4.0, 0.0)
+		return
+	var w_idx := int(fmod(meters, FINAL_M - 300.0) / 300.0) if endless else int(meters / 300.0)
+	if not endless and w_idx >= 6:
+		return
+	# Sınav dünya sınırında bitsin: 12 sn'de gidilecek yol kadar önce başlar
+	var lead := BOSS_LEN * speed / PX_PER_METER + 5.0
+	if meters < boss_next - lead:
+		return
+	if meters >= boss_next:
+		boss_next += 300.0
+		return
+	if chase_t > 0.0 or chase_warn > 0.0 or bev_t > 0.0:
+		return
+	boss_next += 300.0
+	boss_t = BOSS_LEN
+	boss_wood_t = 0.5
+	var nm: String = BOSS_NAMES[clampi(w_idx, 0, 6)]
+	_show_banner(tr(nm) + "\n" + tr("12 saniye dayan!"))
+	sfx.play("cold", -6.0)
+	crashlog.note("patron " + nm)
+
+
+## Kıvılcım yoldaşı: belli aralıklarla yakındaki bir odunu alevin yanına getirir
+func _update_buddy(delta: float) -> void:
+	if buddy == null or not buddy.visible:
+		return
+	buddy.home = fire.position
+	var lv := progress.level("buddy")
+	buddy_cd -= delta
+	if buddy_cd > 0.0:
+		return
+	buddy_cd = 6.5 - lv * 0.8
+	var radius := 200.0 + lv * 50.0
+	var best_w: Node2D = null
+	var best_d := radius
+	for w in woods:
+		if w.has_meta("buddy") or w.position.x < fire.position.x - 20.0:
+			continue
+		var d := w.position.distance_to(fire.position)
+		if d < best_d:
+			best_d = d
+			best_w = w
+	if best_w != null:
+		best_w.set_meta("buddy", true)
+		buddy.target = best_w
+
+
 ## Dünyalar panelinden: Kor ile ya da reklamla o dünyanın başından başla
 func _on_world_pressed(w: int, by_ad: bool) -> void:
 	if state != State.READY or not progress.can_start_world(w):
@@ -702,6 +801,8 @@ func _start_from_world(w: int) -> void:
 
 ## Bir yıldız kazanıldı (turda bir kez gösterilir, tur sonunda kaydedilir)
 func _earn_star(w: int, k: String) -> void:
+	if endless:
+		return
 	var key := "%d%s" % [w, k]
 	if run_stars.has(key) or progress.stars.has(key):
 		return
@@ -833,6 +934,18 @@ func _start() -> void:
 	world_hit = false
 	cur_world = 0
 	start_m = 0.0
+	if daily_run:
+		endless = false
+	if skin == 6:
+		temp = minf(temp_max, temp + temp_max * 0.1)
+	boss_t = 0.0
+	buddy_cd = 4.0
+	if buddy == null:
+		buddy = BuddyScript.new()
+		world.add_child(buddy)
+	buddy.visible = progress.level("buddy") > 0
+	buddy.position = fire.position
+	buddy.target = null
 	if start_world > 0 and not daily_run and not finale_test:
 		cur_world = start_world
 		start_m = float(start_world) * backdrop.THEME_LENGTH
@@ -845,6 +958,9 @@ func _start() -> void:
 		backdrop.update_meters(meters)
 		crashlog.note("dünyadan başla %d" % start_world)
 	start_world = 0
+	boss_next = floorf(meters / 300.0) * 300.0 + 300.0
+	if endless:
+		_show_banner(tr("Sonsuz gece\nSonu yok. Ne kadar dayanabilirsin?"))
 	calm = active.has("calm")
 	revived = false
 	ad_revive_used = false
@@ -967,6 +1083,10 @@ func _finalize_run() -> void:
 		pass
 	var star_lines := _finalize_stars()
 	var reward_lines := progress.finish_run(score, stats)
+	if endless:
+		var el := progress.finish_endless(int(meters))
+		if el != "":
+			reward_lines.append(el)
 	_log_run_end(new_best, score, reward_lines)
 	reward_lines.append_array(star_lines)
 	var chest := progress.chest_tick()
@@ -1566,9 +1686,12 @@ func _retry() -> void:
 	if _maybe_interstitial("retry"):
 		return
 	var was_daily := daily_run
+	var was_endless := endless
 	_enter_ready()
 	if was_daily:
 		_start_daily()
+	elif was_endless:
+		_start_endless()
 	else:
 		_start()
 		_tap()
@@ -1818,7 +1941,7 @@ func _update_play(delta: float) -> void:
 				h.used = true
 				if _shield_blocks(h.position):
 					continue
-				temp -= COLD_HIT
+				temp -= COLD_HIT * _cold_mult()
 				world_hit = true
 				shake = 0.8
 				fire.chill()
@@ -1831,7 +1954,7 @@ func _update_play(delta: float) -> void:
 				h.used = true
 				if _shield_blocks(h.position):
 					continue
-				temp -= ICICLE_HIT
+				temp -= ICICLE_HIT * _cold_mult()
 				world_hit = true
 				vel.y += 320.0
 				shake = 0.8
@@ -1850,7 +1973,7 @@ func _update_play(delta: float) -> void:
 				h.used = true
 				if _shield_blocks(h.position):
 					continue
-				temp -= MOTH_HIT
+				temp -= MOTH_HIT * _cold_mult()
 				world_hit = true
 				vel.y += 260.0
 				shake = 0.6
@@ -1866,7 +1989,7 @@ func _update_play(delta: float) -> void:
 	fire.wind = wind_now
 	fire.wet = in_rain
 	if in_rain and pw_time["shield"] <= 0.0:
-		temp -= RAIN_DRAIN * delta
+		temp -= RAIN_DRAIN * delta * (0.7 if skin == 2 else 1.0)
 		stats["rain_m"] = float(stats["rain_m"]) + speed * delta / PX_PER_METER
 		steam_timer -= delta
 		if steam_timer <= 0.0:
@@ -1961,8 +2084,10 @@ func _update_play(delta: float) -> void:
 	_biome_rule_tick(delta)
 	_update_spirit()
 	_update_run_goal()
+	_update_boss(delta)
+	_update_buddy(delta)
 	trail.feed(delta, fire.position)
-	if meters >= FINAL_M:
+	if meters >= FINAL_M and not endless:
 		_start_finale()
 		return
 	if meters >= next_mile:
@@ -1979,7 +2104,8 @@ func _update_play(delta: float) -> void:
 func _scroll(delta: float, spd: float) -> void:
 	if state == State.PLAYING:
 		meters += spd * delta / PX_PER_METER
-		backdrop.update_meters(meters)
+		# Sonsuz gecede dünyalar sırayla döner
+		backdrop.update_meters(fmod(meters, FINAL_M - 300.0) if endless else meters)
 	backdrop.scroll(spd * delta)
 	if trail != null:
 		trail.shift(spd * delta)
@@ -2128,7 +2254,7 @@ func _check_near_miss(h: HazardScript) -> void:
 	if h.position.x < fire.position.x - 50.0 and h.get_meta("near", false) and not h.get_meta("near_done", false):
 		h.set_meta("near_done", true)
 		combo = combo + 1 if combo_timer > 0.0 else 1
-		combo_timer = 2.4
+		combo_timer = 2.4 + (0.4 if skin == 4 else 0.0)
 		best_combo = maxi(best_combo, combo)
 		var pts := NEAR_MISS_SCORE * combo_mult()
 		bonus += pts
@@ -2306,14 +2432,16 @@ func _collide() -> void:
 		var d := w.position.distance_to(fire.position)
 		if (pw_time["magnet"] > 0.0 or fever_t > 0.0) and d < 300.0:
 			w.pull_toward(fire.position, 0.08)
+		elif w.has_meta("buddy"):
+			w.pull_toward(fire.position, 0.12)
 		if d >= reach:
 			continue
-		var heat_gain := w.heat() * ProgressScript.wk("heat") * (1.3 if night_event == "frost" else 1.0)
+		var heat_gain := w.heat() * ProgressScript.wk("heat") * (1.3 if night_event == "frost" else 1.0) * (1.08 if skin == 7 else 1.0)
 		if w.fuel == WoodScript.Fuel.DRY or w.fuel == WoodScript.Fuel.NORMAL:
 			heat_gain += progress.dry_heat_bonus()
 		temp = minf(temp_max, temp + heat_gain)
 		combo = combo + 1 if combo_timer > 0.0 else 1
-		combo_timer = 2.4
+		combo_timer = 2.4 + (0.4 if skin == 4 else 0.0)
 		best_combo = maxi(best_combo, combo)
 		var mult := combo_mult()
 		bonus += int(w.score() * mult * (1.3 if night_event == "storm" else 1.0) * (2.0 if fever_t > 0.0 else 1.0))
@@ -2705,7 +2833,7 @@ func _dash() -> void:
 	dash_cd = 1.0
 	dash_t = 0.3
 	pressing = false
-	temp = maxf(0.0, temp - DASH_COST)
+	temp = maxf(0.0, temp - (DASH_COST - (2.0 if skin == 3 else 0.0)))
 	vel = Vector2(DASH_SPEED, minf(vel.y, 0.0) * 0.3 - 120.0)
 	fire.do_flare()
 	fire.swell(0.6)

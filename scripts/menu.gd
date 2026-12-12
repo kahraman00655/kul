@@ -7,6 +7,7 @@ signal daily_pressed  # "Günün turu" düğmesi
 signal world_pressed(w: int, by_ad: bool)  # Dünyalar panelinden "buradan başla"
 signal play_pressed  # büyük OYNA düğmesi
 signal rate_pressed  # Daha fazla > Oyunu puanla
+signal endless_pressed  # Daha fazla > Sonsuz gece
 signal skin_pressed(i: int)  # Koleksiyon panelinde alev seçimi
 
 const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
@@ -219,9 +220,17 @@ func _build_collection() -> void:
 			if i >= 0:
 				skin_pressed.emit(i)
 				if _picker != null and is_instance_valid(_picker):
-					_picker.selected = progress.skin)
+					_picker.selected = progress.skin
+				var pl := _box.get_node_or_null("Perk") as Label
+				if pl != null:
+					pl.text = tr("Yetenek") + ": " + tr(ProgressScript.PERKS[clampi(progress.skin, 0, ProgressScript.PERKS.size() - 1)]))
 	_box.add_child(_picker)
 	_picker.mouse_filter = Control.MOUSE_FILTER_STOP  # picker kendi _ready'sinde IGNORE yapıyor
+	var pk := clampi(progress.skin, 0, ProgressScript.PERKS.size() - 1)
+	var perk := _label(tr("Yetenek") + ": " + tr(ProgressScript.PERKS[pk]), 26, EMBER, true)
+	perk.name = "Perk"
+	perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_box.add_child(perk)
 	_box.add_child(_label(tr("Kilitli alevlerin altında nasıl açılacağı yazar."), 22, Color(INK, 0.6)))
 	_box.add_child(_label(tr("İzler"), 34, INK, true))
 	_box.add_child(_label(tr("%d iz açık. Yeni izler mağazada.") % progress.trails_owned.size(), 24, Color(INK, 0.75)))
@@ -237,6 +246,13 @@ func _build_more() -> void:
 		daily_pressed.emit(), Vector2(0, 84))
 	d.add_theme_color_override("font_color", EMBER)
 	_box.add_child(d)
+	var et := tr("Sonsuz gece") + ("  ·  " + tr("bu hafta %d m") % progress.endless_week_value() if progress.endless_week_value() > 0 else "")
+	if not progress.finale_done:
+		et = tr("Sonsuz gece  (Kaynak'ı bitirince açılır)")
+	var eb := _btn(et, func() -> void: endless_pressed.emit(), Vector2(0, 84))
+	eb.disabled = not progress.finale_done
+	eb.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0))
+	_box.add_child(eb)
 	_box.add_child(_btn(tr("Kor Yolu") + ("  •  " + tr("ödül var") if progress.pass_claimable() else ""), func() -> void: open_panel("pass"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Ateş serisi") + ("  •  " + tr("ödül var") if progress.streak_pending() > 0 else ""), func() -> void: open_panel("streak"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Ayarlar"), func() -> void: open_panel("settings"), Vector2(0, 84)))
