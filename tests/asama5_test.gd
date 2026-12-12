@@ -58,6 +58,7 @@ func _process(delta: float) -> bool:
 			m.card_ui.pick(0)
 			_check(m.cards.size() == 1 and m.card_ui == null, "kart seçimi kaydedilmedi")
 			# Buz zırhı soğuk hasarını azaltır
+			m.cards = {}  # rastgele seçilen kart Buz zırhı olabilir: temiz başla
 			var base: float = m._cold_mult()
 			m.cards = {"buz": true}
 			_check(m._cold_mult() < base, "Buz zırhı etki etmedi")
