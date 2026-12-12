@@ -19,6 +19,8 @@ var _acc := 0.0
 
 func reset() -> void:
 	pts.clear()
+	# Eski turun izi menüde ekranda kalmasın
+	queue_redraw()
 
 
 func shift(dx: float) -> void:

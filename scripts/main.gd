@@ -414,6 +414,7 @@ func _ready() -> void:
 	menu.progress = progress
 	menu.sfx = sfx
 	menu.changed.connect(_refresh_ready_text)
+	menu.changed.connect(menu.update_dots)
 	menu.daily_pressed.connect(_start_daily)
 	menu.world_pressed.connect(_on_world_pressed)
 	menu.play_pressed.connect(_on_play_pressed)
@@ -662,7 +663,7 @@ func _refresh_ready_text() -> void:
 		# İlk açılışlar: sadece slogan, iki kontrol ve başla. Ayrıntılar birkaç tur sonra gelir
 		hint_label.text = slogan + "\n\n" + tr("Dokun: sıçra · Basılı tut: yüksel\nYakıt topla, sönme!\n\nBaşlamak için dokun")
 	else:
-		hint_label.text = slogan + "\n\n" + top_line + "\n\n" + tr("Dokun: sıçra · Basılı tut: yüksel")
+		hint_label.text = slogan + "\n\n" + top_line
 	fire.level = progress.fire_level()
 	# Yükseltme sonrası sıcaklık sınırı değişebilir
 	temp_max = progress.max_temp()
@@ -1663,6 +1664,9 @@ func _process(delta: float) -> void:
 	backdrop.light_heat = fire.heat * fire.shrink
 	hud.temp = temp
 	hud.playing = state == State.PLAYING
+	# Ana menüde ısı çubuğu ve derece görünmez; sadece oyunda
+	hud.visible = state != State.READY
+	temp_label.visible = state != State.READY
 	_update_atmosphere(delta)
 	var camp_near := 0.0
 	for c in campfires:

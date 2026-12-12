@@ -579,6 +579,21 @@ func pass_reward(tier: int, premium: bool) -> Dictionary:
 	return {"type": "kor", "amount": 20 + tier * 4, "label": tr("%d Kor") % (20 + tier * 4)}
 
 
+## Ana menüdeki kırmızı noktalar için
+func any_upgrade_affordable() -> bool:
+	for u: Dictionary in UPGRADES:
+		if can_buy(str(u["id"])):
+			return true
+	return false
+
+
+func pass_claimable() -> bool:
+	for t in range(1, pass_tier() + 1):
+		if can_claim(t, false) or can_claim(t, true):
+			return true
+	return false
+
+
 func can_claim(tier: int, premium: bool) -> bool:
 	if tier > pass_tier():
 		return false

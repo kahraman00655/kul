@@ -28,6 +28,8 @@ var _buttons: GridContainer
 var _worlds_btn: Button
 var _lang_btn: Button
 var _play_btn: Button
+var _upg_btn: Button
+var _more_btn: Button
 var _picker: PickerScript = null  # Koleksiyon panelindeki alev seçici
 var _overlay: ColorRect
 var _box: VBoxContainer
@@ -49,11 +51,18 @@ func _ready() -> void:
 	_worlds_btn = _btn(tr("Dünyalar"), func() -> void: open_panel("worlds"), Vector2(200, 72))
 	_worlds_btn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45))
 	_buttons.add_child(_worlds_btn)
-	_buttons.add_child(_btn(tr("Geliştir"), func() -> void: open_panel("upgrades"), Vector2(200, 72)))
+	_upg_btn = _btn(tr("Geliştir"), func() -> void: open_panel("upgrades"), Vector2(200, 72))
+	_buttons.add_child(_upg_btn)
 	_buttons.add_child(_btn(tr("Koleksiyon"), func() -> void: open_panel("collection"), Vector2(200, 72)))
 	_buttons.add_child(_btn(tr("Görevler"), func() -> void: open_panel("tasks"), Vector2(200, 72)))
 	_buttons.add_child(_btn(tr("Mağaza"), func() -> void: open_panel("shop"), Vector2(200, 72)))
-	_buttons.add_child(_btn(tr("Daha fazla"), func() -> void: open_panel("more"), Vector2(200, 72)))
+	_more_btn = _btn(tr("Daha fazla"), func() -> void: open_panel("more"), Vector2(200, 72))
+	_buttons.add_child(_more_btn)
+	for b: Button in [_upg_btn, _more_btn]:
+		var dot := Dot.new()
+		dot.name = "Dot"
+		dot.visible = false
+		b.add_child(dot)
 	for b in _buttons.get_children():
 		(b as Button).add_theme_font_size_override("font_size", 24)
 	_play_btn = _btn(tr("OYNA"), func() -> void: play_pressed.emit(), Vector2(640, 112))
@@ -119,6 +128,26 @@ func show_buttons(on: bool, simple := false) -> void:
 	_play_btn.visible = on
 	_lang_btn.visible = on and not simple
 	_lang_btn.text = "Dil: Türkçe" if LangScript.resolve(progress.lang) == "tr" else "Language: EN"
+	update_dots()
+
+
+## Alınacak bir şey varsa düğmenin köşesinde kırmızı nokta
+func update_dots() -> void:
+	if progress == null or _upg_btn == null:
+		return
+	(_upg_btn.get_node("Dot") as Control).visible = progress.any_upgrade_affordable()
+	(_more_btn.get_node("Dot") as Control).visible = progress.pass_claimable() or progress.streak_pending() > 0
+
+
+class Dot extends Control:
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		position = Vector2(176, -6)
+		size = Vector2(24, 24)
+
+	func _draw() -> void:
+		draw_circle(Vector2(12, 12), 11.0, Color(0.1, 0.05, 0.03))
+		draw_circle(Vector2(12, 12), 8.5, Color(1.0, 0.25, 0.2))
 
 
 func is_open() -> bool:
@@ -207,8 +236,8 @@ func _build_more() -> void:
 		daily_pressed.emit(), Vector2(0, 84))
 	d.add_theme_color_override("font_color", EMBER)
 	_box.add_child(d)
-	_box.add_child(_btn(tr("Kor Yolu"), func() -> void: open_panel("pass"), Vector2(0, 84)))
-	_box.add_child(_btn(tr("Ateş serisi"), func() -> void: open_panel("streak"), Vector2(0, 84)))
+	_box.add_child(_btn(tr("Kor Yolu") + ("  •  " + tr("ödül var") if progress.pass_claimable() else ""), func() -> void: open_panel("pass"), Vector2(0, 84)))
+	_box.add_child(_btn(tr("Ateş serisi") + ("  •  " + tr("ödül var") if progress.streak_pending() > 0 else ""), func() -> void: open_panel("streak"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Ayarlar"), func() -> void: open_panel("settings"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Nasıl oynanır?"), func() -> void: open_panel("help"), Vector2(0, 84)))
 

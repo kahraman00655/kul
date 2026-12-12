@@ -476,6 +476,7 @@ const EN := {
 	"Bu sürümde paylaşım menüsü yok. Metin panoya kopyalandı, kart kaydedildi.": "This build has no share menu yet. Text copied to clipboard, card saved.",
 	"Sen geçebilir misin?": "Can you beat it?",
 	"Rekor kartını paylaş": "Share record card",
+	"ödül var": "reward ready",
 }
 
 
