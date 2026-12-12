@@ -119,8 +119,9 @@ jobs:
           # İmza kontrolü: yükleme anahtarının parmak izi görünmeli
           keytool -printcert -jarfile build/kul.aab | grep -E "SHA256|Owner" || true
 
+      # Yalnızca main: dallardaki denemeler sürüm sayfasına düşmesin
       - uses: softprops/action-gh-release@v2
-        if: hashFiles('build/kul.aab') != ''
+        if: github.ref == 'refs/heads/main' && hashFiles('build/kul.aab') != ''
         with:
           tag_name: build-${{ github.run_number }}
           prerelease: true
