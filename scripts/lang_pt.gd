@@ -623,4 +623,7 @@ const DICT := {
 	"Köylüler her gün %d Kor armağan eder": "Os aldeões dão %d brasas todo dia",
 	"İlk Ateş anıtı": "Monumento do Primeiro Fogo",
 	"Köyün kalbi. Tamamlanınca +%d Kor": "Coração da vila. +%d brasas ao construir",
+	"İlk turuna özel!": "Só na sua primeira partida!",
+	"Odun yolu! Hepsini art arda topla": "Trilha de lenha! Pegue todas em sequência",
+	"Hoş geldin hediyesi: +%d Kor. Menüde ilk geliştirmeni al!": "Presente de boas-vindas: +%d Brasas. Pegue sua primeira melhoria no menu!",
 }

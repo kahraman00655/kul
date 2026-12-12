@@ -185,6 +185,7 @@ var life := {"runs": 0, "fuel": 0, "coal": 0, "powers": 0}
 var top_scores: Array = []   # [{"score": int, "meters": int, "date": String}]
 var ads_today := 0
 var stars: Array = []      # "2a", "2b", "2c" ...
+var welcome_done := false  # ilk tur hediyesi verildi mi
 var rate_state := 0        # 0: puan istenmedi, 1: "sonra" dendi, 2: puan sayfası açıldı
 var xmas_gifts := 0        # Yılbaşı etkinliğinde toplanan hediye
 var endless_best := 0      # Sonsuz gece: tüm zamanların en iyisi (m)
@@ -251,6 +252,7 @@ func load_data() -> void:
 	finale_done = bool(cfg.get_value("score", "finale_done", false))
 	stars = cfg.get_value("stats", "stars", [])
 	rate_state = int(cfg.get_value("stats", "rate", 0))
+	welcome_done = bool(cfg.get_value("stats", "welcome", false))
 	rate_later_run = int(cfg.get_value("stats", "rate_later", 0))
 	xmas_gifts = int(cfg.get_value("event", "xmas_gifts", 0))
 	endless_best = int(cfg.get_value("endless", "best", 0))
@@ -299,6 +301,7 @@ func save() -> void:
 	cfg.set_value("score", "finale_done", finale_done)
 	cfg.set_value("stats", "stars", stars)
 	cfg.set_value("stats", "rate", rate_state)
+	cfg.set_value("stats", "welcome", welcome_done)
 	cfg.set_value("stats", "rate_later", rate_later_run)
 	cfg.set_value("event", "xmas_gifts", xmas_gifts)
 	cfg.set_value("endless", "best", endless_best)

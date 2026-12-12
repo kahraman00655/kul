@@ -625,6 +625,9 @@ const EN := {
 	"Köylüler her gün %d Kor armağan eder": "Villagers gift %d embers every day",
 	"İlk Ateş anıtı": "First Fire monument",
 	"Köyün kalbi. Tamamlanınca +%d Kor": "Heart of the village. +%d embers when built",
+	"İlk turuna özel!": "Just for your first run!",
+	"Odun yolu! Hepsini art arda topla": "Wood trail! Grab them all in a row",
+	"Hoş geldin hediyesi: +%d Kor. Menüde ilk geliştirmeni al!": "Welcome gift: +%d Embers. Get your first upgrade in the menu!",
 }
 
 

@@ -228,6 +228,7 @@ const RESULT_MAX_REWARDS := 4
 const FIRST_RUNS_SIMPLE := 3     # bu kadar tur oynanana kadar ana ekran sade
 const READY_FIRE_SCALE := 1.7    # ana ekranda ateşin büyüklüğü
 var run_start_best_m := 0
+var force_first_run := false      # `-- --first-run`: ilk tur deneyimini test et
 var finale_test := false          # `-- --finale-test`: tura finale yakın başla (CI)
 var next_mile := 100.0
 var gust_timer := 8.0
@@ -283,6 +284,8 @@ var services: ServicesScript
 var shield_hits := 0
 ## Acemi koruması: ilk 3 turda yere ilk değişte bir kez seker
 var newbie_bounce := 0
+var first_run := false
+var welcome_line_done := false
 ## Zemin toleransı: zemine değeli kaç sn oldu (-1 = değmiyor)
 var ground_t := -1.0
 var perfect := PerfectTap.new()
@@ -339,6 +342,10 @@ const RUN_GOALS := [
 var run_goal := {}
 var run_goal_done := false
 const FEVER_COMBO := 10
+## İlk tur: oyuncu ilk 30 saniyede bir "vay" anı yaşasın
+const FIRST_FEVER_COMBO := 5
+const WELCOME_LINE_M := 16.0
+const WELCOME_KOR := 40
 const FEVER_TIME := 5.0
 var heart_timer := 0.0
 var danger := 0.0
@@ -359,6 +366,7 @@ func _ready() -> void:
 	autoplay = OS.get_cmdline_user_args().has("--autoplay") or OS.get_cmdline_user_args().has("--shots")
 	shots_mode = OS.get_cmdline_user_args().has("--shots")
 	finale_test = OS.get_cmdline_user_args().has("--finale-test")
+	force_first_run = OS.get_cmdline_user_args().has("--first-run")
 	progress.load_data()
 	LangScript.apply(progress.lang)
 	best = progress.best
@@ -1037,6 +1045,8 @@ func _start() -> void:
 	var active := progress.consume_equipped()
 	shield_hits = 2 if active.has("shield") else 0
 	newbie_bounce = 1 if int(progress.life["runs"]) < 3 and not daily_run and not autoplay else 0
+	first_run = (int(progress.life["runs"]) == 0 and not daily_run and not autoplay and start_m <= 0.0) or force_first_run
+	welcome_line_done = false
 	ground_t = -1.0
 	perfect.reset()
 	revents.reset()
@@ -1244,6 +1254,14 @@ func _finalize_run() -> void:
 	var rewards := PackedStringArray()
 	if run_goal_done:
 		rewards.append(tr("Tur görevi tamam: +%d Kor") % RUN_GOAL_KOR)
+	if not progress.welcome_done and (first_run or int(progress.life["runs"]) > 1):
+		progress.welcome_done = true
+		progress.save()
+	if first_run and not daily_run:
+		progress.kor += WELCOME_KOR
+		progress.kor_lifetime += WELCOME_KOR
+		progress.save()
+		rewards.insert(0, tr("Hoş geldin hediyesi: +%d Kor. Menüde ilk geliştirmeni al!") % WELCOME_KOR)
 	# İlk satır "+N Kor": Kor zaten istatistikte görünüyor. Başarımlar öne alınır
 	var achv_prefix := tr("Başarım: %s +%d Kor").split("%")[0]
 	var others := PackedStringArray()
@@ -2540,6 +2558,10 @@ func _spawn(delta: float) -> void:
 	# Başlangıçta odun biraz daha sık gelir
 	spawn_timer *= lerpf(0.88, 1.0, clampf((meters - 200.0) / 100.0, 0.0, 1.0))
 	# Ara sıra odunlar dizilim halinde gelir: yay, merdiven ya da düz sıra
+	if first_run and not welcome_line_done and meters >= WELCOME_LINE_M:
+		welcome_line_done = true
+		_spawn_welcome_line()
+		return
 	if meters > 60.0 and randf() < 0.08:
 		_spawn_formation()
 		return
@@ -2573,6 +2595,20 @@ func _spawn_moving() -> void:
 	else:
 		for i in 3:
 			_add_wood(x + i * 120.0, randf_range(190.0, 320.0), WoodScript.Fuel.LEAF)
+
+
+## İlk turda ateşin hizasında uzun, kolay bir odun yolu: seri 5'e ulaşınca ilk alev seli başlar
+func _spawn_welcome_line() -> void:
+	var n := 7
+	var gap := 74.0
+	var y0 := clampf(fire.position.y, 360.0, ground_y - 240.0)
+	for i in n:
+		var t := float(i) / float(n - 1)
+		var y := y0 - sin(t * PI) * 70.0
+		var kind := WoodScript.Fuel.DRY if i % 3 == 2 else WoodScript.Fuel.NORMAL
+		_add_wood(view.x + 60.0 + i * gap, clampf(y, 200.0, ground_y - 60.0), kind)
+	spawn_timer += n * gap / speed + 0.6
+	_show_banner(tr("Odun yolu! Hepsini art arda topla"))
 
 
 func _spawn_formation() -> void:
@@ -2846,7 +2882,10 @@ func _collide() -> void:
 		bonus += int(w.score() * mult * (1.3 if night_event == "storm" else 1.0) * (2.0 if fever_t > 0.0 else 1.0))
 		if combo >= 2:
 			sfx.play_combo(combo)
-		if combo >= FEVER_COMBO and combo % FEVER_COMBO == 0:
+		if first_run and int(stats.get("fever", 0)) == 0 and combo == FIRST_FEVER_COMBO:
+			_start_fever()
+			_popup(fire.position + Vector2(-120, -200), tr("İlk turuna özel!"), Color(1.0, 0.9, 0.5))
+		elif combo >= FEVER_COMBO and combo % FEVER_COMBO == 0:
 			_start_fever()
 		elif combo >= 5 and combo % 5 == 0:
 			_popup(fire.position + Vector2(-70, -150), tr("Seri x%d!") % mult, Color(1.0, 0.8, 0.35))
