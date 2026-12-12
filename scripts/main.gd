@@ -1127,6 +1127,7 @@ func _update_atmosphere(delta: float) -> void:
 
 func _apply_settings() -> void:
 	sfx.apply_settings(bool(progress.settings["sound"]), bool(progress.settings["music"]))
+	SfxScript.apply_volumes(progress.vol_music, progress.vol_sfx)
 
 
 func _build_menu_btn() -> void:

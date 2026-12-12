@@ -442,6 +442,7 @@ const EN := {
 	"+%d ödül daha": "+%d more rewards",
 	"Son kıvılcım sensin. Sakın sönme!": "You are the last spark. Don't go out!",
 	"Dokun: sıçra · Basılı tut: yüksel\nYakıt topla, sönme!\n\nBaşlamak için dokun": "Tap: hop · Hold: rise\nCollect fuel, don't go out!\n\nTap to start",
+	"Ses düzeyi": "Volume",
 }
 
 

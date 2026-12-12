@@ -8,6 +8,7 @@ signal world_pressed(w: int, by_ad: bool)  # Dünyalar panelinden "buradan başl
 const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
 const ProgressScript := preload("res://scripts/progress.gd")
 const LangScript := preload("res://scripts/lang.gd")
+const SfxScript := preload("res://scripts/sfx.gd")
 const TrailScript := preload("res://scripts/trail.gd")
 const BackdropScript := preload("res://scripts/backdrop.gd")
 const INK := Color(1.0, 0.9, 0.78)
@@ -525,6 +526,8 @@ func _build_settings() -> void:
 		var on: bool = progress.settings[k]
 		h.add_child(_btn(tr("Açık") if on else tr("Kapalı"), func() -> void: _toggle_setting(k), Vector2(170, 72)))
 		_box.add_child(row)
+		if k == "sound" or k == "music":
+			_box.add_child(_volume_row(k))
 	var lrow := _row()
 	var lh: HBoxContainer = lrow.get_child(0)
 	var ll := _label(tr("Dil") + " / Language", 30, INK, true, HORIZONTAL_ALIGNMENT_LEFT)
@@ -538,6 +541,47 @@ func _build_settings() -> void:
 	_box.add_child(_btn(tr("Hata raporu"), func() -> void: open_panel("report"), Vector2(0, 72)))
 	if services and services.privacy_options_required():
 		_box.add_child(_btn(tr("Reklam gizlilik seçenekleri"), func() -> void: services.show_privacy_options(), Vector2(0, 72)))
+
+
+## Ses seviyesi kaydırıcısı (müzik ya da efekt)
+func _volume_row(k: String) -> PanelContainer:
+	var row := _row()
+	var h: HBoxContainer = row.get_child(0)
+	var l := _label(tr("Ses düzeyi"), 24, Color(INK, 0.7), false, HORIZONTAL_ALIGNMENT_LEFT)
+	l.custom_minimum_size.x = 120
+	h.add_child(l)
+	var sl := HSlider.new()
+	sl.name = "vol_" + k
+	sl.min_value = 0
+	sl.max_value = 100
+	sl.step = 5
+	sl.focus_mode = Control.FOCUS_NONE
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sl.custom_minimum_size.y = 56
+	sl.value = (progress.vol_music if k == "music" else progress.vol_sfx) * 100.0
+	var pct := _label("%d%%" % int(sl.value), 24, INK, true, HORIZONTAL_ALIGNMENT_RIGHT)
+	pct.custom_minimum_size.x = 80
+	sl.value_changed.connect(func(v: float) -> void:
+		if k == "music":
+			progress.vol_music = v / 100.0
+		else:
+			progress.vol_sfx = v / 100.0
+		pct.text = "%d%%" % int(v)
+		SfxScript.apply_volumes(progress.vol_music, progress.vol_sfx)
+		progress.save())
+	var track := _box_style(Color(1, 1, 1, 0.12), 8)
+	track.content_margin_top = 6
+	track.content_margin_bottom = 6
+	var fill := _box_style(Color(1.0, 0.55, 0.2, 0.85), 8)
+	fill.content_margin_top = 6
+	fill.content_margin_bottom = 6
+	sl.add_theme_stylebox_override("slider", track)
+	sl.add_theme_stylebox_override("grabber_area", fill)
+	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
+	h.add_child(sl)
+	h.add_child(pct)
+	return row
 
 
 func _toggle_lang() -> void:
