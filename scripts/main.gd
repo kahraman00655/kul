@@ -28,6 +28,10 @@ const ChaseScript := preload("res://scripts/chase.gd")
 const BiomeRulesScript := preload("res://scripts/biome_rules.gd")
 const SpiritScript := preload("res://scripts/spirit.gd")
 const Analytics := preload("res://scripts/analytics.gd")
+const PerfectTap := preload("res://scripts/perfect_tap.gd")
+const RandomEvents := preload("res://scripts/random_events.gd")
+const CompanionScript := preload("res://scripts/companion.gd")
+const TrialScript := preload("res://scripts/world_trial.gd")
 const ShareCardScript := preload("res://scripts/share_card.gd")
 const SnowScript := preload("res://scripts/snow.gd")
 const BuddyScript := preload("res://scripts/buddy.gd")
@@ -265,6 +269,10 @@ var shield_hits := 0
 var newbie_bounce := 0
 ## Zemin toleransı: zemine değeli kaç sn oldu (-1 = değmiyor)
 var ground_t := -1.0
+var perfect := PerfectTap.new()
+var revents := RandomEvents.new()
+var companion: CompanionScript
+var trial: TrialScript
 ## Dünyadan başla: tur bu dünyanın başından başlar (0 = baştan)
 var start_world := 0
 var start_m := 0.0
@@ -348,6 +356,12 @@ func _ready() -> void:
 
 	fire = FireScript.new()
 	world.add_child(fire)
+	companion = CompanionScript.new()
+	world.add_child(companion)
+	trial = TrialScript.new()
+	world.add_child(trial)
+	world.move_child(trial, 0)  # alevin arkasında
+	companion.kind = progress.companion if CompanionScript.is_unlocked(progress, progress.companion) else 0
 	fire.set_skin(skin)
 
 	sfx = SfxScript.new()
@@ -440,6 +454,7 @@ func _ready() -> void:
 	menu.daily_pressed.connect(_start_daily)
 	menu.world_pressed.connect(_on_world_pressed)
 	menu.play_pressed.connect(_on_play_pressed)
+	menu.companion_changed.connect(func(i: int) -> void: companion.kind = i)
 	menu.skin_pressed.connect(_pick_skin)
 	menu.changed.connect(_apply_settings)
 	services = ServicesScript.new()
@@ -565,6 +580,7 @@ func _on_theme_changed(theme_name: String) -> void:
 	sfx.set_biome(backdrop.theme_index)
 	biome_rules.set_theme(str(backdrop.current()["name"]))
 	if state == State.PLAYING:
+		sfx.play("world", -4.0, 0.0)
 		Analytics.event(Analytics.WORLD_ENTER, {"world": str(backdrop.current()["name"]), "meters": int(meters)})
 	if autoplay:
 		print("AUTOPLAY theme: ", theme_name)
@@ -751,6 +767,7 @@ func _update_boss(delta: float) -> void:
 	var nm: String = BOSS_NAMES[clampi(w_idx, 0, 6)]
 	_show_banner(tr(nm) + "\n" + tr("12 saniye dayan!"))
 	sfx.play("cold", -6.0)
+	_start_trial(w_idx)
 	crashlog.note("patron " + nm)
 
 
@@ -930,6 +947,11 @@ func _start() -> void:
 	shield_hits = 2 if active.has("shield") else 0
 	newbie_bounce = 1 if int(progress.life["runs"]) < 3 and not daily_run and not autoplay else 0
 	ground_t = -1.0
+	perfect.reset()
+	revents.reset()
+	trial.reset()
+	trial.view = view
+	trial.ground_y = ground_y
 	run_stars = []
 	world_hit = false
 	cur_world = 0
@@ -1083,6 +1105,13 @@ func _finalize_run() -> void:
 		pass
 	var star_lines := _finalize_stars()
 	var reward_lines := progress.finish_run(score, stats)
+	# Eşlikçi ruhun Kor eki (mesafe ve skoru etkilemez)
+	var sp_gain := progress.kor - kor_before
+	var sp_bonus := ceili(sp_gain * CompanionScript.kor_bonus(companion.kind) / 100.0) if sp_gain > 0 else 0
+	if sp_bonus > 0:
+		progress.kor += sp_bonus
+		progress.kor_lifetime += sp_bonus
+		progress.save()
 	if endless:
 		var el := progress.finish_endless(int(meters))
 		if el != "":
@@ -1122,6 +1151,7 @@ func _finalize_run() -> void:
 	var rec_col := Color(1.0, 0.9, 0.78, 0.85)
 	if new_best and score > 0:
 		rec_text = tr("Yeni rekor!")
+		sfx.play("record", -3.0, 0.0)
 		rec_col = Color(1.0, 0.85, 0.35)
 	elif gap > 0 and gap <= 120 and death_cause != "quit":
 		rec_text = tr("Rekora %d m kaldı!") % gap
@@ -1235,6 +1265,88 @@ func _log_run_end(new_best: bool, score: int, reward_lines: PackedStringArray) -
 			Analytics.event(Analytics.TASK_COMPLETE, {"kind": "achievement"})
 
 
+## Dünya sonu sınavı (world_trial.gd): patron anında bekçi belirir, üç kor halkası
+func _start_trial(w: int) -> void:
+	if trial.active or w < 0 or w >= TrialScript.GUARDIANS.size() or spirit != null:
+		return
+	var gname := trial.start(w)
+	_popup(fire.position + Vector2(-140, -190), tr("%s seni sınıyor!\nÜç kor halkasından geç") % tr(gname), Color(1.0, 0.85, 0.45))
+	sfx.play("world", -6.0, 0.0)
+	shake = maxf(shake, 0.4)
+	if autoplay:
+		print("AUTOPLAY trial start ", w)
+
+
+func _update_trial(delta: float) -> void:
+	# Sınav kendi başına başlamaz: patron anıyla birlikte açılır (_start_trial)
+	match trial.update(delta, speed, fire.position):
+		"ring":
+			temp = minf(temp_max, temp + TrialScript.RING_HEAT)
+			_popup(fire.position + Vector2(-60, -120), "%d/%d  +%d°" % [trial.passed, TrialScript.RINGS, int(TrialScript.RING_HEAT)], Color(1.0, 0.85, 0.45))
+			fire.pulse_ring(Color(1.0, 0.8, 0.4))
+			sfx.play_combo(trial.passed + 2, -6.0)
+		"pass":
+			temp = minf(temp_max, temp + TrialScript.RING_HEAT)
+			progress.kor += TrialScript.KOR
+			progress.kor_lifetime += TrialScript.KOR
+			stats["trials"] = int(stats.get("trials", 0)) + 1
+			_show_banner(tr("Sınavı geçtin! +%d Kor") % TrialScript.KOR)
+			_burst(fire.position, Color(1.0, 0.85, 0.45, 1.0), 40, 320.0)
+			sfx.play("record", -4.0, 0.0)
+			_vibrate(60)
+			if autoplay:
+				print("AUTOPLAY trial pass")
+		"end":
+			_popup(fire.position + Vector2(-80, -120), tr("Bekçi çekildi (%d/%d)") % [trial.passed, TrialScript.RINGS], Color(0.9, 0.85, 0.8))
+
+
+## Rastgele olay başladı (random_events.gd karar verir): duyur ve nesneleri üret
+func _start_random_event(ev: String) -> void:
+	crashlog.note("rastgele olay " + ev)
+	stats["revents"] = int(stats.get("revents", 0)) + 1
+	_show_banner(tr(RandomEvents.TITLES[ev]))
+	match ev:
+		"meteor":
+			for i in 5:
+				_add_wood(view.x * 0.55 + i * 150.0 + randf_range(-30.0, 30.0), -40.0 - i * 120.0, WoodScript.Fuel.METEOR)
+			sfx.play("fever", -10.0, 0.0)
+		"swarm":
+			var cy := randf_range(320.0, ground_y - 320.0)
+			for i in 9:
+				_add_wood(view.x + 60.0 + i * 55.0, cy + sin(i * 1.1) * 110.0, WoodScript.Fuel.FIREFLY)
+			pw_time["magnet"] = maxf(float(pw_time["magnet"]), 6.0)
+			sfx.play("chime", -6.0, 0.0)
+		"chest":
+			_add_wood(view.x + 80.0, randf_range(360.0, ground_y - 260.0), WoodScript.Fuel.CHEST)
+			sfx.play("chime", -6.0, 0.0)
+		"darkness":
+			sfx.play("cold", -6.0, 0.0)
+	if autoplay:
+		print("AUTOPLAY random event ", ev)
+
+
+## Meteor yakıtı +1 Kor; gizemli sandık rastgele ödül
+func _random_event_pickup(w: WoodScript) -> void:
+	if w.fuel == WoodScript.Fuel.METEOR:
+		progress.kor += 1
+		progress.kor_lifetime += 1
+		return
+	var r := RandomEvents.pick_chest_reward()
+	match r:
+		"kor":
+			var k := randi_range(25, 60)
+			progress.kor += k
+			progress.kor_lifetime += k
+			_popup(fire.position + Vector2(-90, -160), tr("Sandıktan +%d Kor!") % k, Color(1.0, 0.85, 0.35))
+		"fever":
+			_start_fever()
+		"shield":
+			pw_time["shield"] = maxf(float(pw_time["shield"]), 6.0)
+			_popup(fire.position + Vector2(-90, -160), tr("Sandıktan koruma!"), Color(0.7, 0.9, 1.0))
+	sfx.play("fever", -6.0, 0.0)
+	_vibrate(40)
+
+
 ## Rekor kartı: mesafe, en iyi, alev görünümü, dünya adı
 func _open_share_card() -> void:
 	if share_card != null and is_instance_valid(share_card):
@@ -1312,6 +1424,7 @@ func _update_atmosphere(delta: float) -> void:
 	if state != State.READY:
 		var th_dark: float = backdrop.current()["dark"]
 		dark += 0.3 * _diff() + th_dark - progress.sight_bonus() - (0.25 if night_event == "moon" else 0.0)
+	dark += revents.dark_add()
 	dark = clampf(dark, 0.3, 1.0)
 	vignette.modulate.a = lerpf(vignette.modulate.a, dark, minf(1.0, delta * 2.0))
 	var sc := lerpf(1.75, 1.05, vignette.modulate.a)
@@ -1719,6 +1832,15 @@ func _on_release() -> void:
 
 
 func _tap() -> void:
+	if state == State.PLAYING:
+		var pk := perfect.check(fire.position.y, ground_y - 30.0, vel.y, ground_t >= 0.0)
+		if pk > 0:
+			progress.kor += pk
+			progress.kor_lifetime += pk
+			stats["perfect"] = perfect.count
+			_popup(fire.position + Vector2(-80, -120), tr("Kusursuz! +%d Kor") % pk, Color(1.0, 0.9, 0.45))
+			_burst(fire.position + Vector2(0, 24), Color(1.0, 0.85, 0.4, 0.9), 14, 180.0)
+			sfx.play("chime", -8.0, 0.05)
 	pressing = true
 	press_time = 0.0
 	vel.y = -TAP_IMPULSE
@@ -1844,9 +1966,12 @@ func _process(delta: float) -> void:
 	backdrop.light_heat = fire.heat * fire.shrink
 	hud.temp = temp
 	hud.playing = state == State.PLAYING
+	hud.level = fire.level
+	companion.target = fire.position
+	companion.visible = state != State.DEAD or awaiting_revive
 	# Ana menüde ısı çubuğu ve derece görünmez; sadece oyunda
 	hud.visible = state != State.READY
-	temp_label.visible = state != State.READY
+	temp_label.visible = false  # derece artık enerji çubuğunun içinde
 	_update_atmosphere(delta)
 	var camp_near := 0.0
 	for c in campfires:
@@ -1868,6 +1993,7 @@ func _update_play(delta: float) -> void:
 		pw_time[k] = maxf(0.0, float(pw_time[k]) - delta)
 	resin_timer = maxf(0.0, resin_timer - delta)
 	dash_t = maxf(0.0, dash_t - delta)
+	perfect.tick(delta)
 	run_seconds += delta
 	dash_cd = maxf(0.0, dash_cd - delta)
 	if not dash_announced and meters > 70.0:
@@ -2083,6 +2209,10 @@ func _update_play(delta: float) -> void:
 	_update_biome_event(delta)
 	_biome_rule_tick(delta)
 	_update_spirit()
+	_update_trial(delta)
+	var rev := revents.update(delta, meters, finale_test or trial.active or chase_t > 0.0 or bev_name != "" or spirit != null or meters > FINAL_M - 250.0)
+	if rev != "":
+		_start_random_event(rev)
 	_update_run_goal()
 	_update_boss(delta)
 	_update_buddy(delta)
@@ -2332,7 +2462,7 @@ func _spawn_hazard(delta: float) -> void:
 	var prog := _diff()
 	var th := backdrop.current()
 	var wts: Array = th["hazards"]
-	hazard_timer = randf_range(3.2, 5.5) * lerpf(1.0, 0.6, prog) * float(th["freq"]) * ProgressScript.wk("hazard") * (0.7 if night_event == "storm" else 1.0)
+	hazard_timer = randf_range(3.2, 5.5) * lerpf(1.0, 0.6, prog) * float(th["freq"]) * ProgressScript.wk("hazard") * (0.7 if night_event == "storm" else 1.0) * trial.hazard_mult()
 	var h: HazardScript = HazardScript.new()
 	hazard_layer.add_child(h)
 	h.position.x = view.x + 40.0
@@ -2460,6 +2590,8 @@ func _collide() -> void:
 			stats["coal"] = int(stats["coal"]) + 1
 		if w.fuel == WoodScript.Fuel.RESIN:
 			resin_timer = 2.5
+		if w.fuel == WoodScript.Fuel.METEOR or w.fuel == WoodScript.Fuel.CHEST:
+			_random_event_pickup(w)
 		if w.gift:
 			var gl := progress.add_gift()
 			_popup(w.position + Vector2(-60, -90), tr("Hediye! +%d Kor") % ProgressScript.GIFT_KOR, Color(1.0, 0.45, 0.45))

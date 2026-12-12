@@ -58,6 +58,8 @@ func _ready() -> void:
 	_streams["heart"] = _wav(_gen_heart())
 	_streams["chime"] = _wav(_gen_chime())
 	_streams["fever"] = _wav(_gen_fever())
+	_streams["world"] = _wav(_gen_world())
+	_streams["record"] = _wav(_gen_record())
 	# Her sesin kendi oynatıcısı var; aynı anda birkaç kopya için max_polyphony kullanılır.
 	# (Çalan bir oynatıcının akışını değiştirmek bazı cihazlarda ses iş parçacığını çökertiyordu.)
 	_ensure_buses()
@@ -321,6 +323,43 @@ func _gen_fever() -> PackedFloat32Array:
 	return out
 
 
+func _gen_world() -> PackedFloat32Array:
+	# Yeni dünya: yükselen rüzgâr hışırtısı ve derin, parlayan bir gong
+	var n := int(RATE * 1.8)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var k := float(i) / n
+		var t := float(i) / RATE
+		lp += (randf_range(-1.0, 1.0) - lp) * lerpf(0.01, 0.12, minf(1.0, k * 2.5))
+		var swell := minf(1.0, k * 3.0) * pow(1.0 - k, 1.5)
+		var gong := 0.0
+		if t > 0.35:
+			var g := t - 0.35
+			gong = (sin(TAU * 98.0 * g) * 0.5 + sin(TAU * 147.0 * g) * 0.3 + sin(TAU * 196.0 * 1.01 * g) * 0.25
+				+ sin(TAU * 293.7 * g) * 0.12) * exp(-g * 1.8) * minf(1.0, g * 80.0)
+		out[i] = lp * 0.9 * swell + gong * 0.55
+	return out
+
+
+func _gen_record() -> PackedFloat32Array:
+	# Yeni rekor: dört notalı, parlak ve yükselen kısa bir müjde
+	var n := int(RATE * 1.3)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var notes := [523.25, 659.26, 783.99, 1046.5]
+	for ni in notes.size():
+		var start := int(RATE * 0.11 * ni)
+		var f: float = notes[ni]
+		var m := n - start
+		var amp := 0.3 if ni < 3 else 0.38
+		for j in m:
+			var t := float(j) / RATE
+			out[start + j] += (sin(TAU * f * t) + 0.35 * sin(TAU * f * 2.0 * t) + 0.12 * sin(TAU * f * 3.0 * t)) * amp * _env(j, m, 0.005, 3.0)
+	return out
+
+
 func _gen_hiss(dur: float, amp: float) -> PackedFloat32Array:
 	# Islak/buhar tıslaması: yüksek frekanslı gürültü
 	var n := int(RATE * dur)
@@ -449,7 +488,49 @@ func _gen_music_loop(biome: int = 0) -> PackedFloat32Array:
 				break
 			var t := float(j) / rate
 			out[start + j] += sin(TAU * f * t) * 0.06 * exp(-t * 1.8)
+	_add_music_layers(out, rate, biome, chords, chord_len)
 	return out
+
+
+## Müziğe hareket katar: akor seslerinden telli çalgı arpeji, her akorda bas,
+## açık arazi dünyalarında (Bozkır, Çöl, Harabe, Kaynak) alçak davul
+const ARP_STEPS := [6, 4, 6, 3, 8, 5, 6]          # akor başına arpej notası (biyom sırasıyla)
+const ARP_ORDER := [0, 1, 2, 1, 2, 0, 1, 2]
+const DRUM_BIOMES := [1, 2, 5, 6]
+
+func _add_music_layers(out: PackedFloat32Array, rate: int, biome: int, chords: Array, chord_len: float) -> void:
+	var n := out.size()
+	var per := int(rate * chord_len)
+	var steps: int = ARP_STEPS[biome]
+	var step_len := per / steps
+	var pluck_len := mini(int(rate * 0.9), n)
+	for ci in chords.size():
+		var notes: Array = chords[ci]
+		# bas: akorun kökü, yumuşak başlangıç ve uzun sönüm
+		var root: float = notes[0]
+		var s0 := ci * per
+		for j in mini(int(rate * 1.6), n - s0):
+			var t := float(j) / rate
+			out[s0 + j] += sin(TAU * root * t) * 0.09 * minf(1.0, t * 30.0) * exp(-t * 1.6)
+		# arpej: iki oktav yukarıda, telli çalgı gibi (üst tonlar hızlı söner)
+		for st in steps:
+			var f: float = notes[ARP_ORDER[st % ARP_ORDER.size()] % notes.size()] * 4.0
+			var start := s0 + st * step_len
+			var amp := 0.045 if st % 2 == 0 else 0.032
+			for j in pluck_len:
+				var i := (start + j) % n   # döngünün sonuna taşan sönüm başa sarar (kesintisiz döngü)
+				var t := float(j) / rate
+				var e := minf(1.0, t * 200.0)
+				out[i] += (sin(TAU * f * t) * exp(-t * 3.5) + 0.4 * sin(TAU * f * 2.0 * t) * exp(-t * 7.0)
+					+ 0.15 * sin(TAU * f * 3.0 * t) * exp(-t * 12.0)) * amp * e
+		# davul: her akorda iki vuruş, ikincisi daha hafif
+		if biome in DRUM_BIOMES:
+			for beat in 2:
+				var bs := s0 + beat * (per / 2)
+				var amp2 := 0.16 if beat == 0 else 0.1
+				for j in mini(int(rate * 0.35), n - bs):
+					var t := float(j) / rate
+					out[bs + j] += sin(TAU * (70.0 - t * 60.0) * t) * amp2 * exp(-t * 11.0) * minf(1.0, t * 300.0)
 
 
 ## Kalp atışı: iki alçak vuruş (sıcaklık çok düşünce)
@@ -522,6 +603,17 @@ func _gen_ambient(biome: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
 				lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.03
 				var whistle := sin(TAU * (520.0 + 140.0 * sin(t * 0.8)) * t) * 0.035 * (0.5 + 0.5 * sin(t * 1.6))
 				out[i] = lp * 0.7 + whistle
+		6:  # Kaynak: yer altından gelen lav gürültüsü ve fokurtular
+			for i in n:
+				var t := float(i) / rate
+				lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.015
+				out[i] = lp * 1.4 * (0.75 + 0.25 * sin(t * 0.9)) + sin(TAU * 41.0 * t) * 0.04
+			for c in 16:
+				var at := rng.randi_range(0, n - 900)
+				var f := rng.randf_range(160.0, 320.0)
+				for j in 800:
+					var t := float(j) / rate
+					out[at + j] += sin(TAU * (f + t * 900.0) * t) * 0.09 * exp(-t * 18.0)
 		_:  # Harabe: alçak uğultu ve uzak çanlar
 			for i in n:
 				var t := float(i) / rate

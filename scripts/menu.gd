@@ -1,11 +1,14 @@
 extends Control
 const Analytics := preload("res://scripts/analytics.gd")
+const SpiritPickerScript := preload("res://scripts/spirit_picker.gd")
+const CompanionScript := preload("res://scripts/companion.gd")
 ## Başlangıç ekranı düğmeleri ile Yükseltmeler ve Görevler panelleri.
 
 signal changed  # bir şey satın alınınca
 signal daily_pressed  # "Günün turu" düğmesi
 signal world_pressed(w: int, by_ad: bool)  # Dünyalar panelinden "buradan başla"
 signal play_pressed  # büyük OYNA düğmesi
+signal companion_changed(i: int)
 signal rate_pressed  # Daha fazla > Oyunu puanla
 signal endless_pressed  # Daha fazla > Sonsuz gece
 signal skin_pressed(i: int)  # Koleksiyon panelinde alev seçimi
@@ -232,6 +235,20 @@ func _build_collection() -> void:
 	perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_box.add_child(perk)
 	_box.add_child(_label(tr("Kilitli alevlerin altında nasıl açılacağı yazar."), 22, Color(INK, 0.6)))
+	# Eşlikçi ateş ruhları
+	_box.add_child(_label(tr("Ateş ruhları: %d/%d") % [CompanionScript.unlocked_count(progress), CompanionScript.SPIRITS.size()], 34, INK, true))
+	var sp := SpiritPickerScript.new()
+	sp.progress = progress
+	sp.selected = progress.companion
+	_box.add_child(sp)
+	var sinfo := _label(tr("Ruhunu seç: seni izler, tur sonunda biraz Kor katar."), 22, Color(INK, 0.75))
+	sinfo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_box.add_child(sinfo)
+	sp.info.connect(func(t: String) -> void: sinfo.text = t)
+	sp.picked.connect(func(i: int) -> void:
+		progress.companion = i
+		progress.save()
+		companion_changed.emit(i))
 	_box.add_child(_label(tr("İzler"), 34, INK, true))
 	_box.add_child(_label(tr("%d iz açık. Yeni izler mağazada.") % progress.trails_owned.size(), 24, Color(INK, 0.75)))
 	_box.add_child(_btn(tr("Mağaza"), func() -> void: open_panel("shop"), Vector2(0, 76)))
