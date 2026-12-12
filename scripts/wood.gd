@@ -2,7 +2,7 @@ extends Node2D
 ## Toplanabilir yakıt: normal odun, kuru odun, ıslak odun, kömür, reçine.
 ## Karanlıkta görülsün diye her birinin etrafında hafif bir parıltı ve kenar çizgisi var.
 
-enum Fuel { NORMAL, DRY, WET, COAL, RESIN, FIREFLY, CONE, LEAF }
+enum Fuel { NORMAL, DRY, WET, COAL, RESIN, FIREFLY, CONE, LEAF, METEOR, CHEST }
 
 ## Isı (°) ve puan değerleri
 const INFO := {
@@ -14,6 +14,9 @@ const INFO := {
 	Fuel.FIREFLY: {"heat": 5.0, "score": 8, "name": "Ateş böceği", "glow": Color(0.85, 1.0, 0.4)},
 	Fuel.CONE: {"heat": 24.0, "score": 18, "name": "Kozalak", "glow": Color(1.0, 0.65, 0.3)},
 	Fuel.LEAF: {"heat": 9.0, "score": 8, "name": "Kuru yaprak", "glow": Color(1.0, 0.6, 0.2)},
+	# Rastgele olaylar (random_events.gd): gökten düşen meteor yakıtı ve gizemli sandık
+	Fuel.METEOR: {"heat": 32.0, "score": 30, "name": "Meteor yakıtı", "glow": Color(0.55, 0.85, 1.0)},
+	Fuel.CHEST: {"heat": 8.0, "score": 30, "name": "Gizemli sandık", "glow": Color(1.0, 0.85, 0.3)},
 }
 
 var fuel: Fuel = Fuel.NORMAL
@@ -74,6 +77,8 @@ func _ready() -> void:
 			motion = "roll"
 		Fuel.LEAF:
 			motion = "fall"
+		Fuel.METEOR:
+			motion = "meteor"
 	if motion != "":
 		rotation = 0.0
 	_phase = randf() * TAU
@@ -93,6 +98,14 @@ func _process(delta: float) -> void:
 			rotation -= 5.0 * delta
 			position.y = _base_y
 			return
+		"meteor":
+			# Çaprazlama hızla düşer, yere inince akkor taş olarak kalır
+			if _base_y < ground_y - 50.0:
+				position.x -= 230.0 * delta
+				_base_y += 380.0 * delta
+				position.y = _base_y
+				queue_redraw()
+				return
 		"fall":
 			if _base_y < ground_y - 60.0:
 				_base_y += 95.0 * delta
@@ -124,6 +137,10 @@ func _draw() -> void:
 			_draw_cone()
 		Fuel.LEAF:
 			_draw_leaf()
+		Fuel.METEOR:
+			_draw_meteor(pulse)
+		Fuel.CHEST:
+			_draw_chest(pulse)
 		_:
 			_draw_log()
 
@@ -220,3 +237,35 @@ func _draw_leaf() -> void:
 	draw_polyline(pts, Color(1.0, 0.8, 0.4, 0.9), 1.5)
 	draw_line(Vector2(-20, 0), Vector2(18, 0), Color(0.6, 0.3, 0.1), 1.5)
 	draw_line(Vector2(-22, 0), Vector2(-28, 3), Color(0.6, 0.3, 0.1), 2.0)
+
+
+func _draw_meteor(pulse: float) -> void:
+	draw_set_transform(Vector2.ZERO, -rotation, Vector2.ONE)
+	if _base_y < ground_y - 50.0:
+		# kuyruk: düşüş yönünün tersine
+		for i in 6:
+			var k := float(i) / 6.0
+			draw_circle(Vector2(36.0, -58.0) * k, 14.0 * (1.0 - k) + 3.0, Color(0.6, 0.85, 1.0, 0.35 * (1.0 - k)))
+	var pts := PackedVector2Array([Vector2(-16, -6), Vector2(-6, -16), Vector2(10, -14), Vector2(17, 0), Vector2(8, 15), Vector2(-10, 14), Vector2(-17, 4)])
+	draw_colored_polygon(pts, Color(0.12, 0.16, 0.24))
+	var ol := pts.duplicate()
+	ol.append(pts[0])
+	draw_polyline(ol, Color(0.6, 0.9, 1.0, 0.9), 2.5)
+	var c := Color(0.55, 0.9, 1.0, 0.7 + 0.3 * pulse)
+	draw_line(Vector2(-9, -2), Vector2(2, 3), c, 2.5)
+	draw_line(Vector2(2, 3), Vector2(9, -7), c, 2.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_chest(pulse: float) -> void:
+	draw_set_transform(Vector2.ZERO, -rotation, Vector2.ONE)
+	var wood := Color(0.45, 0.25, 0.12)
+	var gold := Color(1.0, 0.82, 0.3)
+	draw_rect(Rect2(-22, -8, 44, 26), wood)
+	draw_rect(Rect2(-22, -20, 44, 14), wood.lightened(0.15))
+	draw_rect(Rect2(-22, -20, 44, 38), gold, false, 2.5)
+	draw_line(Vector2(-22, -6), Vector2(22, -6), gold, 2.5)
+	draw_rect(Rect2(-5, -10, 10, 10), gold)
+	var q := Color(1.0, 0.95, 0.6, 0.6 + 0.4 * pulse)
+	draw_string(ThemeDB.fallback_font, Vector2(-6, -26), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, q)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
