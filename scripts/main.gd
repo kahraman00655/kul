@@ -1215,8 +1215,9 @@ func _finalize_run() -> void:
 	# Eşlikçi ruhun Kor eki (mesafe ve skoru etkilemez)
 	var sp_gain := progress.kor - kor_before
 	var sp_bonus := ceili(sp_gain * CompanionScript.kor_bonus(companion.kind) / 100.0) if sp_gain > 0 else 0
-	# Kor kesesi kartı
+	# Kor kesesi kartı ve Kül Köyü feneri
 	sp_bonus += ceili(sp_gain * (RunCards.mult(cards, "kor") - 1.0)) if sp_gain > 0 else 0
+	sp_bonus += ceili(sp_gain * menu.village.kor_bonus_pct() / 100.0) if sp_gain > 0 else 0
 	if sp_bonus > 0:
 		progress.kor += sp_bonus
 		progress.kor_lifetime += sp_bonus
