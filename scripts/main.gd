@@ -751,7 +751,7 @@ func _start() -> void:
 	_pick_run_goal()
 	biome_rules.reset()
 	biome_rules.set_theme(str(backdrop.current()["name"]))
-	spirit_at = -1.0 if finale_test else meters + randf_range(250.0, 1000.0)
+	spirit_at = -1.0 if finale_test else meters + (120.0 if shots_mode else randf_range(250.0, 1000.0))
 	if spirit != null:
 		spirit.queue_free()
 		spirit = null
@@ -2409,7 +2409,18 @@ func _update_spirit() -> void:
 	if autoplay:
 		get_tree().create_timer(1.0).timeout.connect(func() -> void:
 			if spirit != null:
+				if shots_mode:
+					_save_shot("spirit")
 				spirit.pick("power"))
+
+
+## Görüntü modu: anlık ekran görüntüsü (telefon / tablet / final adıyla)
+func _save_shot(base: String) -> void:
+	var img := get_viewport().get_texture().get_image()
+	DirAccess.make_dir_recursive_absolute("user://shots")
+	var n := base + ("_f" if finale_test else ("_tab" if OS.get_cmdline_user_args().has("--tab") else "")) + ".png"
+	img.save_png("user://shots/" + n)
+	print("SHOT ", n)
 
 
 func _on_spirit_chosen(id: String) -> void:
