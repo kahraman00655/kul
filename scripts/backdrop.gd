@@ -30,7 +30,7 @@ const THEMES := [
 		"layers": [Color(0.2, 0.12, 0.1), Color(0.13, 0.08, 0.07), Color(0.06, 0.04, 0.035)],
 		"fog": Color(0.95, 0.7, 0.45, 0.04), "ground": Color(0.09, 0.06, 0.045),
 		"moon": Color(1.0, 0.88, 0.7), "stars": 1.0, "shape": "dunes", "ambient": "dust",
-		"hazards": [0.05, 0.7, 0.25], "decay": 0.85, "dark": -0.05, "freq": 0.9,
+		"hazards": [0.05, 0.7, 0.25], "decay": 1.0, "dark": -0.05, "freq": 0.9,
 	},
 	{
 		"name": "Bataklık",
@@ -38,7 +38,7 @@ const THEMES := [
 		"layers": [Color(0.06, 0.1, 0.08), Color(0.035, 0.065, 0.05), Color(0.015, 0.03, 0.022)],
 		"fog": Color(0.55, 0.75, 0.6, 0.09), "ground": Color(0.02, 0.035, 0.028),
 		"moon": Color(0.8, 0.95, 0.8), "stars": 0.5, "shape": "swamp", "ambient": "firefly",
-		"hazards": [0.6, 0.1, 0.3], "decay": 1.05, "dark": 0.2, "freq": 1.0,
+		"hazards": [0.6, 0.1, 0.3], "decay": 1.0, "dark": 0.2, "freq": 1.0,
 	},
 	{
 		"name": "Karlı Dağ",
@@ -46,7 +46,7 @@ const THEMES := [
 		"layers": [Color(0.17, 0.22, 0.32), Color(0.1, 0.14, 0.21), Color(0.045, 0.065, 0.1)],
 		"fog": Color(0.75, 0.85, 1.0, 0.06), "ground": Color(0.06, 0.075, 0.1),
 		"moon": Color(0.9, 0.95, 1.0), "stars": 1.0, "shape": "mountains", "ambient": "snow",
-		"hazards": [0.1, 0.3, 0.6], "decay": 1.1, "dark": 0.05, "freq": 1.0,
+		"hazards": [0.1, 0.3, 0.6], "decay": 1.0, "dark": 0.05, "freq": 1.0,
 	},
 	{
 		"name": "Harabe",
@@ -54,7 +54,7 @@ const THEMES := [
 		"layers": [Color(0.11, 0.05, 0.04), Color(0.075, 0.035, 0.03), Color(0.035, 0.018, 0.016)],
 		"fog": Color(0.9, 0.4, 0.2, 0.045), "ground": Color(0.04, 0.02, 0.018),
 		"moon": Color(1.0, 0.55, 0.35), "stars": 0.4, "shape": "ruins", "ambient": "embers",
-		"hazards": [0.34, 0.33, 0.33], "decay": 1.1, "dark": 0.1, "freq": 0.8,
+		"hazards": [0.34, 0.33, 0.33], "decay": 1.0, "dark": 0.1, "freq": 0.8,
 	},
 	{
 		# Son bölüm: ilk ateşin doğduğu yer. En zor kısım.
@@ -63,7 +63,7 @@ const THEMES := [
 		"layers": [Color(0.16, 0.04, 0.03), Color(0.09, 0.025, 0.02), Color(0.03, 0.01, 0.01)],
 		"fog": Color(1.0, 0.35, 0.1, 0.06), "ground": Color(0.05, 0.015, 0.01),
 		"moon": Color(1.0, 0.35, 0.2), "stars": 0.15, "shape": "ashland", "ambient": "embers",
-		"hazards": [0.3, 0.3, 0.4], "decay": 1.35, "dark": 0.22, "freq": 0.55,
+		"hazards": [0.3, 0.3, 0.4], "decay": 1.1, "dark": 0.22, "freq": 0.55,
 	},
 ]
 const FINAL_THEME := 6

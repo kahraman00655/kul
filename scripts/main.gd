@@ -53,8 +53,11 @@ const X_DAMP := 1.6
 
 const TEMP_START := 100.0
 const START_TEMP_RATIO := 0.7     # tur, en yüksek sıcaklığın %60'ıyla başlar
-const DECAY_BASE := 5.4           # saniyede sıcaklık kaybı
-const DECAY_MAX := 9.1
+const DECAY_BASE := 5.0           # saniyede sıcaklık kaybı (başta)
+const DECAY_RANGE := 3.6          # zorluk eğrisi sonunda eklenen kayıp (Kaynak sonu 8.6)
+## Tek zorluk eğrisi: D = (mesafe / 2400) ^ DIFF_POW, 7 dünyaya yayılır
+const DIFF_POW := 1.4
+const BREATHER_M := 40.0          # her yeni dünyanın ilk 40 m'si biraz rahat
 const GROUND_DRAIN := 22.0        # yerdeyken ek kayıp
 const TAP_COST := 0.6             # her parlama biraz ısı yakar
 const DRY_HEAT := 17.0
@@ -63,7 +66,7 @@ const WET_COLD := 14.0
 const WET_SCORE := 30
 
 const SPEED_START := 240.0
-const SPEED_MAX := 520.0
+const SPEED_MAX := 500.0
 const PX_PER_METER := 50.0
 const HIT_DIST := 52.0
 const WET_CHANCE := 0.3
@@ -748,7 +751,7 @@ func _start() -> void:
 		next_camp_m = CAMP_FIRST_M
 		while next_camp_m < meters + 60.0:
 			next_camp_m += CAMP_EVERY_M
-		speed = minf(SPEED_MAX, SPEED_START + meters * 0.22)
+		speed = SPEED_START + (SPEED_MAX - SPEED_START) * pow(_diff(), 0.8)
 		backdrop.update_meters(meters)
 		crashlog.note("dünyadan başla %d" % start_world)
 	start_world = 0
@@ -938,7 +941,7 @@ func _update_atmosphere(delta: float) -> void:
 	var dark := 0.55
 	if state != State.READY:
 		var th_dark: float = backdrop.current()["dark"]
-		dark += clampf(meters / 2000.0, 0.0, 0.3) + th_dark - progress.sight_bonus() - (0.25 if night_event == "moon" else 0.0)
+		dark += 0.3 * _diff() + th_dark - progress.sight_bonus() - (0.25 if night_event == "moon" else 0.0)
 	dark = clampf(dark, 0.3, 1.0)
 	vignette.modulate.a = lerpf(vignette.modulate.a, dark, minf(1.0, delta * 2.0))
 	var sc := lerpf(1.75, 1.05, vignette.modulate.a)
@@ -1418,7 +1421,7 @@ func _process(delta: float) -> void:
 
 func _update_play(delta: float) -> void:
 	# Hız ve zorluk mesafeyle artar
-	speed = minf(SPEED_MAX, SPEED_START + meters * 0.22)
+	speed = SPEED_START + (SPEED_MAX - SPEED_START) * pow(_diff(), 0.8)
 	if pw_time["slow"] > 0.0:
 		speed *= 0.55
 	for k in pw_time.keys():
@@ -1444,7 +1447,7 @@ func _update_play(delta: float) -> void:
 			combo = 0
 	combo_label.text = (tr("Seri %d  x%d") % [combo, combo_mult()]) if combo >= 3 else ""
 	combo_label.modulate.a = clampf(combo_timer / 0.8, 0.3, 1.0)
-	var decay := minf(DECAY_MAX, DECAY_BASE + meters * 0.0016)
+	var decay := DECAY_BASE + DECAY_RANGE * _diff()
 	var theme_decay: float = backdrop.current()["decay"]
 	if resin_timer <= 0.0:
 		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * _newbie_mult() * _early_mult() * delta * (1.15 if night_event == "frost" else 1.0)
@@ -1658,8 +1661,7 @@ func _spawn(delta: float) -> void:
 	spawn_timer -= delta
 	if spawn_timer > 0.0:
 		return
-	var factor := SPEED_START / speed
-	spawn_timer = randf_range(1.85, 3.1) * lerpf(1.0, 1.4, 1.0 - factor)
+	spawn_timer = randf_range(1.85, 3.1) * (1.0 + 0.15 * _diff())
 	# Başlangıçta odun biraz daha sık gelir
 	spawn_timer *= lerpf(0.88, 1.0, clampf((meters - 200.0) / 100.0, 0.0, 1.0))
 	# Ara sıra odunlar dizilim halinde gelir: yay, merdiven ya da düz sıra
@@ -1791,7 +1793,7 @@ func _update_gust(delta: float) -> Vector2:
 			gust_len = randf_range(2.2, 3.6)
 			gust_time = gust_len
 			gust_dir = 1.0 if randf() < 0.6 else -1.0
-			gust_timer = randf_range(9.0, 16.0) * lerpf(1.0, 0.7, clampf(meters / 1500.0, 0.0, 1.0))
+			gust_timer = randf_range(9.0, 16.0) * lerpf(1.0, 0.7, _diff())
 			_show_banner(tr("Rüzgâr aşağı bastırıyor!") if gust_dir > 0.0 else tr("Rüzgâr yukarı itiyor!"))
 			crashlog.note("esinti %d" % int(gust_dir))
 		return Vector2.ZERO
@@ -1845,7 +1847,7 @@ func _spawn_hazard(delta: float) -> void:
 	hazard_timer -= delta
 	if hazard_timer > 0.0:
 		return
-	var prog := clampf(meters / 1500.0, 0.0, 1.0)
+	var prog := _diff()
 	var th := backdrop.current()
 	var wts: Array = th["hazards"]
 	hazard_timer = randf_range(3.2, 5.5) * lerpf(1.0, 0.6, prog) * float(th["freq"]) * ProgressScript.wk("hazard") * (0.7 if night_event == "storm" else 1.0)
@@ -2091,6 +2093,15 @@ func _run_goal_text() -> String:
 
 
 ## Her turun ilk 200 m'si daha yumuşak: önce öğren, sonra zorlaşsın
+## Zorluk 0..1: başta yavaş, sonda hızlı yükselir. Her dünyanın başında kısa bir nefes payı.
+func _diff() -> float:
+	var d := pow(clampf(meters / FINAL_M, 0.0, 1.0), DIFF_POW)
+	var into := fmod(meters, 300.0)
+	if meters >= 300.0 and into < BREATHER_M:
+		d -= 0.05 * (1.0 - into / BREATHER_M)
+	return clampf(d, 0.0, 1.0)
+
+
 func _early_mult() -> float:
 	# İlk 200 m'de soğuma %15 yavaş, 300 m'ye doğru normale döner
 	return lerpf(0.85, 1.0, clampf((meters - 200.0) / 100.0, 0.0, 1.0))
