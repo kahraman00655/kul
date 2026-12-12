@@ -429,6 +429,19 @@ const EN := {
 	"%d yıldız": "%d stars",
 	"Yıldız": "Star",
 	"Yıldız yolu": "Star path",
+	"Kıl payı! -%d°": "Close call! -%d°",
+	"Yere düştün. İpucu: yere değdiğin an dokunursan kurtulursun.": "You hit the ground. Tip: tap the moment you touch it to save yourself.",
+	"Tur görevi tamam: +%d Kor": "Run goal done: +%d Embers",
+	"Yeni rekor!": "New record!",
+	"Rekora %d m kaldı!": "Only %d m to your record!",
+	"En iyi: %d m": "Best: %d m",
+	"Skor": "Score",
+	"Yakıt": "Fuel",
+	"Kor": "Embers",
+	"En uzun seri": "Best streak",
+	"+%d ödül daha": "+%d more rewards",
+	"Son kıvılcım sensin. Sakın sönme!": "You are the last spark. Don't go out!",
+	"Dokun: sıçra · Basılı tut: yüksel\nYakıt topla, sönme!\n\nBaşlamak için dokun": "Tap: hop · Hold: rise\nCollect fuel, don't go out!\n\nTap to start",
 }
 
 
