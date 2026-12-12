@@ -35,6 +35,12 @@ const TrialScript := preload("res://scripts/world_trial.gd")
 const ShareCardScript := preload("res://scripts/share_card.gd")
 const SnowScript := preload("res://scripts/snow.gd")
 const BuddyScript := preload("res://scripts/buddy.gd")
+const RunCards := preload("res://scripts/run_cards.gd")
+const FriendCode := preload("res://scripts/friend_code.gd")
+const PassBar := preload("res://scripts/pass_bar.gd")
+const FireAura := preload("res://scripts/fire_aura.gd")
+const Foreground := preload("res://scripts/foreground.gd")
+const FRIEND_KOR := 25
 const STORE_URL := "https://play.google.com/store/apps/details?id=com.kahramangames.ashbound"
 
 const CAMP_FIRST_M := 300.0       # ilk kamp ateşi
@@ -193,6 +199,10 @@ var res_rewards: Label
 var res_goal: Label
 var res_share: Button
 var res_rate: Button
+var res_pass: PassBar
+var pass_xp_start := 0
+var aura: FireAura
+var fg: Foreground
 var snow: Node2D
 ## Sonsuz gece: hikâye bitince açılan, sonu olmayan mod
 var endless := false
@@ -273,6 +283,14 @@ var perfect := PerfectTap.new()
 var revents := RandomEvents.new()
 var companion: CompanionScript
 var trial: TrialScript
+## Kor kartları (run_cards.gd): bu turda seçilenler ve açık seçim ekranı
+var cards := {}
+var card_ui: Control = null
+var breath_used := false
+## Arkadaş hayaleti (friend_code.gd): rekor yolu kaydı ve arkadaşın alevi
+var fghost: GhostScript
+var ghost_rec := false
+var friend_beaten := false
 ## Dünyadan başla: tur bu dünyanın başından başlar (0 = baştan)
 var start_world := 0
 var start_m := 0.0
@@ -355,11 +373,15 @@ func _ready() -> void:
 	world.add_child(hazard_layer)
 
 	fire = FireScript.new()
+	aura = FireAura.new()
+	fire.add_child(aura)
 	world.add_child(fire)
 	companion = CompanionScript.new()
 	world.add_child(companion)
 	trial = TrialScript.new()
 	world.add_child(trial)
+	fg = Foreground.new()
+	world.add_child(fg)
 	world.move_child(trial, 0)  # alevin arkasında
 	companion.kind = progress.companion if CompanionScript.is_unlocked(progress, progress.companion) else 0
 	fire.set_skin(skin)
@@ -432,6 +454,13 @@ func _ready() -> void:
 	world.move_child(ghost, 0)  # alevin ve yakıtların arkasında, arka planın önünde
 	ghost.load_best()
 	ghost.hide()
+	fghost = GhostScript.new()
+	fghost.label = "Arkadaşın"
+	fghost.tint = Color(1.0, 0.62, 0.35)
+	world.add_child(fghost)
+	world.move_child(fghost, 1)
+	fghost.best = FriendCode.load_friend()
+	fghost.hide()
 	flag = RecordFlagScript.new()
 	world.add_child(flag)
 	world.move_child(flag, 0)  # alevin ve yakıtların arkasında, arka planın önünde
@@ -447,6 +476,8 @@ func _ready() -> void:
 	ui_layer.add_child(menu)
 	menu.progress = progress
 	menu.sfx = sfx
+	menu.ghost = ghost
+	menu.friend_changed.connect(_on_friend_changed)
 	menu.changed.connect(_refresh_ready_text)
 	menu.changed.connect(menu.update_dots)
 	menu.rate_pressed.connect(_open_store_page)
@@ -533,6 +564,8 @@ func _on_resize() -> void:
 	backdrop.view = view
 	gust.view = view
 	backdrop.ground_y = ground_y
+	fg.view = view
+	fg.ground_y = ground_y
 	vignette.position = view * 0.5
 	vignette.scale = Vector2(view.x / 256.0 * 1.5, view.y / 256.0 * 1.2)
 	red_vignette.position = view * 0.5
@@ -589,6 +622,8 @@ func _on_theme_changed(theme_name: String) -> void:
 	if backdrop.theme_index > cur_world and not endless:
 		_world_passed(cur_world)
 		cur_world = backdrop.theme_index
+	if backdrop.theme_index != backdrop.FINAL_THEME and not finale_test and meters - start_m > 50.0:
+		_offer_cards.call_deferred()
 	banner_label.text = tr(theme_name)
 	if backdrop.theme_index == backdrop.FINAL_THEME:
 		banner_label.text = tr("Son bölüm: Kaynak\nİlk ateşin doğduğu yer. Dayan!")
@@ -620,6 +655,8 @@ func _enter_ready() -> void:
 		banner_label.show()
 	if ghost != null:
 		ghost.hide()
+	if fghost != null:
+		fghost.hide()
 	if trail != null:
 		trail.reset()
 		trail.kind = progress.trail
@@ -726,7 +763,7 @@ func _start_endless() -> void:
 
 
 func _cold_mult() -> float:
-	return 0.85 if skin == 8 else 1.0
+	return (0.85 if skin == 8 else 1.0) * RunCards.mult(cards, "cold")
 
 
 ## Patron anı: dünyanın sonuna yaklaşınca 12 saniyelik sınav; dayanırsan bonus
@@ -867,6 +904,11 @@ func _start() -> void:
 	Analytics.event(Analytics.GAME_START, {"daily": daily_run, "runs": int(progress.life.get("runs", 0))})
 	Engine.time_scale = 1.0
 	next_mile = 100.0
+	cards = {}
+	breath_used = false
+	pass_xp_start = progress.pass_xp
+	aura.reset()
+	_close_cards()
 	if finale_test:
 		meters = FINAL_M - 70.0
 		next_mile = FINAL_M + 100.0
@@ -976,11 +1018,27 @@ func _start() -> void:
 		next_camp_m = CAMP_FIRST_M
 		while next_camp_m < meters + 60.0:
 			next_camp_m += CAMP_EVERY_M
-		speed = SPEED_START + (SPEED_MAX - SPEED_START) * pow(_diff(), 0.8)
+		speed = (SPEED_START + (SPEED_MAX - SPEED_START) * pow(_diff(), 0.8)) * ProgressScript.wk("speed")
 		backdrop.update_meters(meters)
 		crashlog.note("dünyadan başla %d" % start_world)
 	start_world = 0
 	boss_next = floorf(meters / 300.0) * 300.0 + 300.0
+	# Rekor yolu yalnızca baştan başlayan normal turlarda kaydedilir (arkadaşa kod olarak gider)
+	ghost_rec = start_m == 0.0 and not endless and not daily_run and not finale_test
+	ghost.begin()
+	ghost.hide()
+	fghost.begin()
+	fghost.visible = ghost_rec and fghost.best.size() > 20
+	friend_beaten = false
+	# Kart haftası: tura rastgele bir kor kartıyla başla
+	if ProgressScript.wk("start_card") > 1.0 and not finale_test:
+		var first: Array = RunCards.roll(cards)
+		if not first.is_empty():
+			var cd: Dictionary = RunCards.CARDS[first[0]]
+			cards[cd["id"]] = true
+			_show_banner(tr("Kart haftası") + "\n" + tr(cd["name"]) + ": " + tr(cd["desc"]))
+	if fghost.visible:
+		_show_banner(tr("Arkadaşının alevi seninle yarışıyor\nHedef: %d m") % FriendCode.distance(fghost.best))
 	if endless:
 		_show_banner(tr("Sonsuz gece\nSonu yok. Ne kadar dayanabilirsin?"))
 	calm = active.has("calm")
@@ -1101,13 +1159,15 @@ func _finalize_run() -> void:
 	stats["rain_m"] = int(stats["rain_m"])
 	if not progress.tutorial_done and tut_seen.size() >= 3:
 		progress.tutorial_done = true
-	if int(meters) > run_start_best_m and not finale_test:
-		pass
+	if int(meters) > run_start_best_m and not finale_test and ghost_rec:
+		ghost.save_best()
 	var star_lines := _finalize_stars()
 	var reward_lines := progress.finish_run(score, stats)
 	# Eşlikçi ruhun Kor eki (mesafe ve skoru etkilemez)
 	var sp_gain := progress.kor - kor_before
 	var sp_bonus := ceili(sp_gain * CompanionScript.kor_bonus(companion.kind) / 100.0) if sp_gain > 0 else 0
+	# Kor kesesi kartı
+	sp_bonus += ceili(sp_gain * (RunCards.mult(cards, "kor") - 1.0)) if sp_gain > 0 else 0
 	if sp_bonus > 0:
 		progress.kor += sp_bonus
 		progress.kor_lifetime += sp_bonus
@@ -1227,6 +1287,9 @@ func _build_result_panel() -> void:
 		cell.add_child(_rl(34, true, Color(1.0, 0.92, 0.8)))
 		cell.add_child(_rl(20, false, Color(1.0, 0.9, 0.78, 0.6)))
 		res_stats.add_child(cell)
+	res_pass = PassBar.new()
+	res_pass.tier_up.connect(func(_t: int) -> void: sfx.play("chime", -4.0, 0.0))
+	box.add_child(res_pass)
 	res_rewards = _rl(22, false, Color(1.0, 0.86, 0.6))
 	box.add_child(res_rewards)
 	res_goal = _rl(22, false, Color(0.75, 0.88, 1.0))
@@ -1263,6 +1326,88 @@ func _log_run_end(new_best: bool, score: int, reward_lines: PackedStringArray) -
 	for l: String in reward_lines:
 		if achv_prefix != "" and l.begins_with(achv_prefix):
 			Analytics.event(Analytics.TASK_COMPLETE, {"kind": "achievement"})
+
+
+## Rekor yolunu kaydet, arkadaş hayaletini oynat; onu geçince ödül
+func _update_ghosts(delta: float) -> void:
+	if not ghost_rec:
+		return
+	ghost.step(delta, meters, fire.position.y, fire_home_x, PX_PER_METER)
+	if not fghost.visible:
+		return
+	fghost.step(delta, meters, fire.position.y, fire_home_x, PX_PER_METER)
+	if not friend_beaten and meters > float(FriendCode.distance(fghost.best)) + 1.0:
+		friend_beaten = true
+		stats["friend"] = 1
+		progress.kor += FRIEND_KOR
+		progress.kor_lifetime += FRIEND_KOR
+		_popup(fire.position + Vector2(-130, -160), tr("Arkadaşını geçtin! +%d Kor") % FRIEND_KOR, Color(1.0, 0.7, 0.4))
+		_burst(fire.position, Color(1.0, 0.65, 0.35, 1.0), 40, 340.0)
+		sfx.play("record", -4.0, 0.0)
+		if autoplay:
+			print("AUTOPLAY friend beaten")
+
+
+## Alev tur içinde bir kademe büyüdü (fire_aura.gd)
+func _on_aura_up() -> void:
+	var names := ["", "Kıvılcım tacı", "Alev kanatları", "Altın hale", "Mavi çekirdek"]
+	_popup(fire.position + Vector2(-110, -170), tr("Alevin büyüdü: %s") % tr(names[aura.stage]), Color(1.0, 0.85, 0.5))
+	fire.pulse_ring(Color(1.0, 0.85, 0.5))
+	fire.swell(0.8)
+	sfx.play("chime", -4.0, 0.1)
+	_vibrate(25)
+	crashlog.note("alev kademesi %d" % aura.stage)
+
+
+## Menüden arkadaş kodu yüklendi ya da silindi
+func _on_friend_changed() -> void:
+	fghost.best = FriendCode.load_friend()
+
+
+## Kor kartları: yeni dünyaya girince zaman durur, üç karttan biri seçilir
+func _offer_cards() -> void:
+	if state != State.PLAYING or card_ui != null or spirit != null:
+		return
+	var ui := RunCards.new()
+	ui.view = view
+	if not ui.build(cards):
+		ui.free()
+		return
+	card_ui = ui
+	pressing = false
+	pause_btn.hide()
+	ui_layer.add_child(ui)
+	ui.chosen.connect(_on_card_chosen)
+	sfx.play("chime", -2.0, 0.0)
+	_vibrate(30)
+	crashlog.note("kor kartı seçimi")
+	if autoplay:
+		get_tree().create_timer(0.9).timeout.connect(func() -> void:
+			if card_ui == ui and is_instance_valid(ui):
+				if shots_mode:
+					_save_shot("cards")
+				ui.pick(0))
+
+
+func _on_card_chosen(id: String) -> void:
+	card_ui = null
+	cards[id] = true
+	stats["cards"] = cards.size()
+	if state == State.PLAYING:
+		pause_btn.show()
+	var d := RunCards.by_id(id)
+	_popup(fire.position + Vector2(-100, -150), tr(d["name"]), d["col"])
+	fire.pulse_ring(d["col"])
+	sfx.play("flare", -2.0, 0.0)
+	crashlog.note("kart " + id)
+	if autoplay:
+		print("AUTOPLAY card ", id)
+
+
+func _close_cards() -> void:
+	if card_ui != null and is_instance_valid(card_ui):
+		card_ui.queue_free()
+	card_ui = null
 
 
 ## Dünya sonu sınavı (world_trial.gd): patron anında bekçi belirir, üç kor halkası
@@ -1367,6 +1512,7 @@ func _show_result(score: int, kor_gain: int, rec_text: String, rec_col: Color, r
 	if spirit != null and is_instance_valid(spirit):
 		spirit.queue_free()
 	spirit = null
+	_close_cards()
 	res_title.text = tr("Eve döndün") if death_cause == "finale" else tr("Söndün")
 	res_cause.text = _cause_text()
 	res_cause.visible = res_cause.text != ""
@@ -1388,6 +1534,7 @@ func _show_result(score: int, kor_gain: int, rec_text: String, rec_col: Color, r
 	res_rewards.visible = shown.size() > 0
 	res_goal.text = (tr("Hedef: ") + goal) if goal != "" else ""
 	res_goal.visible = goal != ""
+	res_pass.show_progress(pass_xp_start, progress.pass_xp, ProgressScript.PASS_XP, ProgressScript.PASS_TIERS, progress.pass_claimable())
 	score_label.hide()  # skor zaten panelde
 	banner_label.hide()  # yarıda kalan duyurular panelin arkasından görünmesin
 	result_panel.show()
@@ -1466,6 +1613,7 @@ func _update_atmosphere(delta: float) -> void:
 func _apply_settings() -> void:
 	sfx.apply_settings(bool(progress.settings["sound"]), bool(progress.settings["music"]))
 	Engine.max_fps = 30 if bool(progress.settings["battery"]) else 0
+	fg.low_power = bool(progress.settings["battery"])
 	WoodScript.contrast = bool(progress.settings["contrast"])
 	hazard_layer.modulate = Color(1.3, 1.3, 1.3) if WoodScript.contrast else Color.WHITE
 	_place_pause()
@@ -1833,7 +1981,7 @@ func _on_release() -> void:
 
 func _tap() -> void:
 	if state == State.PLAYING:
-		var pk := perfect.check(fire.position.y, ground_y - 30.0, vel.y, ground_t >= 0.0)
+		var pk := perfect.check(fire.position.y, ground_y - 30.0, vel.y, ground_t >= 0.0) * int(ProgressScript.wk("perfect"))
 		if pk > 0:
 			progress.kor += pk
 			progress.kor_lifetime += pk
@@ -1945,7 +2093,7 @@ func _process(delta: float) -> void:
 			fire.heat = 1.0
 			backdrop.scroll(50.0 * delta)
 		State.PLAYING:
-			if not paused and spirit == null:
+			if not paused and spirit == null and card_ui == null:
 				_update_play(delta)
 				_update_tutorial(delta)
 		State.DEAD:
@@ -1964,6 +2112,10 @@ func _process(delta: float) -> void:
 	backdrop.position = world.position * 0.5
 	backdrop.light_pos = fire.position
 	backdrop.light_heat = fire.heat * fire.shrink
+	fg.light_x = fire.position.x
+	fg.light_y = fire.position.y
+	fg.heat = fire.heat * fire.shrink if state != State.READY else 0.6
+	fg.tint = backdrop._col("ground")
 	hud.temp = temp
 	hud.playing = state == State.PLAYING
 	hud.level = fire.level
@@ -1986,7 +2138,7 @@ func _process(delta: float) -> void:
 
 func _update_play(delta: float) -> void:
 	# Hız ve zorluk mesafeyle artar
-	speed = SPEED_START + (SPEED_MAX - SPEED_START) * pow(_diff(), 0.8)
+	speed = (SPEED_START + (SPEED_MAX - SPEED_START) * pow(_diff(), 0.8)) * ProgressScript.wk("speed")
 	if pw_time["slow"] > 0.0:
 		speed *= 0.55
 	for k in pw_time.keys():
@@ -2016,7 +2168,7 @@ func _update_play(delta: float) -> void:
 	var decay := DECAY_BASE + DECAY_RANGE * _diff()
 	var theme_decay: float = backdrop.current()["decay"]
 	if resin_timer <= 0.0:
-		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * biome_rules.decay_mult() * _newbie_mult() * _early_mult() * delta * (1.15 if night_event == "frost" else 1.0)
+		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * biome_rules.decay_mult() * _newbie_mult() * _early_mult() * RunCards.mult(cards, "decay") * delta * (1.15 if night_event == "frost" else 1.0)
 
 	# Engel bölgeleri
 	in_rain = false
@@ -2115,7 +2267,7 @@ func _update_play(delta: float) -> void:
 	fire.wind = wind_now
 	fire.wet = in_rain
 	if in_rain and pw_time["shield"] <= 0.0:
-		temp -= RAIN_DRAIN * delta * (0.7 if skin == 2 else 1.0)
+		temp -= RAIN_DRAIN * delta * (0.7 if skin == 2 else 1.0) * RunCards.mult(cards, "rain")
 		stats["rain_m"] = float(stats["rain_m"]) + speed * delta / PX_PER_METER
 		steam_timer -= delta
 		if steam_timer <= 0.0:
@@ -2210,6 +2362,9 @@ func _update_play(delta: float) -> void:
 	_biome_rule_tick(delta)
 	_update_spirit()
 	_update_trial(delta)
+	_update_ghosts(delta)
+	if aura.update_stage(meters - start_m):
+		_on_aura_up()
 	var rev := revents.update(delta, meters, finale_test or trial.active or chase_t > 0.0 or bev_name != "" or spirit != null or meters > FINAL_M - 250.0)
 	if rev != "":
 		_start_random_event(rev)
@@ -2226,6 +2381,13 @@ func _update_play(delta: float) -> void:
 		next_mile += 100.0
 
 	fire.heat = clampf(temp / 100.0, 0.0, 1.0)
+	if temp <= 0.0 and cards.has("nefes") and not breath_used:
+		breath_used = true
+		temp = RunCards.mult(cards, "breath")
+		_popup(fire.position + Vector2(-90, -140), tr("İkinci nefes!"), Color(0.6, 1.0, 0.6))
+		_burst(fire.position, Color(0.6, 1.0, 0.6, 1.0), 36, 320.0)
+		fire.pulse_ring(Color(0.6, 1.0, 0.6))
+		sfx.play("fever", -4.0, 0.0)
 	if temp <= 0.0:
 		crashlog.note("sıcaklık bitti")
 		_die()
@@ -2237,6 +2399,7 @@ func _scroll(delta: float, spd: float) -> void:
 		# Sonsuz gecede dünyalar sırayla döner
 		backdrop.update_meters(fmod(meters, FINAL_M - 300.0) if endless else meters)
 	backdrop.scroll(spd * delta)
+	fg.scroll(spd * delta)
 	if trail != null:
 		trail.shift(spd * delta)
 	for i in range(woods.size() - 1, -1, -1):
@@ -2383,7 +2546,7 @@ func _check_near_miss(h: HazardScript) -> void:
 	if h.position.x < fire.position.x - 50.0 and h.get_meta("near", false) and not h.get_meta("near_done", false):
 		h.set_meta("near_done", true)
 		combo = combo + 1 if combo_timer > 0.0 else 1
-		combo_timer = 2.4 + (0.4 if skin == 4 else 0.0)
+		combo_timer = 2.4 + (0.4 if skin == 4 else 0.0) + RunCards.mult(cards, "combo")
 		best_combo = maxi(best_combo, combo)
 		var pts := NEAR_MISS_SCORE * combo_mult()
 		bonus += pts
@@ -2555,7 +2718,7 @@ func _update_memory() -> void:
 
 
 func _collide() -> void:
-	var reach := HIT_DIST * progress.reach_mult() * (2.2 if pw_time["magnet"] > 0.0 else 1.0)
+	var reach := HIT_DIST * progress.reach_mult() * (2.2 if pw_time["magnet"] > 0.0 else 1.0) * RunCards.mult(cards, "reach")
 	for i in range(woods.size() - 1, -1, -1):
 		var w := woods[i]
 		var d := w.position.distance_to(fire.position)
@@ -2565,12 +2728,12 @@ func _collide() -> void:
 			w.pull_toward(fire.position, 0.12)
 		if d >= reach:
 			continue
-		var heat_gain := w.heat() * ProgressScript.wk("heat") * (1.3 if night_event == "frost" else 1.0) * (1.08 if skin == 7 else 1.0)
+		var heat_gain := w.heat() * ProgressScript.wk("heat") * (1.3 if night_event == "frost" else 1.0) * (1.08 if skin == 7 else 1.0) * RunCards.mult(cards, "heat")
 		if w.fuel == WoodScript.Fuel.DRY or w.fuel == WoodScript.Fuel.NORMAL:
 			heat_gain += progress.dry_heat_bonus()
 		temp = minf(temp_max, temp + heat_gain)
 		combo = combo + 1 if combo_timer > 0.0 else 1
-		combo_timer = 2.4 + (0.4 if skin == 4 else 0.0)
+		combo_timer = 2.4 + (0.4 if skin == 4 else 0.0) + RunCards.mult(cards, "combo")
 		best_combo = maxi(best_combo, combo)
 		var mult := combo_mult()
 		bonus += int(w.score() * mult * (1.3 if night_event == "storm" else 1.0) * (2.0 if fever_t > 0.0 else 1.0))
@@ -2962,7 +3125,7 @@ func _update_chase(delta: float) -> void:
 func _dash() -> void:
 	if dash_cd > 0.0 or paused:
 		return
-	dash_cd = 1.0
+	dash_cd = 1.0 * RunCards.mult(cards, "dash_cd")
 	dash_t = 0.3
 	pressing = false
 	temp = maxf(0.0, temp - (DASH_COST - (2.0 if skin == 3 else 0.0)))

@@ -89,6 +89,8 @@ func _process(delta: float) -> bool:
 			t = 0.0
 		1:
 			m.temp = 80.0
+			if m.card_ui != null:
+				m.card_ui.pick(0)  # yeni dünyada kor kartı ekranı (Aşama 5) açılır
 			m.bev_t = 0.0
 			m.chase_t = 0.0
 			m.chase_warn = 0.0
