@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "150391627280",
+    "project_id": "ashbound-68507",
+    "storage_bucket": "ashbound-68507.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:150391627280:android:78b6ea86d88989d910f495",
+        "android_client_info": {
+          "package_name": "com.kahramangames.ashbound"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBm4WwYjxjM8jRr-EMnMAezmDIx2ehPNPY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

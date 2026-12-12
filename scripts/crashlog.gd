@@ -17,6 +17,8 @@ var previous_report := ""   # önceki oturum beklenmedik kapandıysa dolu
 var _lines: PackedStringArray = []
 var _timer := 0.0
 var status_fn: Callable      # main.gd verir: o anki durumu tek satır döndürür
+var _fb_core: Object = null  # Firebase Core (yalnızca Android, eklenti varsa)
+var _crash: Object = null    # Firebase Crashlytics: hazır olunca dolar
 
 
 static func mark(step: String) -> void:
@@ -41,12 +43,40 @@ func _ready() -> void:
 		if not txt.strip_edges().ends_with("CLEAN"):
 			var tr := FileAccess.get_file_as_string(TRACE_PATH) if FileAccess.file_exists(TRACE_PATH) else "(yok)"
 			previous_report = "Son olaylar:\n" + txt + "\n\nSon adımlar:\n" + tr + "\n\nMotor günlüğü:\n" + _previous_engine_log()
+	_init_firebase()
 	note("açıldı " + OS.get_model_name() + " Android " + OS.get_version() + " " + RenderingServer.get_video_adapter_name())
+
+
+## Firebase Crashlytics: çökmeler (motor çökmeleri dahil) otomatik raporlanır,
+## note() satırları da rapora iz olarak eklenir.
+func _init_firebase() -> void:
+	if OS.get_name() != "Android" or not Engine.has_singleton("GodotxFirebaseCore"):
+		return
+	_fb_core = Engine.get_singleton("GodotxFirebaseCore")
+	_fb_core.connect("core_initialized", _on_core_ready)
+	_fb_core.call("initialize")
+
+
+func _on_core_ready(ok: bool) -> void:
+	if not ok or not Engine.has_singleton("GodotxFirebaseCrashlytics"):
+		return
+	var c: Object = Engine.get_singleton("GodotxFirebaseCrashlytics")
+	c.connect("crashlytics_initialized", func(ok2: bool) -> void:
+		if not ok2:
+			return
+		_crash = c
+		c.call("set_crashlytics_collection_enabled", true)
+		c.call("set_custom_value_string", "surum", str(ProjectSettings.get_setting("application/config/version", "")))
+		for l in _lines:
+			c.call("log_message", l))
+	c.call("initialize")
 
 
 func note(event: String) -> void:
 	var t := Time.get_time_string_from_system()
 	_lines.append("%s %s" % [t, event])
+	if _crash != null:
+		_crash.call("log_message", event)
 	if _lines.size() > MAX_LINES:
 		_lines = _lines.slice(_lines.size() - MAX_LINES)
 	_flush(false)

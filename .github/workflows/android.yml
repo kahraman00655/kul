@@ -79,6 +79,8 @@ jobs:
           SDKM=$(find / -name sdkmanager -type f 2>/dev/null | head -1); echo "sdkmanager: $SDKM"
           if [ -n "$SDKM" ]; then yes | "$SDKM" --licenses > /dev/null || true; "$SDKM" "platforms;android-36" "build-tools;36.0.0" > /dev/null || true; fi
           timeout 1500 godot --headless --install-android-build-template --export-release "Android" build/kul.apk
+          # Firebase Crashlytics: şablon kurulduktan sonra gradle'a eklentileri ekle ve APK'yı yeniden derle
+          if [ -f google-services.json ]; then sh tools/patch_gradle.sh android/build/build.gradle && timeout 1500 godot --headless --export-release "Android" build/kul.apk; fi
           AAPT=$(find / -name aapt2 -type f -path "*36*" 2>/dev/null | head -1); [ -z "$AAPT" ] && AAPT=$(find / -name aapt2 -type f 2>/dev/null | head -1)
           "$AAPT" dump badging build/kul.apk | grep -E "^package|targetSdkVersion|sdkVersion" || true
           "$AAPT" dump permissions build/kul.apk || true
