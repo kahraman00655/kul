@@ -12,6 +12,9 @@ var _rec_t := 0.0
 var _t := 0.0
 var _gone := 0.0   # hayaletin turu bitti: yavaşça söner
 var _font: Font = preload("res://fonts/Outfit_600SemiBold.ttf")
+## Etiket ve renk: arkadaş hayaleti için değişir
+var label := "Rekorun"
+var tint := Color(0.75, 0.88, 1.0)
 
 
 func load_best() -> void:
@@ -78,5 +81,5 @@ func _draw() -> void:
 			var y := -h * cos(t)
 			var k := (h - y) / (2.0 * h)
 			pts.append(Vector2(w * sin(t) * sin(t * 0.5) + sway * w * k * k, y + L * 10.0))
-		draw_colored_polygon(pts, Color(0.75, 0.88, 1.0, a * (0.7 + L * 0.3)))
-	draw_string(_font, Vector2(-60, -48), tr("Rekorun"), HORIZONTAL_ALIGNMENT_CENTER, 120, 18, Color(0.8, 0.9, 1.0, a + 0.2))
+		draw_colored_polygon(pts, Color(tint.r, tint.g, tint.b, a * (0.7 + L * 0.3)))
+	draw_string(_font, Vector2(-80, -48), tr(label), HORIZONTAL_ALIGNMENT_CENTER, 160, 18, Color(tint.lightened(0.2), a + 0.3))

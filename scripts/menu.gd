@@ -12,6 +12,7 @@ signal companion_changed(i: int)
 signal rate_pressed  # Daha fazla > Oyunu puanla
 signal endless_pressed  # Daha fazla > Sonsuz gece
 signal skin_pressed(i: int)  # Koleksiyon panelinde alev seçimi
+signal friend_changed  # Arkadaşla yarış: kod yüklendi ya da silindi
 
 const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
 const ProgressScript := preload("res://scripts/progress.gd")
@@ -21,6 +22,7 @@ const TrailScript := preload("res://scripts/trail.gd")
 const BackdropScript := preload("res://scripts/backdrop.gd")
 const PickerScript := preload("res://scripts/picker.gd")
 const FireScriptRef := preload("res://scripts/fire.gd")
+const FriendCode := preload("res://scripts/friend_code.gd")
 const INK := Color(1.0, 0.9, 0.78)
 const EMBER := Color(1.0, 0.55, 0.2)
 
@@ -28,6 +30,8 @@ var progress: ProgressScript  # main.gd verir
 var sfx  # sfx.gd örneği
 var services  # services.gd örneği
 var crashlog  # crashlog.gd örneği
+var ghost  # ghost.gd örneği (rekor yolu)
+var _friend_msg := ""
 
 var _buttons: GridContainer
 var _worlds_btn: Button
@@ -198,6 +202,8 @@ func _rebuild() -> void:
 			_build_collection()
 		"more":
 			_build_more()
+		"friend":
+			_build_friend()
 
 
 ## OYNA düğmesi hafifçe nefes alır: ana ekran canlı hissettirsin
@@ -270,11 +276,66 @@ func _build_more() -> void:
 	eb.disabled = not progress.finale_done
 	eb.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0))
 	_box.add_child(eb)
+	var fb := _btn(tr("Arkadaşla yarış"), func() -> void:
+		_friend_msg = ""
+		open_panel("friend"), Vector2(0, 84))
+	fb.add_theme_color_override("font_color", Color(1.0, 0.7, 0.45))
+	_box.add_child(fb)
 	_box.add_child(_btn(tr("Kor Yolu") + ("  •  " + tr("ödül var") if progress.pass_claimable() else ""), func() -> void: open_panel("pass"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Ateş serisi") + ("  •  " + tr("ödül var") if progress.streak_pending() > 0 else ""), func() -> void: open_panel("streak"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Ayarlar"), func() -> void: open_panel("settings"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Nasıl oynanır?"), func() -> void: open_panel("help"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Oyunu puanla"), func() -> void: rate_pressed.emit(), Vector2(0, 84)))
+
+
+## Arkadaşla yarış: rekor yolunu kod olarak paylaş, arkadaşının kodunu yükle
+func _build_friend() -> void:
+	_box.add_child(_label(tr("Arkadaşla yarış"), 52, INK, true))
+	var info := _label(tr("Rekor turunun kodunu kopyalayıp arkadaşına gönder. O kodu kendi oyununa yapıştırınca senin alevinle yarışır. Sen de onun kodunu yükleyebilirsin."), 22, Color(INK, 0.75))
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_box.add_child(info)
+	var have: bool = ghost != null and ghost.best.size() > 20
+	var cb := _btn(tr("Rekor kodumu kopyala") if have else tr("Önce baştan bir rekor turu koş"), _copy_friend_code, Vector2(0, 84))
+	cb.disabled = not have
+	_box.add_child(cb)
+	_box.add_child(_btn(tr("Panodaki kodu yükle"), _load_friend_code, Vector2(0, 84)))
+	var fp := FriendCode.load_friend()
+	if fp.size() > 20:
+		_box.add_child(_label(tr("Yüklü arkadaş turu: %d m") % FriendCode.distance(fp), 26, EMBER))
+		_box.add_child(_btn(tr("Arkadaş hayaletini kaldır"), func() -> void:
+			FriendCode.clear_friend()
+			_friend_msg = tr("Arkadaş hayaleti kaldırıldı")
+			friend_changed.emit()
+			_rebuild(), Vector2(0, 72)))
+	if _friend_msg != "":
+		var m := _label(_friend_msg, 24, INK)
+		m.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_box.add_child(m)
+
+
+func _copy_friend_code() -> void:
+	var code := FriendCode.encode(ghost.best)
+	if code == "":
+		return
+	var m := FriendCode.distance(ghost.best)
+	DisplayServer.clipboard_set(tr("ASHBOUND'da %d m rekorumu geçebilir misin? Kodu oyunda Daha fazla > Arkadaşla yarış bölümüne yapıştır:") % m + "\n" + code)
+	_friend_msg = tr("Kod panoya kopyalandı. Mesajla arkadaşına gönder.")
+	if sfx:
+		sfx.play("pickup", -6.0)
+	_rebuild()
+
+
+func _load_friend_code() -> void:
+	var path := FriendCode.decode(DisplayServer.clipboard_get())
+	if path.size() < 20:
+		_friend_msg = tr("Panoda geçerli bir kod yok. Arkadaşının mesajındaki kodu kopyalayıp tekrar dene.")
+	else:
+		FriendCode.save_friend(path)
+		_friend_msg = tr("Arkadaşının %d m'lik turu yüklendi. Sıradaki turda onunla yarışacaksın.") % FriendCode.distance(path)
+		friend_changed.emit()
+		if sfx:
+			sfx.play("chime", -6.0)
+	_rebuild()
 
 
 func _build_upgrades() -> void:
@@ -331,7 +392,7 @@ func _build_tasks() -> void:
 		v.add_child(_label((tr("Kazanıldı · ") if got else "") + tr(str(a["desc"])), 21, Color(INK, 0.85 if got else 0.5), false, HORIZONTAL_ALIGNMENT_LEFT))
 		_box.add_child(row)
 	var we: Dictionary = ProgressScript.week_event()
-	_box.add_child(_label(tr("Haftanın olayı"), 34, INK, true))
+	_box.add_child(_label(tr("Haftanın olayı") + "  ·  " + tr("%d gün kaldı") % ProgressScript.week_days_left(), 34, INK, true))
 	var wl := _label("%s\n%s" % [tr(we["name"]), tr(we["desc"])], 24, EMBER)
 	wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_box.add_child(wl)

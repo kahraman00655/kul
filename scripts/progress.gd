@@ -86,6 +86,9 @@ const WEEK_EVENTS := [
 	{"name": "Kömür haftası", "desc": "Kömür ve reçine iki kat sık. Kor x1.25", "rare": 2.0, "kor": 1.25},
 	{"name": "Ayaz haftası", "desc": "Daha hızlı soğursun ama yakıt daha çok ısıtır. Kor x1.5", "decay": 1.12, "heat": 1.15, "kor": 1.5},
 	{"name": "Güve haftası", "desc": "Engeller daha sık gelir. Kor x1.5", "hazard": 0.8, "kor": 1.5},
+	{"name": "Kart haftası", "desc": "Her tura bir kor kartıyla başlarsın. Kor x1.25", "start_card": 2.0, "kor": 1.25},
+	{"name": "Hız haftası", "desc": "Oyun %12 daha hızlı akar. Kor x1.5", "speed": 1.12, "kor": 1.5},
+	{"name": "Kusursuz haftası", "desc": "Kusursuz dokunuşlar iki kat Kor verir. Kor x1.25", "perfect": 2.0, "kor": 1.25},
 ]
 ## Kül'ün günlüğü: her dünyaya ilk varışta bir sayfa açılır (+30 Kor)
 const JOURNAL_KOR := 30
@@ -333,6 +336,11 @@ static func week_index() -> int:
 
 static func week_event() -> Dictionary:
 	return WEEK_EVENTS[week_index() % WEEK_EVENTS.size()]
+
+
+## Haftanın bitmesine kaç gün kaldı (1-7)
+static func week_days_left() -> int:
+	return 7 - posmod(_day_num(today()) + 3, 7)
 
 
 ## Haftanın olayının bir değeri (yoksa 1.0)

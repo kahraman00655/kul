@@ -132,6 +132,15 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, 46.0 * gr, 0.0, TAU, 36, Color(1, 1, 1, 0.75), 3.0)
 	# Yağmur ve rüzgârda da seçilsin diye ince, nabız gibi atan halka
 	draw_arc(Vector2.ZERO, (40.0 + pulse * 4.0) * gr, 0.0, TAU, 36, Color(g, 0.22 + 0.2 * pulse), 2.0)
+	# Işıltı: arada bir parlayan dört köşeli yıldız (yakıt uzaktan "al beni" desin)
+	var gl := fmod(_bob_phase * 0.55, 2.6)
+	if gl < 0.5 and fuel != Fuel.FIREFLY:
+		var k := sin(gl / 0.5 * PI)
+		var sp := Vector2(18, -18) * gr
+		var L := 16.0 * k
+		draw_line(sp + Vector2(-L, 0), sp + Vector2(L, 0), Color(1.0, 0.97, 0.85, 0.9 * k), 2.0, true)
+		draw_line(sp + Vector2(0, -L), sp + Vector2(0, L), Color(1.0, 0.97, 0.85, 0.9 * k), 2.0, true)
+		draw_circle(sp, 3.0 * k, Color(1, 1, 1, k))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	match fuel:
 		Fuel.COAL:
