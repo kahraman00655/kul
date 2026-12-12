@@ -41,6 +41,8 @@ const PassBar := preload("res://scripts/pass_bar.gd")
 const FireAura := preload("res://scripts/fire_aura.gd")
 const Foreground := preload("res://scripts/foreground.gd")
 const Juice := preload("res://scripts/juice.gd")
+const BossFx := preload("res://scripts/boss_fx.gd")
+const BOSS_CLEAN_KOR := 20
 const FRIEND_KOR := 25
 const STORE_URL := "https://play.google.com/store/apps/details?id=com.kahramangames.ashbound"
 
@@ -205,6 +207,7 @@ var pass_xp_start := 0
 var aura: FireAura
 var fg: Foreground
 var juice: Juice
+var boss_fx: BossFx
 var zoom_kick := 0.0   # kamera yakınlaşması (rekor, alev seli); kendiliğinden söner
 var snow: Node2D
 ## Sonsuz gece: hikâye bitince açılan, sonu olmayan mod
@@ -383,6 +386,8 @@ func _ready() -> void:
 	world.add_child(companion)
 	trial = TrialScript.new()
 	world.add_child(trial)
+	boss_fx = BossFx.new()
+	world.add_child(boss_fx)
 	fg = Foreground.new()
 	world.add_child(fg)
 	world.move_child(trial, 0)  # alevin arkasında
@@ -571,6 +576,8 @@ func _on_resize() -> void:
 	backdrop.ground_y = ground_y
 	fg.view = view
 	fg.ground_y = ground_y
+	boss_fx.view = view
+	boss_fx.ground_y = ground_y
 	vignette.position = view * 0.5
 	juice.view = view
 	vignette.scale = Vector2(view.x / 256.0 * 1.5, view.y / 256.0 * 1.2)
@@ -776,9 +783,11 @@ func _cold_mult() -> float:
 func _update_boss(delta: float) -> void:
 	if state != State.PLAYING or finale_test:
 		return
+	_boss_attacks(delta)
 	if boss_t > 0.0:
 		boss_t -= delta
-		hazard_timer = minf(hazard_timer, 1.0)
+		# Patron saldırırken olağan engeller durur: sınav patronun kendisi
+		hazard_timer = maxf(hazard_timer, 1.5)
 		boss_wood_t -= delta
 		if boss_wood_t <= 0.0:
 			# Adil olsun: sınav boyunca düzenli yakıt gelir
@@ -791,6 +800,13 @@ func _update_boss(delta: float) -> void:
 			_popup(fire.position + Vector2(-110, -150), tr("Sınavı geçtin! +100 · +%d Kor") % BOSS_KOR, Color(1.0, 0.85, 0.35))
 			_burst(fire.position, Color(1.0, 0.8, 0.3, 1.0), 40, 340.0)
 			sfx.play("fever", -4.0, 0.0)
+			if boss_fx.active and boss_fx.hits == 0:
+				progress.kor += BOSS_CLEAN_KOR
+				progress.kor_lifetime += BOSS_CLEAN_KOR
+				stats["boss_clean"] = int(stats.get("boss_clean", 0)) + 1
+				_popup(fire.position + Vector2(-110, -200), tr("Kusursuz patron! +%d Kor") % BOSS_CLEAN_KOR, Color(1.0, 0.95, 0.6))
+			boss_fx.finish()
+			trial.show_guardian = true
 		return
 	var w_idx := int(fmod(meters, FINAL_M - 300.0) / 300.0) if endless else int(meters / 300.0)
 	if not endless and w_idx >= 6:
@@ -808,10 +824,34 @@ func _update_boss(delta: float) -> void:
 	boss_t = BOSS_LEN
 	boss_wood_t = 0.5
 	var nm: String = BOSS_NAMES[clampi(w_idx, 0, 6)]
-	_show_banner(tr(nm) + "\n" + tr("12 saniye dayan!"))
+	var creature := boss_fx.start(w_idx if not endless else (6 if randf() < 0.3 else w_idx))
+	trial.show_guardian = false
+	_show_banner(tr(creature) + "\n" + tr("12 saniye dayan!"))
+	juice.flash(Color(1.0, 0.3, 0.25), 0.18, 0.4)
 	sfx.play("boss", -3.0, 0.0)
 	_start_trial(w_idx)
 	crashlog.note("patron " + nm)
+
+
+## Patron yaratığının saldırıları: uyarıdan sonra gelir, çarparsa alev soğur
+func _boss_attacks(delta: float) -> void:
+	var dmg := boss_fx.update(delta, fire.position, 24.0)
+	if dmg <= 0.0:
+		return
+	if pw_time["shield"] > 0.0 or dash_t > 0.0:
+		_popup(fire.position + Vector2(-50, -110), tr("Savuşturdun!"), Color(0.8, 0.95, 1.0))
+		boss_fx.hits = maxi(0, boss_fx.hits - 1)
+		return
+	temp -= dmg * _cold_mult()
+	world_hit = true
+	shake = 0.7
+	hud.flash = 1.0
+	juice.flash(boss_fx.BOSSES[boss_fx.kind]["col"], 0.28, 0.25)
+	_hitstop(0.07)
+	_popup(fire.position, "-%d°" % int(dmg), Color(1.0, 0.6, 0.5))
+	_burst(fire.position, Color(1.0, 0.6, 0.5, 0.9), 24, 240.0)
+	sfx.play("hiss", -2.0)
+	_vibrate(70)
 
 
 ## Kıvılcım yoldaşı: belli aralıklarla yakındaki bir odunu alevin yanına getirir
@@ -913,6 +953,8 @@ func _start() -> void:
 	cards = {}
 	breath_used = false
 	pass_xp_start = progress.pass_xp
+	boss_fx.reset()
+	trial.show_guardian = true
 	zoom_kick = 0.0
 	aura.reset()
 	_close_cards()

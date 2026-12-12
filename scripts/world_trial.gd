@@ -22,6 +22,7 @@ var done_worlds: Array = []      # bu turda sınavı başlamış dünyalar
 var _rings: Array = []           # [{"p": Vector2, "hit": bool, "t": float}]
 var _t := 0.0
 var _fade := 0.0
+var show_guardian := true        # patron yaratığı (boss_fx.gd) varken genel bekçi çizilmez
 
 
 func reset() -> void:
@@ -101,7 +102,7 @@ func _draw() -> void:
 	var c: Color = COLORS[world]
 	# Bekçi: uzakta, sağ üstte büyük bir gölge ve parlayan gözler
 	var gp := Vector2(view.x - 150.0, 300.0 + sin(_t * 0.8) * 10.0)
-	var a := _fade
+	var a := _fade if show_guardian else 0.0
 	for k in 4:
 		draw_circle(gp + Vector2(0, 40), 120.0 + k * 30.0, Color(c, 0.025 * a))
 	var body := PackedVector2Array([gp + Vector2(-110, 170), gp + Vector2(-80, 20), gp + Vector2(-55, -50), gp + Vector2(-30, -95),

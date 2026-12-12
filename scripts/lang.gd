@@ -598,6 +598,15 @@ const EN := {
 	"Alev kanatları": "Flame wings",
 	"Altın hale": "Golden halo",
 	"Mavi çekirdek": "Blue core",
+	"Kara Baykuş": "Black Owl",
+	"Toz Hortumu": "Dust Twister",
+	"Kum Solucanı": "Sand Worm",
+	"Güve Kraliçesi": "Moth Queen",
+	"Buz Devi": "Ice Giant",
+	"Taş Bekçi": "Stone Warden",
+	"Karanlık Dalga": "Dark Wave",
+	"Kusursuz patron! +%d Kor": "Flawless boss! +%d embers",
+	"Savuşturdun!": "Deflected!",
 }
 
 
