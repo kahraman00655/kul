@@ -50,6 +50,10 @@ const HOLD_WOBBLE := 1100.0       # basılı tutarken yana savrulma (kontrol zor
 const MAX_RISE := 840.0
 const CENTER_PULL := 3.0          # ateşi yatayda merkeze çeken yay
 const X_DAMP := 1.6
+const HOLD_SWAY := 0.35           # basılı tutma salınımının gücü (eski rastgele savrulmaya yakın)
+const PHYS_STEP := 1.0 / 120.0    # hareket fiziği en fazla bu kadarlık adımlarla
+const GROUND_GRACE := 0.15        # zemine değince dokunup kurtulma süresi (sn)
+const GROUND_SAVE_COST := 8.0     # zeminden kurtulmanın ısı bedeli
 
 const TEMP_START := 100.0
 const START_TEMP_RATIO := 0.7     # tur, en yüksek sıcaklığın %60'ıyla başlar
@@ -160,6 +164,17 @@ var finale: FinaleScript
 var ghost: GhostScript
 var retry_btn: Button
 var menu_btn: Button          # tur sonunda menüye dönüş (dokunmak hemen yeni tur başlatır)
+## Tur sonu sonuç ekranı
+var result_panel: PanelContainer
+var res_title: Label
+var res_cause: Label
+var res_dist: Label
+var res_record: Label
+var res_stats: HBoxContainer
+var res_rewards: Label
+var res_goal: Label
+const RESULT_MAX_REWARDS := 4
+const FIRST_RUNS_SIMPLE := 3     # bu kadar tur oynanana kadar ana ekran sade
 var run_start_best_m := 0
 var finale_test := false          # `-- --finale-test`: tura finale yakın başla (CI)
 var next_mile := 100.0
@@ -190,6 +205,7 @@ var _shot_t := 0.0
 var _shot_i := 0
 const SHOT_TIMES := [1.5, 7.0, 16.0, 26.0, 38.0, 52.0]
 var _autoplay_runs := 0
+var _result_shot := false
 
 var hud: HudScript
 var score_label: Label
@@ -215,6 +231,8 @@ var services: ServicesScript
 var shield_hits := 0
 ## Acemi koruması: ilk 3 turda yere ilk değişte bir kez seker
 var newbie_bounce := 0
+## Zemin toleransı: zemine değeli kaç sn oldu (-1 = değmiyor)
+var ground_t := -1.0
 ## Dünyadan başla: tur bu dünyanın başından başlar (0 = baştan)
 var start_world := 0
 var start_m := 0.0
@@ -391,6 +409,7 @@ func _ready() -> void:
 	_build_pause()
 	_build_menu_btn()
 	_build_retry_btn()
+	_build_result_panel()
 	_apply_settings()
 
 	_on_resize()
@@ -479,10 +498,15 @@ func _on_resize() -> void:
 	if pause_btn:
 		pause_btn.position = Vector2(34, 74.0 + top_inset)
 		pause_box.size = view
+	# Tekrar öne çıkar: büyük ve dolu; Menü küçük ve ikincil
 	if menu_btn != null:
-		menu_btn.position = Vector2(view.x * 0.5 - 260.0, view.y - 190.0)
+		menu_btn.position = Vector2(view.x * 0.5 - 260.0, view.y - 194.0)
 	if retry_btn != null:
-		retry_btn.position = Vector2(view.x * 0.5 + 20.0, view.y - 190.0)
+		retry_btn.position = Vector2(view.x * 0.5 - 40.0, view.y - 202.0)
+	if result_panel != null:
+		var pw := minf(view.x - 60.0, 640.0)
+		result_panel.size = Vector2(pw, 0)
+		result_panel.position = Vector2((view.x - pw) * 0.5, view.y * 0.1 + top_inset)
 	if revive_box:
 		revive_box.size = Vector2(520, 0)
 		revive_box.position = Vector2((view.x - 520.0) * 0.5, view.y * 0.56)
@@ -522,6 +546,10 @@ func _enter_ready() -> void:
 	if menu_btn != null:
 		menu_btn.hide()
 		retry_btn.hide()
+	if result_panel != null:
+		result_panel.hide()
+		score_label.show()
+		banner_label.show()
 	if ghost != null:
 		ghost.hide()
 	if trail != null:
@@ -606,7 +634,12 @@ func _refresh_ready_text() -> void:
 	top_line += "\n" + tr("Yıldız: %d/%d  ·  Sandığa %d tur") % [progress.stars.size(), ProgressScript.STAR_TOTAL, progress.chest_left()]
 	if crashlog.previous_report != "":
 		top_line = tr("Önceki oturum beklenmedik kapandı.\nAyarlar > Hata raporu'nu kopyalayıp gönder.\n\n") + top_line
-	hint_label.text = top_line + tr("\n\nDokun: sıçra · Basılı tut: yüksel\nYakıt topla, ısın · Güçlendiricileri kap\nYağmur, rüzgâr ve buzdan kaç\n\nAlevini seç, başlamak için dokun")
+	var slogan := tr("Son kıvılcım sensin. Sakın sönme!")
+	if int(progress.life["runs"]) < FIRST_RUNS_SIMPLE:
+		# İlk açılışlar: sadece slogan, iki kontrol ve başla. Ayrıntılar birkaç tur sonra gelir
+		hint_label.text = slogan + "\n\n" + tr("Dokun: sıçra · Basılı tut: yüksel\nYakıt topla, sönme!\n\nBaşlamak için dokun")
+	else:
+		hint_label.text = slogan + "\n" + top_line + tr("\n\nDokun: sıçra · Basılı tut: yüksel\nYakıt topla, ısın · Güçlendiricileri kap\nYağmur, rüzgâr ve buzdan kaç\n\nAlevini seç, başlamak için dokun")
 	# Yükseltme sonrası sıcaklık sınırı değişebilir
 	temp_max = progress.max_temp()
 	temp = temp_max * START_TEMP_RATIO
@@ -725,6 +758,10 @@ func _start() -> void:
 	if menu_btn != null:
 		menu_btn.hide()
 		retry_btn.hide()
+	if result_panel != null:
+		result_panel.hide()
+		score_label.show()
+		banner_label.show()
 	flag.meters = progress.best_m
 	flag.passed = false
 	flag.position = Vector2(-500, ground_y)
@@ -739,6 +776,7 @@ func _start() -> void:
 	var active := progress.consume_equipped()
 	shield_hits = 2 if active.has("shield") else 0
 	newbie_bounce = 1 if int(progress.life["runs"]) < 3 and not daily_run and not autoplay else 0
+	ground_t = -1.0
 	run_stars = []
 	world_hit = false
 	cur_world = 0
@@ -780,6 +818,7 @@ func _die() -> void:
 	pause_btn.hide()
 	dead_time = 0.0
 	pressing = false
+	ground_t = -1.0
 	temp = 0.0
 	combo_label.text = ""
 	fire.extinguish()
@@ -839,8 +878,6 @@ func _end_finale() -> void:
 	awaiting_revive = false
 	progress.finale_done = true
 	_finalize_run()
-	center_label.text = tr("Eve döndün")
-	center_label.show()
 
 
 func _end_slowmo() -> void:
@@ -850,7 +887,7 @@ func _end_slowmo() -> void:
 func _cause_text() -> String:
 	match death_cause:
 		"ground":
-			return tr("Yere düştün. İpucu: yere yaklaşınca kısa kısa dokun.")
+			return tr("Yere düştün. İpucu: yere değdiğin an dokunursan kurtulursun.")
 		"cold":
 			return tr("Soğudun. İpucu: kuru odun ve kömür daha çok ısıtır.")
 		"finale":
@@ -860,6 +897,7 @@ func _cause_text() -> String:
 
 func _finalize_run() -> void:
 	crashlog.note("tur sonucu")
+	var kor_before := progress.kor
 	awaiting_revive = false
 	revive_box.hide()
 	dead_time = minf(dead_time, 0.3)
@@ -890,27 +928,134 @@ func _finalize_run() -> void:
 			reward_lines.append(dl)
 	best = progress.best
 	unlocked_msg = "\n" + "\n".join(reward_lines)
-	center_label.text = tr("Söndün")
-	# Sade ölüm ekranı: neden, sonuç, rekor durumu, ödüller, sıradaki hedef
-	var lines := _cause_text() + "\n\n" + tr("Skor %d   ·   %d m") % [score, int(meters)]
-	var gap := run_start_best_m - int(meters)
-	if new_best and score > 0:
-		lines += tr("\nYeni rekor!")
-	elif gap > 0 and gap <= 120 and death_cause != "quit":
-		lines += tr("\nRekora %d m kaldı!") % gap
-	else:
-		lines += "\n" + tr("En iyi: %d") % best
+	# Sonuç ekranı: mesafe büyük, rekor durumu, kısa istatistikler, en çok 4 ödül satırı, sıradaki hedef
+	var rewards := PackedStringArray()
 	if run_goal_done:
-		lines += tr("\nTur görevi tamam: +%d Kor") % RUN_GOAL_KOR
+		rewards.append(tr("Tur görevi tamam: +%d Kor") % RUN_GOAL_KOR)
+	# İlk satır "+N Kor": Kor zaten istatistikte görünüyor. Başarımlar öne alınır
+	var achv_prefix := tr("Başarım: %s +%d Kor").split("%")[0]
+	var others := PackedStringArray()
+	for i in range(1, reward_lines.size()):
+		var l: String = reward_lines[i]
+		if l.strip_edges() == "":
+			continue
+		if achv_prefix != "" and l.begins_with(achv_prefix):
+			rewards.append(l)
+		else:
+			others.append(l)
+	rewards.append_array(others)
+	var gap := run_start_best_m - int(meters)
+	var rec_text := ""
+	var rec_col := Color(1.0, 0.9, 0.78, 0.85)
+	if new_best and score > 0:
+		rec_text = tr("Yeni rekor!")
+		rec_col = Color(1.0, 0.85, 0.35)
+	elif gap > 0 and gap <= 120 and death_cause != "quit":
+		rec_text = tr("Rekora %d m kaldı!") % gap
+		rec_col = Color(1.0, 0.72, 0.4)
+	else:
+		rec_text = tr("En iyi: %d m") % progress.best_m
 	var goal := progress.next_goal(score)
-	if goal != "":
-		lines += "\n\n" + tr("Hedef: ") + goal
-	hint_label.text = lines + unlocked_msg
+	_show_result(score, maxi(0, progress.kor - kor_before), rec_text, rec_col, rewards, goal)
 	menu_btn.show()
 	retry_btn.show()
-	center_label.show()
-	hint_label.show()
+	center_label.hide()
+	hint_label.hide()
 
+
+func _rl(font_size: int, bold: bool, col: Color) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.03))
+	l.add_theme_constant_override("outline_size", 6)
+	if bold:
+		l.add_theme_font_override("font", FontBold)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+func _build_result_panel() -> void:
+	result_panel = PanelContainer.new()
+	result_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.06, 0.035, 0.03, 0.82)
+	st.border_color = Color(1.0, 0.65, 0.35, 0.35)
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(32)
+	st.content_margin_left = 28
+	st.content_margin_right = 28
+	st.content_margin_top = 26
+	st.content_margin_bottom = 26
+	result_panel.add_theme_stylebox_override("panel", st)
+	ui_layer.add_child(result_panel)
+	ui_layer.move_child(result_panel, menu_btn.get_index())  # butonların arkasında kalsın, üstünü örtmesin
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 10)
+	result_panel.add_child(box)
+	res_title = _rl(48, true, Color(1.0, 0.9, 0.78))
+	box.add_child(res_title)
+	res_cause = _rl(22, false, Color(1.0, 0.9, 0.78, 0.7))
+	box.add_child(res_cause)
+	res_dist = _rl(96, true, Color(1.0, 0.78, 0.42))
+	box.add_child(res_dist)
+	res_record = _rl(30, true, Color(1.0, 0.9, 0.78))
+	box.add_child(res_record)
+	res_stats = HBoxContainer.new()
+	res_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	res_stats.alignment = BoxContainer.ALIGNMENT_CENTER
+	res_stats.add_theme_constant_override("separation", 8)
+	box.add_child(res_stats)
+	for i in 4:
+		var cell := VBoxContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_theme_constant_override("separation", 0)
+		cell.add_child(_rl(34, true, Color(1.0, 0.92, 0.8)))
+		cell.add_child(_rl(20, false, Color(1.0, 0.9, 0.78, 0.6)))
+		res_stats.add_child(cell)
+	res_rewards = _rl(22, false, Color(1.0, 0.86, 0.6))
+	box.add_child(res_rewards)
+	res_goal = _rl(22, false, Color(0.75, 0.88, 1.0))
+	box.add_child(res_goal)
+	result_panel.hide()
+
+
+## Panel yüksekliğini içeriğe göre küçült (otomatik kaydırmalı yazılar bir kare sonra ölçülür)
+func _fit_result_panel() -> void:
+	result_panel.size = Vector2(result_panel.size.x, 0)
+
+
+func _show_result(score: int, kor_gain: int, rec_text: String, rec_col: Color, rewards: PackedStringArray, goal: String) -> void:
+	res_title.text = tr("Eve döndün") if death_cause == "finale" else tr("Söndün")
+	res_cause.text = _cause_text()
+	res_cause.visible = res_cause.text != ""
+	res_dist.text = "%d m" % maxi(0, int(meters - start_m))
+	res_record.text = rec_text
+	res_record.add_theme_color_override("font_color", rec_col)
+	var vals := [str(score), str(int(stats.get("fuel", 0))), "+%d" % kor_gain, str(best_combo)]
+	var caps := [tr("Skor"), tr("Yakıt"), tr("Kor"), tr("En uzun seri")]
+	for i in 4:
+		var cell := res_stats.get_child(i)
+		(cell.get_child(0) as Label).text = vals[i]
+		(cell.get_child(1) as Label).text = caps[i]
+	var shown := PackedStringArray()
+	for i in mini(rewards.size(), RESULT_MAX_REWARDS):
+		shown.append(rewards[i])
+	if rewards.size() > RESULT_MAX_REWARDS:
+		shown.append(tr("+%d ödül daha") % (rewards.size() - RESULT_MAX_REWARDS))
+	res_rewards.text = "\n".join(shown)
+	res_rewards.visible = shown.size() > 0
+	res_goal.text = (tr("Hedef: ") + goal) if goal != "" else ""
+	res_goal.visible = goal != ""
+	score_label.hide()  # skor zaten panelde
+	banner_label.hide()  # yarıda kalan duyurular panelin arkasından görünmesin
+	result_panel.show()
+	result_panel.modulate.a = 0.0
+	create_tween().tween_property(result_panel, "modulate:a", 1.0, 0.25)
 
 func _build_revive_box() -> void:
 	revive_box = VBoxContainer.new()
@@ -989,8 +1134,8 @@ func _build_menu_btn() -> void:
 	menu_btn.theme = menu.theme
 	menu_btn.text = tr("Menü")
 	menu_btn.focus_mode = Control.FOCUS_NONE
-	menu_btn.custom_minimum_size = Vector2(240, 80)
-	menu_btn.add_theme_font_size_override("font_size", 28)
+	menu_btn.custom_minimum_size = Vector2(200, 80)
+	menu_btn.add_theme_font_size_override("font_size", 26)
 	menu_btn.pressed.connect(_go_menu)
 	menu_btn.hide()
 	ui_layer.add_child(menu_btn)
@@ -1001,9 +1146,20 @@ func _build_retry_btn() -> void:
 	retry_btn.theme = menu.theme
 	retry_btn.text = tr("Tekrar")
 	retry_btn.focus_mode = Control.FOCUS_NONE
-	retry_btn.custom_minimum_size = Vector2(240, 80)
-	retry_btn.add_theme_font_size_override("font_size", 30)
-	retry_btn.add_theme_color_override("font_color", Color(1.0, 0.7, 0.35))
+	retry_btn.custom_minimum_size = Vector2(300, 96)
+	retry_btn.add_theme_font_size_override("font_size", 36)
+	retry_btn.add_theme_color_override("font_color", Color(1.0, 0.95, 0.85))
+	retry_btn.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.85))
+	var rs := StyleBoxFlat.new()
+	rs.bg_color = Color(1.0, 0.45, 0.12, 0.55)
+	rs.border_color = Color(1.0, 0.75, 0.45, 0.9)
+	rs.set_border_width_all(3)
+	rs.set_corner_radius_all(48)
+	var rs_p := rs.duplicate() as StyleBoxFlat
+	rs_p.bg_color = Color(1.0, 0.5, 0.15, 0.8)
+	retry_btn.add_theme_stylebox_override("normal", rs)
+	retry_btn.add_theme_stylebox_override("hover", rs)
+	retry_btn.add_theme_stylebox_override("pressed", rs_p)
 	retry_btn.pressed.connect(_retry)
 	retry_btn.hide()
 	ui_layer.add_child(retry_btn)
@@ -1359,7 +1515,20 @@ func _autoplay_step() -> void:
 				temp = 60.0
 			if (meters < 1000.0 or finale_test) and fire.position.y > ground_y - 120.0:
 				vel.y = -400.0
+			# Görüntü modu: son görüntüden sonra sön, sonuç ekranı da çekilsin
+			if shots_mode and not finale_test and _shot_i >= SHOT_TIMES.size() and _shot_t > 53.0:
+				revived = true
+				death_cause = "cold"
+				temp = 0.0
 		State.DEAD:
+			if shots_mode and not _result_shot and dead_time > 0.9 and not awaiting_revive:
+				# Sonuç ekranının görüntüsü (düzen kontrolü)
+				_result_shot = true
+				var img := get_viewport().get_texture().get_image()
+				DirAccess.make_dir_recursive_absolute("user://shots")
+				var rname := "result_f.png" if finale_test else ("result_tab.png" if OS.get_cmdline_user_args().has("--tab") else "result.png")
+				img.save_png("user://shots/" + rname)
+				print("SHOT ", rname)
 			if dead_time > 1.0 and not awaiting_revive:
 				_autoplay_runs += 1
 				print("AUTOPLAY run over: score=%d meters=%d theme=%s" % [_score(), int(meters), backdrop.current_name()])
@@ -1400,6 +1569,8 @@ func _process(delta: float) -> void:
 					_finalize_run()
 			_scroll(delta, speed * maxf(0.0, 1.0 - dead_time * 1.5))
 
+	if result_panel.visible and result_panel.size.y > result_panel.get_combined_minimum_size().y + 1.0:
+		_fit_result_panel()
 	shake = maxf(0.0, shake - delta * 3.0)
 	world.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 14.0
 	backdrop.position = world.position * 0.5
@@ -1551,30 +1722,50 @@ func _update_play(delta: float) -> void:
 			steam_timer = 0.12
 			_burst(fire.position + Vector2(0, -20), Color(0.75, 0.75, 0.8, 0.35), 4)
 
-	# Hareket
+	# Hareket: düşük FPS'te de aynı zıplama için küçük alt adımlarla
+	var hold := 0.0
 	if pressing:
 		press_time += delta
 		if press_time > HOLD_DELAY:
-			var hold := minf(1.0, (press_time - HOLD_DELAY) * 2.5)
-			vel.y -= HOLD_THRUST * hold * delta
-			vel.x += randf_range(-1.0, 1.0) * HOLD_WOBBLE * delta
+			hold = minf(1.0, (press_time - HOLD_DELAY) * 2.5)
 			fire.flare = maxf(fire.flare, 0.5)
-	vel.y += GRAVITY * delta
-	vel.y = maxf(vel.y, -MAX_RISE)
-	vel.x += ((fire_home_x - fire.position.x) * CENTER_PULL - vel.x * X_DAMP) * delta
-	fire.position += vel * delta
-	fire.position.x = clampf(fire.position.x, 50.0, view.x - 50.0)
-
-	# Tavan ve zemin
 	var top := 170.0
-	if fire.position.y < top:
-		fire.position.y = top
-		vel.y = maxf(vel.y, 0.0)
-	if fire.position.y > ground_y - 30.0:
-		fire.position.y = ground_y - 30.0
+	var touched_ground := false
+	var impact_vy := 0.0
+	var steps := maxi(1, ceili(delta / PHYS_STEP))
+	var dt := delta / float(steps)
+	for _i in steps:
+		if hold > 0.0:
+			vel.y -= HOLD_THRUST * hold * dt
+			# Basılı tutunca yana savrulma: rastgele değil, öngörülebilir yumuşak salınım
+			var sway := sin(press_time * 7.0) * 0.7 + sin(press_time * 12.3 + 1.3) * 0.3
+			vel.x += sway * HOLD_SWAY * HOLD_WOBBLE * dt
+		vel.y += GRAVITY * dt
+		vel.y = maxf(vel.y, -MAX_RISE)
+		vel.x += ((fire_home_x - fire.position.x) * CENTER_PULL - vel.x * X_DAMP) * dt
+		fire.position += vel * dt
+		fire.position.x = clampf(fire.position.x, 50.0, view.x - 50.0)
+		# Tavan ve zemin
+		if fire.position.y < top:
+			fire.position.y = top
+			vel.y = maxf(vel.y, 0.0)
+		if fire.position.y > ground_y - 30.0:
+			fire.position.y = ground_y - 30.0
+			touched_ground = true
+			impact_vy = maxf(impact_vy, vel.y)
+			vel.y = minf(vel.y, 0.0)
+
+	if not touched_ground and ground_t >= 0.0:
+		# Zemin toleransı içinde dokundu: kurtuldu, bedeli biraz ısı
+		ground_t = -1.0
+		temp -= GROUND_SAVE_COST
+		_popup(fire.position + Vector2(-80, -110), tr("Kıl payı! -%d°") % int(GROUND_SAVE_COST), Color(1.0, 0.85, 0.5))
+		_burst(fire.position + Vector2(0, 20), Color(1.0, 0.75, 0.35, 0.9), 16, 200.0)
+		sfx.play("flare", -6.0, 0.0)
+	if touched_ground:
 		if pw_time["shield"] > 0.0:
 			# Koruma açıkken yerden seker
-			vel.y = -absf(vel.y) * 0.6 - 300.0
+			vel.y = -absf(impact_vy) * 0.6 - 300.0
 			temp -= GROUND_DRAIN * 0.1
 		elif newbie_bounce > 0:
 			# Acemi koruması: ilk turlarda bir kez affeder
@@ -1586,14 +1777,24 @@ func _update_play(delta: float) -> void:
 			sfx.play("flare", -4.0, 0.0)
 			shake = maxf(shake, 0.4)
 			_vibrate(40)
+		elif ground_t < 0.0:
+			# Zemine değdi: çok kısa bir tolerans, o an dokunursan kurtulursun
+			ground_t = 0.0
+			world_hit = true
+			_burst(fire.position + Vector2(0, 20), Color(0.75, 0.75, 0.8, 0.5), 10, 160.0)
+			sfx.play("hiss", -6.0)
+			_vibrate(30)
 		else:
-			# Yere değen ateş söner
-			crashlog.note("yere düştü")
-			death_cause = "ground"
-			_popup(fire.position + Vector2(-70, -90), tr("Yere düştün!"), Color(1.0, 0.6, 0.4))
-			_burst(fire.position + Vector2(0, 20), Color(0.6, 0.5, 0.45, 0.9), 30, 220.0)
-			sfx.play("hiss", 0.0)
-			temp = 0.0
+			ground_t += delta
+			if ground_t >= GROUND_GRACE:
+				# Yere değen ateş söner
+				ground_t = -1.0
+				crashlog.note("yere düştü")
+				death_cause = "ground"
+				_popup(fire.position + Vector2(-70, -90), tr("Yere düştün!"), Color(1.0, 0.6, 0.4))
+				_burst(fire.position + Vector2(0, 20), Color(0.6, 0.5, 0.45, 0.9), 30, 220.0)
+				sfx.play("hiss", 0.0)
+				temp = 0.0
 
 	_scroll(delta, speed)
 	_spawn(delta)
