@@ -40,6 +40,7 @@ const FriendCode := preload("res://scripts/friend_code.gd")
 const PassBar := preload("res://scripts/pass_bar.gd")
 const FireAura := preload("res://scripts/fire_aura.gd")
 const Foreground := preload("res://scripts/foreground.gd")
+const Juice := preload("res://scripts/juice.gd")
 const FRIEND_KOR := 25
 const STORE_URL := "https://play.google.com/store/apps/details?id=com.kahramangames.ashbound"
 
@@ -203,6 +204,8 @@ var res_pass: PassBar
 var pass_xp_start := 0
 var aura: FireAura
 var fg: Foreground
+var juice: Juice
+var zoom_kick := 0.0   # kamera yakınlaşması (rekor, alev seli); kendiliğinden söner
 var snow: Node2D
 ## Sonsuz gece: hikâye bitince açılan, sonu olmayan mod
 var endless := false
@@ -406,6 +409,8 @@ func _ready() -> void:
 	vt.height = 256
 	vignette.texture = vt
 	ui_layer.add_child(vignette)
+	juice = Juice.new()
+	ui_layer.add_child(juice)
 	# Biyom olayı renk katmanı (kum, sis…)
 	event_overlay = ColorRect.new()
 	event_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -567,6 +572,7 @@ func _on_resize() -> void:
 	fg.view = view
 	fg.ground_y = ground_y
 	vignette.position = view * 0.5
+	juice.view = view
 	vignette.scale = Vector2(view.x / 256.0 * 1.5, view.y / 256.0 * 1.2)
 	red_vignette.position = view * 0.5
 	red_vignette.scale = Vector2(view.x / 256.0 * 1.25, view.y / 256.0 * 1.0)
@@ -907,6 +913,7 @@ func _start() -> void:
 	cards = {}
 	breath_used = false
 	pass_xp_start = progress.pass_xp
+	zoom_kick = 0.0
 	aura.reset()
 	_close_cards()
 	if finale_test:
@@ -1348,6 +1355,41 @@ func _update_ghosts(delta: float) -> void:
 			print("AUTOPLAY friend beaten")
 
 
+## Vuruş anı donması: çok kısa bir an zaman neredeyse durur, darbe hissedilir
+func _hitstop(sec: float) -> void:
+	if Engine.time_scale < 0.99 or autoplay:
+		return  # ağır çekim ya da test sırasında dokunma
+	Engine.time_scale = 0.05
+	get_tree().create_timer(sec, true, false, true).timeout.connect(func() -> void:
+		if Engine.time_scale == 0.05:
+			Engine.time_scale = 1.0)
+
+
+## Rekor anı: kısa ağır çekim, altın parıltı, güçlü titreşim
+func _record_moment() -> void:
+	juice.flash(Color(1.0, 0.85, 0.4), 0.35, 0.5)
+	juice.record_glow()
+	zoom_kick = 0.08
+	fire.pulse_ring(Color(1.0, 0.85, 0.4))
+	fire.swell(1.2)
+	_vibrate(120)
+	if Engine.time_scale >= 0.99 and not autoplay:
+		Engine.time_scale = 0.35
+		get_tree().create_timer(0.7, true, false, true).timeout.connect(func() -> void:
+			if Engine.time_scale == 0.35:
+				Engine.time_scale = 1.0)
+
+
+## Yazı zıplaması: değişen sayı bir an büyüyüp yerine oturur
+func _bump(c: Control, k: float) -> void:
+	if c == null or not c.visible:
+		return
+	c.pivot_offset = c.size * 0.5
+	var tw := c.create_tween()
+	tw.tween_property(c, "scale", Vector2(k, k), 0.06)
+	tw.tween_property(c, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
 ## Alev tur içinde bir kademe büyüdü (fire_aura.gd)
 func _on_aura_up() -> void:
 	var names := ["", "Kıvılcım tacı", "Alev kanatları", "Altın hale", "Mavi çekirdek"]
@@ -1397,6 +1439,7 @@ func _on_card_chosen(id: String) -> void:
 		pause_btn.show()
 	var d := RunCards.by_id(id)
 	_popup(fire.position + Vector2(-100, -150), tr(d["name"]), d["col"])
+	juice.flash(d["col"], 0.22, 0.35)
 	fire.pulse_ring(d["col"])
 	sfx.play("flare", -2.0, 0.0)
 	crashlog.note("kart " + id)
@@ -1614,6 +1657,7 @@ func _apply_settings() -> void:
 	sfx.apply_settings(bool(progress.settings["sound"]), bool(progress.settings["music"]))
 	Engine.max_fps = 30 if bool(progress.settings["battery"]) else 0
 	fg.low_power = bool(progress.settings["battery"])
+	juice.soft = not bool(progress.settings["shake"])
 	WoodScript.contrast = bool(progress.settings["contrast"])
 	hazard_layer.modulate = Color(1.3, 1.3, 1.3) if WoodScript.contrast else Color.WHITE
 	_place_pause()
@@ -2109,10 +2153,19 @@ func _process(delta: float) -> void:
 		_fit_result_panel()
 	shake = maxf(0.0, shake - delta * 3.0)
 	world.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * (14.0 if bool(progress.settings["shake"]) else 0.0)
+	# Kamera yakınlaşması: alevin çevresine doğru hafifçe büyür, sonra geri döner
+	zoom_kick = maxf(0.0, zoom_kick - delta * 0.12)
+	var z := 1.0 + zoom_kick
+	world.scale = Vector2(z, z)
+	world.position += fire.position * (1.0 - z)
 	backdrop.position = world.position * 0.5
 	backdrop.light_pos = fire.position
 	backdrop.light_heat = fire.heat * fire.shrink
 	fg.light_x = fire.position.x
+	var sk := 0.0
+	if state == State.PLAYING and not paused and card_ui == null and spirit == null:
+		sk = maxf(1.0 if dash_t > 0.0 else 0.0, maxf(0.6 if fever_t > 0.0 else 0.0, clampf((speed - 400.0) / 150.0, 0.0, 0.45)))
+	juice.speed_k = lerpf(juice.speed_k, sk, minf(1.0, delta * 6.0))
 	fg.light_y = fire.position.y
 	fg.heat = fire.heat * fire.shrink if state != State.READY else 0.6
 	fg.tint = backdrop._col("ground")
@@ -2222,6 +2275,8 @@ func _update_play(delta: float) -> void:
 				temp -= COLD_HIT * _cold_mult()
 				world_hit = true
 				shake = 0.8
+				juice.flash(Color(0.6, 0.85, 1.0), 0.3, 0.25)
+				_hitstop(0.07)
 				fire.chill()
 				hud.flash = 1.0
 				_popup(fire.position, "-%d°" % int(COLD_HIT), Color(0.65, 0.85, 1.0))
@@ -2236,6 +2291,8 @@ func _update_play(delta: float) -> void:
 				world_hit = true
 				vel.y += 320.0
 				shake = 0.8
+				juice.flash(Color(0.75, 0.9, 1.0), 0.3, 0.25)
+				_hitstop(0.08)
 				hud.flash = 1.0
 				if h.stone:
 					_popup(fire.position, "-%d°" % int(ICICLE_HIT), Color(0.95, 0.75, 0.6))
@@ -2255,6 +2312,8 @@ func _update_play(delta: float) -> void:
 				world_hit = true
 				vel.y += 260.0
 				shake = 0.6
+				juice.flash(Color(0.8, 0.65, 0.5), 0.2, 0.2)
+				_hitstop(0.05)
 				hud.flash = 1.0
 				_popup(fire.position, "-%d°" % int(MOTH_HIT), Color(0.95, 0.8, 0.6))
 				_burst(h.position, Color(0.7, 0.6, 0.5, 0.9), 24, 200.0)
@@ -2533,6 +2592,7 @@ func _update_landmarks() -> void:
 			flag.passed = true
 			stats["record"] = true
 			_show_banner(tr("Rekor mesafeyi geçtin!"))
+			_record_moment()
 			sfx.play("record", -2.0, 0.0)
 			_burst(fire.position, Color(1.0, 0.9, 0.4, 1.0), 40, 320.0)
 
@@ -2546,6 +2606,8 @@ func _check_near_miss(h: HazardScript) -> void:
 	if h.position.x < fire.position.x - 50.0 and h.get_meta("near", false) and not h.get_meta("near_done", false):
 		h.set_meta("near_done", true)
 		combo = combo + 1 if combo_timer > 0.0 else 1
+		if combo >= 3:
+			_bump(combo_label, 1.25)
 		combo_timer = 2.4 + (0.4 if skin == 4 else 0.0) + RunCards.mult(cards, "combo")
 		best_combo = maxi(best_combo, combo)
 		var pts := NEAR_MISS_SCORE * combo_mult()
@@ -2733,6 +2795,8 @@ func _collide() -> void:
 			heat_gain += progress.dry_heat_bonus()
 		temp = minf(temp_max, temp + heat_gain)
 		combo = combo + 1 if combo_timer > 0.0 else 1
+		if combo >= 3:
+			_bump(combo_label, 1.25)
 		combo_timer = 2.4 + (0.4 if skin == 4 else 0.0) + RunCards.mult(cards, "combo")
 		best_combo = maxi(best_combo, combo)
 		var mult := combo_mult()
@@ -3139,6 +3203,8 @@ func _dash() -> void:
 
 
 func _start_fever() -> void:
+	juice.flash(Color(1.0, 0.95, 0.7), 0.35, 0.4)
+	zoom_kick = maxf(zoom_kick, 0.05)
 	fever_t = FEVER_TIME
 	resin_timer = maxf(resin_timer, FEVER_TIME)
 	stats["fever"] = int(stats.get("fever", 0)) + 1
@@ -3171,6 +3237,10 @@ func _pickup_feedback(pos: Vector2, heat_gain: float, pts: int, col: Color, kind
 	fire.swell(1.0 if big else 0.6)
 	fire.pulse_ring(Color(col.lightened(0.3), 1.0))
 	hud.flash = 1.0
+	if big:
+		_hitstop(0.035)
+		juice.flash(Color(1.0, 0.75, 0.4), 0.12, 0.2)
+	_bump(score_label, 1.12)
 	_burst(pos, Color(col, 1.0), 48 if big else 30, 340.0 if big else 260.0)
 	_burst(fire.position, Color(1.0, 0.85, 0.5, 1.0), 16, 200.0)
 	var txt := "+%d°" % int(heat_gain)

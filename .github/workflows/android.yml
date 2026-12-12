@@ -63,6 +63,10 @@ jobs:
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/asama5_test.gd 2>&1 | tee asama5.log
           if grep -E "SCRIPT ERROR|Parse Error" asama5.log; then echo "Aşama 5 testinde betik hatası"; exit 1; fi
           grep -q "ASAMA5 PASS" asama5.log || { echo "Aşama 5 testi başarısız"; exit 1; }
+          # Aşama 6 testi: oyun hissi (vuruş donması, rekor anı, parlama, hız çizgileri)
+          timeout 120 godot --headless --fixed-fps 60 -s res://tests/asama6_test.gd 2>&1 | tee asama6.log
+          if grep -E "SCRIPT ERROR|Parse Error" asama6.log; then echo "Aşama 6 testinde betik hatası"; exit 1; fi
+          grep -q "ASAMA6 PASS" asama6.log || { echo "Aşama 6 testi başarısız"; exit 1; }
           # Android 16 (API 36) için SDK bileşenleri
           SDKM=$(find / -name sdkmanager -type f 2>/dev/null | head -1); echo "sdkmanager: $SDKM"
           if [ -n "$SDKM" ]; then yes | "$SDKM" --licenses > /dev/null || true; "$SDKM" "platforms;android-36" "build-tools;36.0.0" > /dev/null || true; fi
