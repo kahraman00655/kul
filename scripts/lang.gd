@@ -2,8 +2,6 @@ extends RefCounted
 ## Dil desteği: kaynak metinler Türkçe, İngilizce çeviriler burada.
 ## Arayüz metinleri tr() ile çevrilir; cihaz dili Türkçe değilse İngilizce açılır.
 
-static var _en: Translation = null
-static var _en_added := false
 
 const EN := {
 	"Dokun: alevi yukarı it": "Tap: push the flame up",
@@ -553,31 +551,46 @@ const EN := {
 }
 
 
-## mode: "auto", "tr" ya da "en"
-## Türkçe kaynak dildir. Godot eksik çeviride yedek dile (en) düştüğü için Türkçe seçiliyken
-## İngilizce çeviri tamamen kaldırılır; yoksa "tr" seçilse bile yazılar İngilizce kalıyordu.
+## Desteklenen diller (Türkçe kaynak dil, İngilizce EN sözlüğünde, diğerleri lang_xx.gd dosyalarında)
+const LANGS := ["tr", "en", "de", "es", "pt", "ru", "id"]
+const NAMES := {"tr": "Türkçe", "en": "English", "de": "Deutsch", "es": "Español", "pt": "Português", "ru": "Русский", "id": "Indonesia"}
+static var _objs := {}
+static var _added := ""
+
+
+static func _make(code: String) -> Translation:
+	var t := Translation.new()
+	t.locale = code
+	var d: Dictionary = EN if code == "en" else (load("res://scripts/lang_%s.gd" % code) as GDScript).get("DICT")
+	for k: String in d.keys():
+		t.add_message(k, d[k])
+	return t
+
+
+## mode: "auto" ya da LANGS içinden bir dil.
+## Türkçe kaynak dildir. Godot eksik çeviride yedek dile düştüğü için Türkçe seçiliyken
+## hiçbir çeviri yüklü kalmaz; yoksa "tr" seçilse bile yazılar başka dilde kalıyordu.
 static func apply(mode: String) -> void:
-	if _en == null:
-		_en = Translation.new()
-		_en.locale = "en"
-		for k: String in EN.keys():
-			_en.add_message(k, EN[k])
 	var want := resolve(mode)
-	if want == "en":
-		if not _en_added:
-			TranslationServer.add_translation(_en)
-			_en_added = true
-	elif _en_added:
-		TranslationServer.remove_translation(_en)
-		_en_added = false
+	if _added != "" and _added != want:
+		TranslationServer.remove_translation(_objs[_added])
+		_added = ""
+	if want != "tr" and _added != want:
+		if not _objs.has(want):
+			_objs[want] = _make(want)
+		TranslationServer.add_translation(_objs[want])
+		_added = want
 	TranslationServer.set_locale(want)
 
 
 static func resolve(mode: String) -> String:
-	if mode == "tr" or mode == "en":
+	if LANGS.has(mode):
 		return mode
 	# Telefon dili Türkçe ya da bölgesi Türkiye ise (ör. en_TR) Türkçe başla
 	var loc := OS.get_locale()
-	if OS.get_locale_language() == "tr" or loc.ends_with("_TR") or loc.ends_with("-TR"):
+	var lang := OS.get_locale_language()
+	if lang == "tr" or loc.ends_with("_TR") or loc.ends_with("-TR"):
 		return "tr"
+	if LANGS.has(lang):
+		return lang
 	return "en"

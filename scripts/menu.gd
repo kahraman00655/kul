@@ -132,7 +132,7 @@ func show_buttons(on: bool, simple := false) -> void:
 	_buttons.visible = on and not simple
 	_play_btn.visible = on
 	_lang_btn.visible = on and not simple
-	_lang_btn.text = "Dil: Türkçe" if LangScript.resolve(progress.lang) == "tr" else "Language: EN"
+	_lang_btn.text = LangScript.NAMES[LangScript.resolve(progress.lang)]
 	update_dots()
 
 
@@ -660,8 +660,8 @@ func _build_settings() -> void:
 	var ll := _label(tr("Dil") + " / Language", 30, INK, true, HORIZONTAL_ALIGNMENT_LEFT)
 	ll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lh.add_child(ll)
-	var lang_names := {"auto": tr("Otomatik"), "tr": "Türkçe", "en": "English"}
-	lh.add_child(_btn(lang_names[progress.lang], _cycle_lang, Vector2(170, 72)))
+	var lname: String = tr("Otomatik") if progress.lang == "auto" else str(LangScript.NAMES.get(progress.lang, progress.lang))
+	lh.add_child(_btn(lname, _cycle_lang, Vector2(200, 72)))
 	_box.add_child(lrow)
 	var reset := _btn(tr("Rehberi tekrar göster"), _replay_tutorial, Vector2(0, 72))
 	_box.add_child(reset)
@@ -712,14 +712,16 @@ func _volume_row(k: String) -> PanelContainer:
 
 
 func _toggle_lang() -> void:
-	progress.lang = "en" if LangScript.resolve(progress.lang) == "tr" else "tr"
+	# Dokununca sıradaki dile geçer: Türkçe, English, Deutsch, Español, Português, Русский, Indonesia
+	var cur := LangScript.LANGS.find(LangScript.resolve(progress.lang))
+	progress.lang = LangScript.LANGS[(cur + 1) % LangScript.LANGS.size()]
 	progress.save()
 	LangScript.apply(progress.lang)
 	get_tree().reload_current_scene()
 
 
 func _cycle_lang() -> void:
-	var order := ["auto", "tr", "en"]
+	var order: Array = ["auto"] + LangScript.LANGS
 	progress.lang = order[(order.find(progress.lang) + 1) % order.size()]
 	progress.save()
 	LangScript.apply(progress.lang)

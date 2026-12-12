@@ -766,7 +766,7 @@ func _update_boss(delta: float) -> void:
 	boss_wood_t = 0.5
 	var nm: String = BOSS_NAMES[clampi(w_idx, 0, 6)]
 	_show_banner(tr(nm) + "\n" + tr("12 saniye dayan!"))
-	sfx.play("cold", -6.0)
+	sfx.play("boss", -3.0, 0.0)
 	_start_trial(w_idx)
 	crashlog.note("patron " + nm)
 
@@ -827,7 +827,7 @@ func _earn_star(w: int, k: String) -> void:
 	var what := {"a": tr("dünyayı geçtin"), "b": tr("10'lu seri"), "c": tr("hasarsız geçtin")}
 	_popup(fire.position + Vector2(-110, -160), tr("Yıldız! %s") % what.get(k, ""), Color(1.0, 0.92, 0.45))
 	_burst(fire.position, Color(1.0, 0.9, 0.4, 1.0), 30, 300.0)
-	sfx.play("pickup", -2.0, 0.0)
+	sfx.play("star", -2.0, 0.0)
 
 
 func _world_passed(w: int) -> void:
@@ -2370,9 +2370,8 @@ func _update_landmarks() -> void:
 			flag.passed = true
 			stats["record"] = true
 			_show_banner(tr("Rekor mesafeyi geçtin!"))
-			sfx.play("fever", -4.0, 0.0)
+			sfx.play("record", -2.0, 0.0)
 			_burst(fire.position, Color(1.0, 0.9, 0.4, 1.0), 40, 320.0)
-			sfx.play("pickup", 0.0, 0.0)
 
 
 ## Kıl payı: buz ya da güveyi çok yakından atlatınca ödül
@@ -2594,6 +2593,7 @@ func _collide() -> void:
 			_random_event_pickup(w)
 		if w.gift:
 			var gl := progress.add_gift()
+			sfx.play("gift", -4.0, 0.05)
 			_popup(w.position + Vector2(-60, -90), tr("Hediye! +%d Kor") % ProgressScript.GIFT_KOR, Color(1.0, 0.45, 0.45))
 			if gl != "":
 				_show_banner(gl)

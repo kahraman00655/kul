@@ -60,6 +60,9 @@ func _ready() -> void:
 	_streams["fever"] = _wav(_gen_fever())
 	_streams["world"] = _wav(_gen_world())
 	_streams["record"] = _wav(_gen_record())
+	_streams["star"] = _wav(_gen_star())
+	_streams["boss"] = _wav(_gen_boss())
+	_streams["gift"] = _wav(_gen_gift())
 	# Her sesin kendi oynatıcısı var; aynı anda birkaç kopya için max_polyphony kullanılır.
 	# (Çalan bir oynatıcının akışını değiştirmek bazı cihazlarda ses iş parçacığını çökertiyordu.)
 	_ensure_buses()
@@ -489,6 +492,50 @@ func _gen_music_loop(biome: int = 0) -> PackedFloat32Array:
 			var t := float(j) / rate
 			out[start + j] += sin(TAU * f * t) * 0.06 * exp(-t * 1.8)
 	_add_music_layers(out, rate, biome, chords, chord_len)
+	return out
+
+
+## Yıldız: iki notalı tatlı çan
+func _gen_star() -> PackedFloat32Array:
+	var n := int(RATE * 0.9)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for pair in [[0, 1318.5], [int(RATE * 0.11), 1760.0]]:
+		var start: int = pair[0]
+		var f: float = pair[1]
+		var m := n - start
+		for j in m:
+			var t := float(j) / RATE
+			out[start + j] += (sin(TAU * f * t) * 0.35 + sin(TAU * f * 2.01 * t) * 0.1) * _env(j, m, 0.004, 3.0)
+	return out
+
+
+## Patron anı: alçak, kabaran boru sesi
+func _gen_boss() -> PackedFloat32Array:
+	var n := int(RATE * 1.8)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var k := float(i) / n
+		var e := sin(PI * k) * minf(1.0, k * 4.0)
+		var f := 73.42
+		var v := sin(TAU * f * t) + 0.6 * sin(TAU * f * 2.0 * t) + 0.35 * sin(TAU * f * 3.0 * t) + 0.25 * sin(TAU * f * 1.5 * t)
+		out[i] = v * 0.18 * e
+	return out
+
+
+## Hediye: küçük çıngırak sesi
+func _gen_gift() -> PackedFloat32Array:
+	var n := int(RATE * 0.6)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for hit in 4:
+		var start := int(RATE * 0.06 * hit)
+		var f := 2200.0 + hit * 260.0
+		for j in mini(int(RATE * 0.25), n - start):
+			var t := float(j) / RATE
+			out[start + j] += (sin(TAU * f * t) + 0.5 * sin(TAU * f * 1.47 * t)) * 0.12 * exp(-t * 18.0)
 	return out
 
 
