@@ -23,6 +23,8 @@ const BackdropScript := preload("res://scripts/backdrop.gd")
 const PickerScript := preload("res://scripts/picker.gd")
 const FireScriptRef := preload("res://scripts/fire.gd")
 const FriendCode := preload("res://scripts/friend_code.gd")
+const VillageScript := preload("res://scripts/village.gd")
+const VillageView := preload("res://scripts/village_view.gd")
 const INK := Color(1.0, 0.9, 0.78)
 const EMBER := Color(1.0, 0.55, 0.2)
 
@@ -32,6 +34,7 @@ var services  # services.gd örneği
 var crashlog  # crashlog.gd örneği
 var ghost  # ghost.gd örneği (rekor yolu)
 var _friend_msg := ""
+var village := VillageScript.new()  # Kül Köyü (kendi kayıt dosyası)
 
 var _buttons: GridContainer
 var _worlds_btn: Button
@@ -46,6 +49,7 @@ var _open := ""
 
 
 func _ready() -> void:
+	village.load_state()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = _make_theme()
@@ -145,7 +149,7 @@ func update_dots() -> void:
 	if progress == null or _upg_btn == null:
 		return
 	(_upg_btn.get_node("Dot") as Control).visible = progress.any_upgrade_affordable()
-	(_more_btn.get_node("Dot") as Control).visible = progress.pass_claimable() or progress.streak_pending() > 0
+	(_more_btn.get_node("Dot") as Control).visible = progress.pass_claimable() or progress.streak_pending() > 0 or village.has_something()
 
 
 class Dot extends Control:
@@ -204,6 +208,8 @@ func _rebuild() -> void:
 			_build_more()
 		"friend":
 			_build_friend()
+		"village":
+			_build_village()
 
 
 ## OYNA düğmesi hafifçe nefes alır: ana ekran canlı hissettirsin
@@ -263,6 +269,10 @@ func _build_collection() -> void:
 ## Daha fazla: ikincil menüler
 func _build_more() -> void:
 	_box.add_child(_label(tr("Daha fazla"), 52, INK, true))
+	var vt := tr("Kül Köyü") + ("  •  " + tr("toplanacak Kor var") if village.has_something() else "")
+	var vb := _btn(vt, func() -> void: open_panel("village"), Vector2(0, 84))
+	vb.add_theme_color_override("font_color", Color(1.0, 0.8, 0.45))
+	_box.add_child(vb)
 	var dtext := tr("Günün turu  ·  en iyi %d") % progress.daily_best if progress.daily_best > 0 else tr("Günün turu")
 	var d := _btn(dtext, func() -> void:
 		close()
@@ -335,6 +345,82 @@ func _load_friend_code() -> void:
 		friend_changed.emit()
 		if sfx:
 			sfx.play("chime", -6.0)
+	_rebuild()
+
+
+## Kül Köyü: köyü Kor ile yeniden yak; ocak sen yokken Kor biriktirir
+func _build_village() -> void:
+	_box.add_child(_label(tr("Kül Köyü"), 52, INK, true))
+	var view := VillageView.new()
+	view.village = village
+	_box.add_child(view)
+	_box.add_child(_label(tr("Kor: %d") % progress.kor, 28, EMBER))
+	var waiting := village.pending()
+	var gift := village.gift_ready()
+	if village.level("ocak") > 0 or gift:
+		var row := _row()
+		var h: HBoxContainer = row.get_child(0)
+		var txt := tr("Ocakta %d Kor birikti") % waiting
+		if gift:
+			txt += "\n" + tr("Köylülerin armağanı: %d Kor") % village.value("kulube")
+		var l := _label(txt, 24, INK, false, HORIZONTAL_ALIGNMENT_LEFT)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		h.add_child(l)
+		var cb := _btn(tr("Topla"), _collect_village, Vector2(150, 76))
+		cb.disabled = waiting <= 0 and not gift
+		h.add_child(cb)
+		_box.add_child(row)
+	for bd: Dictionary in VillageScript.BUILDINGS:
+		var id: String = bd["id"]
+		var lv := village.level(id)
+		var row := _row()
+		var h: HBoxContainer = row.get_child(0)
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(v)
+		v.add_child(_label(tr(bd["name"]), 30, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
+		var shown := lv if lv > 0 else 1
+		var d := _label(tr(bd["desc"]) % int(bd["v"][shown - 1]) + ("" if lv > 0 else "  " + tr("(yıkık)")), 21, Color(INK, 0.65), false, HORIZONTAL_ALIGNMENT_LEFT)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(d)
+		v.add_child(_level_bar(lv, VillageScript.MAX_LV))
+		var bt := tr("Tam") if lv >= VillageScript.MAX_LV else ((tr("Yak · %d Kor") if lv == 0 else tr("%d Kor")) % village.cost(id))
+		var b := _btn(bt, func() -> void: _build_house(id), Vector2(170, 76))
+		b.disabled = not village.can_build(id, progress.kor)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(b)
+		_box.add_child(row)
+
+
+func _build_house(id: String) -> void:
+	var paid := village.build(id, progress.kor)
+	if paid <= 0:
+		return
+	progress.kor -= paid
+	if id == "anit":
+		var gift := village.value("anit")
+		progress.kor += gift
+		progress.kor_lifetime += gift
+	progress.save()
+	Analytics.event(Analytics.UPGRADE_PURCHASE, {"id": id, "kind": "village"})
+	if sfx:
+		sfx.play("record" if village.complete() else "pickup", -2.0)
+	changed.emit()
+	_rebuild()
+
+
+func _collect_village() -> void:
+	var got := village.collect()
+	if got <= 0:
+		return
+	progress.kor += got
+	progress.kor_lifetime += got
+	progress.save()
+	if sfx:
+		sfx.play("chime", -4.0)
+	changed.emit()
+	update_dots()
 	_rebuild()
 
 
