@@ -1,0 +1,110 @@
+extends SceneTree
+## Aşama 2 otomatik testi (CI): ara reklam kapalı, ses düzeyleri, biyom kuralları, Eski ruh.
+## Çalıştırma: godot --headless --fixed-fps 60 -s res://tests/asama2_test.gd
+## Çıktıda "ASAMA2 PASS" ya da "ASAMA2 FAIL" yazar.
+
+var m
+var phase := 0
+var t := 0.0
+var ok := true
+var kor_before := 0
+var y0 := 0.0
+
+
+func _initialize() -> void:
+	m = load("res://scenes/main.tscn").instantiate()
+	root.add_child(m)
+
+
+func _check(cond: bool, msg: String) -> void:
+	if not cond:
+		ok = false
+		print("ASAMA2 FAIL: ", msg)
+
+
+func _process(delta: float) -> bool:
+	t += delta
+	match phase:
+		0:
+			if t < 0.5:
+				return false
+			# Ara reklam: hiçbir durumda gösterilmez
+			var p = m.progress
+			p.life["runs"] = 50
+			p.runs_since_ad = 10
+			p.last_ad_unix = 0
+			p.paid = false
+			_check(not p.should_show_interstitial(120.0), "ara reklam hâlâ açık")
+			# Ses düzeyleri: ayrı otobüsler
+			m.SfxScript.apply_volumes(0.5, 0.0)
+			var mi := AudioServer.get_bus_index("Music")
+			var si := AudioServer.get_bus_index("SFX")
+			_check(mi >= 0 and si >= 0, "ses otobüsleri yok")
+			_check(absf(AudioServer.get_bus_volume_db(mi) - linear_to_db(0.5)) < 0.1, "müzik düzeyi uygulanmadı")
+			_check(AudioServer.is_bus_mute(si), "efekt 0'da sessiz değil")
+			_check(not AudioServer.is_bus_mute(mi), "müzik yanlışlıkla sessiz")
+			m.SfxScript.apply_volumes(0.8, 1.0)
+			# Biyom kuralları
+			var r = m.biome_rules
+			r.set_theme("Karlı Dağ")
+			_check(is_equal_approx(r.decay_mult(), r.SNOW_DECAY), "Karlı Dağ hızlı soğumuyor")
+			r.set_theme("Kaynak")
+			_check(r.rare_mult() > 1.0, "Kaynak nadir yakıt çarpanı yok")
+			r.set_theme("Bozkır")
+			_check(r.gust_interval_mult() < 1.0, "Bozkır esinti çarpanı yok")
+			r.set_theme("Harabe")
+			_check(r.is_stone_world(), "Harabe taş dünyası değil")
+			r.set_theme("Çöl")
+			var started := ""
+			for i in 1500:
+				var e: String = r.update(1.0 / 60.0, Vector2(720, 1280))
+				if e != "":
+					started = e
+					break
+			_check(started == "heatwave", "Çöl sıcak hava dalgası başlamadı")
+			_check(r.decay_mult() < 0.5, "sıcak hava dalgası soğumayı azaltmıyor")
+			r.set_theme("Bataklık")
+			started = ""
+			for i in 1500:
+				var e2: String = r.update(1.0 / 60.0, Vector2(720, 1280))
+				if e2 != "":
+					started = e2
+					break
+			_check(started == "gas", "Bataklık gaz kabarcığı çıkmadı")
+			for k: String in r.RULES.keys():
+				if r.RULES[k] != "":
+					_check(m.LangScript.EN.has(r.RULES[k]), "çeviri eksik: " + r.RULES[k])
+			# Eski ruh: turu başlat, ruhu çağır
+			m._start()
+			m.newbie_bounce = 0
+			m.spirit_at = m.meters
+			m._update_spirit()
+			_check(m.spirit != null, "Eski ruh belirmedi")
+			kor_before = m.progress.kor
+			y0 = m.fire.position.y
+			phase = 1
+			t = 0.0
+		1:
+			if t > 0.4:
+				# Ruh açıkken oyun durur: alev 0,4 sn boyunca yerinden oynamamalı
+				_check(m.spirit != null, "ruh erken kapandı")
+				_check(absf(m.fire.position.y - y0) < 0.01, "ruh açıkken oyun durmadı")
+				m.spirit.pick("kor")
+				_check(m.progress.kor == kor_before + m.SPIRIT_KOR, "Kor armağanı verilmedi")
+				_check(m.spirit == null, "seçimden sonra ruh kapanmadı")
+				# İkinci ruh: süre dolunca armağansız kapanır
+				m.spirit_at = m.meters
+				m._update_spirit()
+				phase = 2
+				t = 0.0
+		2:
+			if m.spirit == null:
+				_check(t > 6.0, "ruh çok erken kayboldu")
+				phase = 3
+			elif t > 10.0:
+				_check(false, "ruh süresi dolunca kapanmadı")
+				phase = 3
+		3:
+			print("ASAMA2 ", "PASS" if ok else "FAIL")
+			quit(0 if ok else 1)
+	return false

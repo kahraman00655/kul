@@ -25,6 +25,8 @@ const RecordFlagScript := preload("res://scripts/recordflag.gd")
 const TrailScript := preload("res://scripts/trail.gd")
 const BeaconScript := preload("res://scripts/beacon.gd")
 const ChaseScript := preload("res://scripts/chase.gd")
+const BiomeRulesScript := preload("res://scripts/biome_rules.gd")
+const SpiritScript := preload("res://scripts/spirit.gd")
 
 const CAMP_FIRST_M := 300.0       # ilk kamp ateşi
 const CAMP_EVERY_M := 400.0       # sonra her 400 m'de bir
@@ -113,6 +115,13 @@ var lantern_announced := false
 var dash_announced := false
 ## Kovalamaca: soldan gelen karanlık cephesi
 var chase: ChaseScript
+## Biyom kuralları (scripts/biome_rules.gd)
+var biome_rules: BiomeRulesScript
+## Eski ruh: turda bir kez, zaman durur ve iki armağandan biri seçilir
+var spirit: SpiritScript = null
+var spirit_at := -1.0
+const SPIRIT_KOR := 60
+const SPIRIT_POWER_T := 8.0
 var chase_t := 0.0
 var chase_timer := 45.0
 var chase_hit := false
@@ -341,6 +350,9 @@ func _ready() -> void:
 	event_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	event_overlay.color = Color(0, 0, 0, 0)
 	ui_layer.add_child(event_overlay)
+	biome_rules = BiomeRulesScript.new()
+	add_child(biome_rules)
+	biome_rules.setup(ui_layer, event_overlay.get_index())
 	# Düşük sıcaklık uyarısı: kırmızı kenar
 	red_vignette = Sprite2D.new()
 	red_vignette.texture = vt
@@ -520,6 +532,7 @@ func _crash_status() -> String:
 func _on_theme_changed(theme_name: String) -> void:
 	crashlog.note("biyom " + theme_name)
 	sfx.set_biome(backdrop.theme_index)
+	biome_rules.set_theme(str(backdrop.current()["name"]))
 	if autoplay:
 		print("AUTOPLAY theme: ", theme_name)
 	if state != State.PLAYING:
@@ -531,6 +544,8 @@ func _on_theme_changed(theme_name: String) -> void:
 	if backdrop.theme_index == backdrop.FINAL_THEME:
 		banner_label.text = tr("Son bölüm: Kaynak\nİlk ateşin doğduğu yer. Dayan!")
 	bev_at = float(backdrop.theme_index) * backdrop.THEME_LENGTH + randf_range(90.0, 200.0)
+	if biome_rules.rule_text() != "":
+		banner_label.text += "\n" + tr(biome_rules.rule_text())
 	if progress.unlock_page(backdrop.theme_index):
 		banner_label.text += "\n" + tr("Yeni günlük sayfası  +%d Kor") % ProgressScript.JOURNAL_KOR
 	var tw := create_tween()
@@ -734,6 +749,12 @@ func _start() -> void:
 	dash_cd = 0.0
 	fire.modulate = Color.WHITE
 	_pick_run_goal()
+	biome_rules.reset()
+	biome_rules.set_theme(str(backdrop.current()["name"]))
+	spirit_at = -1.0 if finale_test else meters + randf_range(250.0, 1000.0)
+	if spirit != null:
+		spirit.queue_free()
+		spirit = null
 	progress.unlock_page(0)
 	tut_seen = {}
 	tut_time = 0.0
@@ -1404,7 +1425,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_press() -> void:
-	if menu.is_open() or paused:
+	if menu.is_open() or paused or spirit != null:
 		return
 	match state:
 		State.READY:
@@ -1558,7 +1579,7 @@ func _process(delta: float) -> void:
 			fire.heat = 1.0
 			backdrop.scroll(50.0 * delta)
 		State.PLAYING:
-			if not paused:
+			if not paused and spirit == null:
 				_update_play(delta)
 				_update_tutorial(delta)
 		State.DEAD:
@@ -1622,7 +1643,7 @@ func _update_play(delta: float) -> void:
 	var decay := DECAY_BASE + DECAY_RANGE * _diff()
 	var theme_decay: float = backdrop.current()["decay"]
 	if resin_timer <= 0.0:
-		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * _newbie_mult() * _early_mult() * delta * (1.15 if night_event == "frost" else 1.0)
+		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * biome_rules.decay_mult() * _newbie_mult() * _early_mult() * delta * (1.15 if night_event == "frost" else 1.0)
 
 	# Engel bölgeleri
 	in_rain = false
@@ -1690,11 +1711,16 @@ func _update_play(delta: float) -> void:
 				world_hit = true
 				vel.y += 320.0
 				shake = 0.8
-				fire.chill()
 				hud.flash = 1.0
-				_popup(fire.position, "-%d°" % int(ICICLE_HIT), Color(0.75, 0.9, 1.0))
-				_burst(fire.position, Color(0.85, 0.95, 1.0, 0.95), 26, 260.0)
-				sfx.play("cold", 0.0)
+				if h.stone:
+					_popup(fire.position, "-%d°" % int(ICICLE_HIT), Color(0.95, 0.75, 0.6))
+					_burst(fire.position, Color(0.45, 0.35, 0.3, 0.95), 26, 260.0)
+					sfx.play("hiss", 0.0)
+				else:
+					fire.chill()
+					_popup(fire.position, "-%d°" % int(ICICLE_HIT), Color(0.75, 0.9, 1.0))
+					_burst(fire.position, Color(0.85, 0.95, 1.0, 0.95), 26, 260.0)
+					sfx.play("cold", 0.0)
 				_vibrate(80)
 			HazardScript.Kind.MOTH:
 				h.used = true
@@ -1808,6 +1834,8 @@ func _update_play(delta: float) -> void:
 	_update_chase(delta)
 	_update_split(delta)
 	_update_biome_event(delta)
+	_biome_rule_tick(delta)
+	_update_spirit()
 	_update_run_goal()
 	trail.feed(delta, fire.position)
 	if meters >= FINAL_M:
@@ -1995,7 +2023,7 @@ func _update_gust(delta: float) -> Vector2:
 			gust_len = randf_range(2.2, 3.6)
 			gust_time = gust_len
 			gust_dir = 1.0 if randf() < 0.6 else -1.0
-			gust_timer = randf_range(9.0, 16.0) * lerpf(1.0, 0.7, _diff())
+			gust_timer = randf_range(9.0, 16.0) * lerpf(1.0, 0.7, _diff()) * biome_rules.gust_interval_mult()
 			_show_banner(tr("Rüzgâr aşağı bastırıyor!") if gust_dir > 0.0 else tr("Rüzgâr yukarı itiyor!"))
 			crashlog.note("esinti %d" % int(gust_dir))
 		return Vector2.ZERO
@@ -2030,7 +2058,7 @@ func _pick_fuel(x: float) -> WoodScript.Fuel:
 	var wet_p := (0.6 if raining else 0.08) + progress.wet_chance_delta()
 	var dry_p := 0.22 + progress.level("wood") * 0.03 + (0.12 if temp < 30.0 else 0.0)
 	var roll := randf()
-	var rare := 0.03 * ProgressScript.wk("rare") * (3.0 if night_event == "sparks" else 1.0)
+	var rare := 0.03 * ProgressScript.wk("rare") * (3.0 if night_event == "sparks" else 1.0) * biome_rules.rare_mult()
 	if roll < rare:
 		return WoodScript.Fuel.COAL
 	if roll < rare * 2.0:
@@ -2072,10 +2100,11 @@ func _spawn_hazard(delta: float) -> void:
 		# Buz sarkıtı: alevin bulunduğu sütuna yakın bir yere düşer
 		h.position.x = fire_home_x + speed * (HazardScript.ICICLE_WARN + 0.35) * randf_range(0.7, 1.3) + randf_range(-60.0, 60.0)
 		h.setup_icicle(150.0, ground_y)
+		h.stone = biome_rules.is_stone_world()
 		sfx.play("cold", -14.0)
 		if not icicle_announced:
 			icicle_announced = true
-			_show_banner(tr("Buz sarkıtı! İşaretin altından çekil"))
+			_show_banner(tr("Düşen taş! İşaretin altından çekil") if h.stone else tr("Buz sarkıtı! İşaretin altından çekil"))
 	elif meters > MOTH_START_M and randf() < 0.22 + prog * 0.13:
 		h.setup_moth(randf_range(280.0, ground_y - 160.0))
 		h.target_y = fire.position.y
@@ -2345,6 +2374,7 @@ func _update_biome_event(delta: float) -> void:
 				hazard_layer.add_child(h)
 				h.position.x = fire_home_x + speed * (HazardScript.ICICLE_WARN + 0.35) * randf_range(0.6, 1.4) + randf_range(-80.0, 80.0)
 				h.setup_icicle(150.0, ground_y)
+				h.stone = biome_rules.is_stone_world()
 				hazards.append(h)
 				shake = maxf(shake, 0.3)
 		"sparkfall":
@@ -2357,6 +2387,66 @@ func _update_biome_event(delta: float) -> void:
 		stats["events"] = int(stats.get("events", 0)) + 1
 		bonus += 40
 		_popup(fire.position + Vector2(-70, -150), tr("Atlattın! +40"), Color(1.0, 0.9, 0.6))
+
+
+func _update_spirit() -> void:
+	if spirit_at < 0.0 or meters < spirit_at or spirit != null:
+		return
+	if chase_t > 0.0 or bev_name != "" or meters > FINAL_M - 200.0:
+		spirit_at = meters + 60.0  # uygun bir ana ertele
+		return
+	spirit_at = -1.0
+	pressing = false
+	pause_btn.hide()
+	spirit = SpiritScript.new()
+	spirit.view = view
+	ui_layer.add_child(spirit)
+	spirit.build(menu.theme)
+	spirit.chosen.connect(_on_spirit_chosen)
+	sfx.play("chime", -2.0, 0.0)
+	_vibrate(40)
+	crashlog.note("eski ruh")
+	if autoplay:
+		get_tree().create_timer(1.0).timeout.connect(func() -> void:
+			if spirit != null:
+				spirit.pick("power"))
+
+
+func _on_spirit_chosen(id: String) -> void:
+	spirit = null
+	if state == State.PLAYING:
+		pause_btn.show()
+	stats["spirit"] = int(stats.get("spirit", 0)) + 1
+	match id:
+		"power":
+			_start_fever()
+			fever_t = SPIRIT_POWER_T
+			resin_timer = maxf(resin_timer, SPIRIT_POWER_T)
+		"kor":
+			progress.kor += SPIRIT_KOR
+			progress.save()
+			_popup(fire.position + Vector2(-80, -150), tr("+%d Kor") % SPIRIT_KOR, Color(0.8, 0.92, 1.0))
+			sfx.play("pickup", 0.0, 0.0)
+		_:
+			_popup(fire.position + Vector2(-90, -150), tr("Ruh kayboldu"), Color(0.75, 0.85, 1.0, 0.8))
+	if autoplay:
+		print("AUTOPLAY spirit ", id)
+
+
+## Biyom kuralının zamanlı olayları (sıcak hava dalgası, gaz kabarcığı)
+func _biome_rule_tick(delta: float) -> void:
+	match biome_rules.update(delta, view):
+		"heatwave":
+			_show_banner(tr("Sıcak hava dalgası!\nBirkaç saniye neredeyse soğumazsın"))
+			fire.do_flare()
+			fire.pulse_ring(Color(1.0, 0.6, 0.25))
+			sfx.play("flare", -4.0, 0.0)
+		"gas":
+			var h: HazardScript = HazardScript.new()
+			hazard_layer.add_child(h)
+			h.position.x = view.x + randf_range(40.0, 160.0)
+			h.setup_gas(ground_y)
+			hazards.append(h)
 
 
 func _start_biome_event() -> void:

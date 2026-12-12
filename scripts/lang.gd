@@ -443,6 +443,21 @@ const EN := {
 	"Son kıvılcım sensin. Sakın sönme!": "You are the last spark. Don't go out!",
 	"Dokun: sıçra · Basılı tut: yüksel\nYakıt topla, sönme!\n\nBaşlamak için dokun": "Tap: hop · Hold: rise\nCollect fuel, don't go out!\n\nTap to start",
 	"Ses düzeyi": "Volume",
+	"Dünya kuralı: esintiler daha sık": "World rule: gusts come more often",
+	"Dünya kuralı: sıcak hava dalgaları seni ısıtır": "World rule: heat waves keep you warm",
+	"Dünya kuralı: sis ve gaz kabarcıkları": "World rule: fog and gas bubbles",
+	"Dünya kuralı: ateş daha hızlı soğur": "World rule: your fire cools faster",
+	"Dünya kuralı: taşlar düşüyor": "World rule: falling stones",
+	"Dünya kuralı: nadir yakıtlar bol": "World rule: rare fuel is plentiful",
+	"Düşen taş! İşaretin altından çekil": "Falling stone! Move away from the mark",
+	"Sıcak hava dalgası!\nBirkaç saniye neredeyse soğumazsın": "Heat wave!\nYou barely cool for a few seconds",
+	"Eski bir ruh belirdi": "An old spirit appears",
+	"Bir armağan seç": "Choose a gift",
+	"Alevin gücü": "Flame's might",
+	"8 sn soğumazsın,\npuan iki kat": "No cooling for 8 s,\ndouble score",
+	"Kor armağanı": "Ember gift",
+	"+60 Kor,\nhemen kasana": "+60 Embers,\nstraight to you",
+	"Ruh kayboldu": "The spirit faded",
 }
 
 
