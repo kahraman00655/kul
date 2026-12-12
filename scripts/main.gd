@@ -543,6 +543,7 @@ func _on_theme_changed(theme_name: String) -> void:
 	sfx.set_biome(backdrop.theme_index)
 	biome_rules.set_theme(str(backdrop.current()["name"]))
 	if state == State.PLAYING:
+		sfx.play("world", -4.0, 0.0)
 		Analytics.event(Analytics.WORLD_ENTER, {"world": str(backdrop.current()["name"]), "meters": int(meters)})
 	if autoplay:
 		print("AUTOPLAY theme: ", theme_name)
@@ -993,6 +994,7 @@ func _finalize_run() -> void:
 	var rec_col := Color(1.0, 0.9, 0.78, 0.85)
 	if new_best and score > 0:
 		rec_text = tr("Yeni rekor!")
+		sfx.play("record", -3.0, 0.0)
 		rec_col = Color(1.0, 0.85, 0.35)
 	elif gap > 0 and gap <= 120 and death_cause != "quit":
 		rec_text = tr("Rekora %d m kaldı!") % gap

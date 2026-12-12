@@ -6,6 +6,7 @@ const TILE := 1440.0
 const STEP := 24.0
 const THEME_LENGTH := 300.0   # her tema kaç metre sürer
 const PARALLAX := [0.12, 0.3, 0.6]
+const SkyFx := preload("res://scripts/sky_fx.gd")
 
 const THEMES := [
 	{
@@ -229,6 +230,16 @@ func _col(key: String) -> Color:
 	return a.lerp(b, _blend)
 
 
+## Bu dünyanın şu anki ağırlığı (geçiş sırasında 0..1)
+func _theme_w(theme_name: String) -> float:
+	var w := 0.0
+	if THEMES[theme_index]["name"] == theme_name:
+		w += _blend
+	if THEMES[_prev_index]["name"] == theme_name:
+		w += 1.0 - _blend
+	return minf(w, 1.0)
+
+
 func _layer_col(li: int) -> Color:
 	var a: Color = THEMES[_prev_index]["layers"][li]
 	var b: Color = THEMES[theme_index]["layers"][li]
@@ -253,13 +264,19 @@ func _draw() -> void:
 		var tw := 0.5 + 0.5 * sin(_t * 1.7 + s.z * 3.0)
 		draw_rect(Rect2(x, s.y * ground_y, 2, 2), Color(1, 1, 1, star_a * (0.25 + tw * 0.55)))
 
-	# Ay
+	# Ay (Çöl'de ay ufukta, büyük ve puslu: onu sky_fx çizer)
 	var moon := _col("moon")
 	var mp := Vector2(view.x * 0.78, ground_y * 0.16)
+	var ma := 1.0 - _theme_w("Çöl")
 	for i in 5:
-		draw_circle(mp, 46.0 + i * 26.0, Color(moon.r, moon.g, moon.b, 0.03))
-	draw_circle(mp, 40.0, Color(moon.r, moon.g, moon.b, 0.9))
-	draw_circle(mp + Vector2(12, -6), 36.0, Color(top.r, top.g, top.b, 0.55))
+		draw_circle(mp, 46.0 + i * 26.0, Color(moon.r, moon.g, moon.b, 0.03 * ma))
+	draw_circle(mp, 40.0, Color(moon.r, moon.g, moon.b, 0.9 * ma))
+	draw_circle(mp + Vector2(12, -6), 36.0, Color(top.r, top.g, top.b, 0.55 * ma))
+
+	# Dünyaya özel gök olayları (geçişte eskisi söner, yenisi belirir)
+	if _blend < 1.0:
+		SkyFx.draw_sky(self, THEMES[_prev_index]["name"], view, ground_y, _t, _scroll, 1.0 - _blend)
+	SkyFx.draw_sky(self, THEMES[theme_index]["name"], view, ground_y, _t, _scroll, _blend)
 
 	# Siluet katmanları (uzaktan yakına), aralarında sis
 	var bases := [ground_y - 330.0, ground_y - 150.0, ground_y + 6.0]
@@ -272,6 +289,7 @@ func _draw() -> void:
 		else:
 			_draw_layer(_layers[theme_index][li], bases[li], off, col, THEMES[theme_index]["shape"])
 		_draw_fog(li, bases[li])
+	SkyFx.draw_transition(self, view, ground_y, _blend, THEMES[theme_index]["moon"])
 
 	# Ateşin sıcak ışığı ortamı boyar
 	var lr := 460.0 * (0.5 + light_heat * 0.5)
@@ -289,6 +307,9 @@ func _draw() -> void:
 		draw_line(Vector2(x, ground_y + 16), Vector2(x + 30, ground_y + 16), Color(0.6, 0.3, 0.15, a), 2.0)
 		draw_line(Vector2(x + 44, ground_y + 38), Vector2(x + 58, ground_y + 38), Color(0.6, 0.3, 0.15, a * 0.6), 2.0)
 		x += 80.0
+	if _blend < 1.0:
+		SkyFx.draw_ground(self, THEMES[_prev_index]["name"], view, ground_y, _t, _scroll, 1.0 - _blend, light_pos.x)
+	SkyFx.draw_ground(self, THEMES[theme_index]["name"], view, ground_y, _t, _scroll, _blend, light_pos.x)
 
 	_draw_ambient()
 
