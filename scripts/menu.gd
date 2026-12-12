@@ -253,7 +253,7 @@ func _build_collection() -> void:
 	sp.progress = progress
 	sp.selected = progress.companion
 	_box.add_child(sp)
-	var sinfo := _label(tr("Ruhunu seç: seni izler, tur sonunda biraz Kor katar."), 22, Color(INK, 0.75))
+	var sinfo := _label(tr("Ruhunu seç: odun getirir, tehlikeyi haber verir, tur sonunda Kor katar."), 22, Color(INK, 0.75))
 	sinfo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_box.add_child(sinfo)
 	sp.info.connect(func(t: String) -> void: sinfo.text = t)

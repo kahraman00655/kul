@@ -85,7 +85,11 @@ func _process(delta: float) -> bool:
 			_check(m.menu._picker != null, "Koleksiyon panelinde alev seçici yok")
 			m.menu.close()
 			m._on_play_pressed()
-			_check(m.state == m.State.PLAYING, "OYNA düğmesi turu başlatmadı")
+			# OYNA önce kısa bir geçiş animasyonu oynatır (launching), sonra turu başlatır
+			_check(m.state == m.State.PLAYING or m.launching, "OYNA düğmesi turu başlatmadı")
+			if m.state != m.State.PLAYING:
+				m._start()
+			_check(m.state == m.State.PLAYING, "tur başlamadı")
 			# Eski ruh: ruhu çağır
 			m.newbie_bounce = 0
 			m.spirit_at = m.meters

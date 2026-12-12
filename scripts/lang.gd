@@ -628,6 +628,23 @@ const EN := {
 	"İlk turuna özel!": "Just for your first run!",
 	"Odun yolu! Hepsini art arda topla": "Wood trail! Grab them all in a row",
 	"Hoş geldin hediyesi: +%d Kor. Menüde ilk geliştirmeni al!": "Welcome gift: +%d Embers. Get your first upgrade in the menu!",
+	"SON KIVILCIM": "THE LAST EMBER",
+	"Bir gece, yaşlı meşeye yıldırım düştü...": "One night, lightning struck the old oak...",
+	"...ve son kıvılcım doğdu.": "...and the last spark was born.",
+	"Geçmek için dokun": "Tap to skip",
+	"Dokun ve uç!": "Tap and fly!",
+	"Hadi, uçalım!": "Let's fly!",
+	"Bugün rekor günü!": "Record day today!",
+	"Karanlık bekliyor...": "The dark is waiting...",
+	"Hazır mısın?": "Ready?",
+	"Dikkat!": "Watch out!",
+	"Soğuyoruz! Odun bul!": "We're cooling! Find wood!",
+	"Odun getiriyorum!": "Fetching wood!",
+	"Süper seri!": "Great streak!",
+	"Yanıyoruz!": "We're on fire!",
+	"Rekor! Durma!": "Record! Keep going!",
+	"Bir daha deneyelim!": "Let's try again!",
+	"Ruhunu seç: odun getirir, tehlikeyi haber verir, tur sonunda Kor katar.": "Pick your spirit: it fetches wood, warns of danger and adds Embers after each run.",
 }
 
 

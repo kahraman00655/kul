@@ -31,6 +31,10 @@ const Analytics := preload("res://scripts/analytics.gd")
 const PerfectTap := preload("res://scripts/perfect_tap.gd")
 const RandomEvents := preload("res://scripts/random_events.gd")
 const CompanionScript := preload("res://scripts/companion.gd")
+const TitleScript := preload("res://scripts/title.gd")
+const IntroScript := preload("res://scripts/intro.gd")
+## OYNA'dan sonra kısa nefes: soğuma ve engel yok, ilk dokunuşla ya da süre dolunca başlar
+const INTRO_GRACE := 2.2
 const TrialScript := preload("res://scripts/world_trial.gd")
 const ShareCardScript := preload("res://scripts/share_card.gd")
 const SnowScript := preload("res://scripts/snow.gd")
@@ -242,6 +246,13 @@ var spawn_timer := 0.6
 var dead_time := 0.0
 var shake := 0.0
 var ready_t := 0.0
+var title_logo: Control
+var launching := false
+var run_intro_t := 0.0
+var comp_fetch_cd := 6.0
+var comp_warn_cd := 0.0
+var comp_cold_cd := 0.0
+var comp_talk_t := 3.0
 var woods: Array[WoodScript] = []
 var hazards: Array[HazardScript] = []
 var hazard_timer := 4.0
@@ -446,6 +457,9 @@ func _ready() -> void:
 	score_label.add_theme_font_override("font", FontBold)
 	center_label = _make_label(64, HORIZONTAL_ALIGNMENT_CENTER)
 	center_label.add_theme_font_override("font", FontBold)
+	title_logo = TitleScript.new()
+	title_logo.sub = tr("SON KIVILCIM")
+	ui_layer.add_child(title_logo)
 	hint_label = _make_label(28, HORIZONTAL_ALIGNMENT_CENTER)
 	hint_label.modulate = Color(1, 1, 1, 0.78)
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -503,6 +517,19 @@ func _ready() -> void:
 	menu.daily_pressed.connect(_start_daily)
 	menu.world_pressed.connect(_on_world_pressed)
 	menu.play_pressed.connect(_on_play_pressed)
+	# İlk açılış: kısa giriş sahnesi (dokununca geçilir)
+	if not progress.intro_seen and not autoplay and not OS.get_cmdline_user_args().has("--no-intro"):
+		var il := CanvasLayer.new()
+		il.layer = 100
+		add_child(il)
+		var intro := IntroScript.new()
+		intro.sfx = sfx
+		il.add_child(intro)
+		intro.finished.connect(func() -> void:
+			progress.intro_seen = true
+			progress.save()
+			title_logo.play_in()
+			il.queue_free())
 	menu.companion_changed.connect(func(i: int) -> void: companion.kind = i)
 	menu.skin_pressed.connect(_pick_skin)
 	menu.changed.connect(_apply_settings)
@@ -550,9 +577,12 @@ func _ready() -> void:
 			push_error("İngilizce dil çalışmıyor")
 		LangScript.apply(progress.lang)
 	_enter_ready()
-	# Günün ilk açılışı: ateş serisi ödülü kendiliğinden gösterilir
-	if not autoplay and progress.streak_pending() > 0:
-		menu.open_panel("streak")
+	# Günün ilk açılışı: ateş serisi ödülü kendiliğinden gösterilir. Yeni oyuncuya ilk açılışta
+	# hemen pencere açılmaz (önce oyunu görsün); başlık belirdikten sonra yumuşakça gelir.
+	if not autoplay and progress.streak_pending() > 0 and int(progress.life["runs"]) >= 1:
+		get_tree().create_timer(1.8).timeout.connect(func() -> void:
+			if state == State.READY and not menu.is_open() and not launching:
+				menu.open_panel("streak"))
 
 
 func _make_label(font_size: int, align: HorizontalAlignment) -> Label:
@@ -602,7 +632,10 @@ func _on_resize() -> void:
 	temp_label.position.y = 66.0 + top_inset
 	score_label.position.y = 92.0 + top_inset
 	center_label.position.y = view.y * 0.2
-	hint_label.position.y = view.y * 0.2 + 110.0
+	hint_label.position.y = view.y * 0.2 + 150.0
+	if title_logo != null:
+		title_logo.position = Vector2(0, view.y * 0.2 - 90.0)
+		title_logo.size = Vector2(view.x, 230)
 	banner_label.position.y = view.y * 0.3
 	picker.position = Vector2(0, view.y - 470.0)
 	if menu:
@@ -742,10 +775,18 @@ func _enter_ready() -> void:
 	pressing = false
 	fire.position = Vector2(fire_home_x, view.y * 0.5)
 	fire.reset()
-	center_label.text = tr("ASHBOUND")
+	center_label.text = ""
+	center_label.hide()
+	title_logo.modulate.a = 1.0
+	title_logo.show()
+	title_logo.play_in()
+	hint_label.modulate.a = 0.78
 	_refresh_ready_text()
-	center_label.show()
 	hint_label.show()
+	launching = false
+	run_intro_t = 0.0
+	companion.reset_run()
+	comp_talk_t = 2.5
 	score_label.text = ""
 
 
@@ -756,8 +797,6 @@ func _refresh_ready_text() -> void:
 	var top_line := tr("Kor: %d") % progress.kor + "  ·  " + tr("Ateş seviyesi %d") % progress.fire_level()
 	if progress.best_m > 0:
 		top_line += "\n" + tr("En iyi: %d m") % progress.best_m + "  ·  " + progress.rank_name()
-	if crashlog.previous_report != "":
-		top_line = tr("Önceki oturum beklenmedik kapandı.\nAyarlar > Hata raporu'nu kopyalayıp gönder.\n\n") + top_line
 	var slogan := tr("Son kıvılcım sensin. Sakın sönme!")
 	if ProgressScript.xmas_on():
 		slogan = tr("Yılbaşı etkinliği: hediyeleri topla!") + "  %d/%d" % [mini(progress.xmas_gifts, ProgressScript.XMAS_GIFTS), ProgressScript.XMAS_GIFTS]
@@ -779,8 +818,7 @@ func _start_endless() -> void:
 		return
 	menu.close()
 	endless = true
-	_start()
-	_tap()
+	_launch()
 
 
 func _cold_mult() -> float:
@@ -863,6 +901,44 @@ func _boss_attacks(delta: float) -> void:
 
 
 ## Kıvılcım yoldaşı: belli aralıklarla yakındaki bir odunu alevin yanına getirir
+## Yanındaki ruh: odun getirir, tehlikeyi haber verir, soğuyunca uyarır
+func _update_companion(delta: float) -> void:
+	if state != State.PLAYING or run_intro_t > 0.0 or autoplay:
+		return
+	comp_fetch_cd -= delta
+	comp_warn_cd -= delta
+	comp_cold_cd -= delta
+	if comp_warn_cd <= 0.0:
+		for h in hazards:
+			if h.has_meta("warned") or h.position.x > view.x + 60.0 or h.position.x < fire.position.x + 60.0:
+				continue
+			h.set_meta("warned", true)
+			companion.warn(h.position)
+			companion.say(tr("Dikkat!"), true)
+			comp_warn_cd = 5.0
+			break
+	if comp_cold_cd <= 0.0 and temp < temp_max * 0.25:
+		comp_cold_cd = 10.0
+		companion.react(2, 1.6)
+		companion.say(tr("Soğuyoruz! Odun bul!"), true)
+	if comp_fetch_cd <= 0.0 and not companion.busy():
+		var best_w: Node2D = null
+		var best_d := 430.0
+		for w in woods:
+			if w.has_meta("buddy") or w.position.x < fire.position.x + 40.0 or w.position.x > view.x - 20.0:
+				continue
+			var d := w.position.distance_to(fire.position)
+			if d < best_d:
+				best_d = d
+				best_w = w
+		if best_w != null and companion.fetch(best_w):
+			comp_fetch_cd = randf_range(8.0, 11.0)
+			if randf() < 0.4:
+				companion.say(tr("Odun getiriyorum!"))
+		else:
+			comp_fetch_cd = 1.0
+
+
 func _update_buddy(delta: float) -> void:
 	if buddy == null or not buddy.visible:
 		return
@@ -903,8 +979,7 @@ func _on_world_pressed(w: int, by_ad: bool) -> void:
 func _start_from_world(w: int) -> void:
 	menu.close()
 	start_world = w
-	_start()
-	_tap()
+	_launch()
 
 
 ## Bir yıldız kazanıldı (turda bir kez gösterilir, tur sonunda kaydedilir)
@@ -940,8 +1015,7 @@ func _start_daily() -> void:
 		return
 	daily_run = true
 	seed(hash("kul-" + ProgressScript.today()))
-	_start()
-	_tap()
+	_launch()
 
 
 ## Ana ekrandaki büyük OYNA düğmesi: ekrana dokunmakla aynı
@@ -949,8 +1023,36 @@ func _on_play_pressed() -> void:
 	if state != State.READY or menu.is_open():
 		return
 	daily_run = false
-	_start()
-	_tap()
+	_launch()
+
+
+## OYNA: başlık ve düğmeler kaybolur, alev parlar, sonra tur yumuşakça başlar
+func _launch() -> void:
+	if launching or state != State.READY:
+		return
+	if autoplay:
+		_start()
+		_tap()
+		return
+	launching = true
+	menu.show_buttons(false)
+	menu.close()
+	sfx.play("flare", -4.0, 0.0)
+	_vibrate(20)
+	companion.say(tr("Hadi, uçalım!"), true)
+	companion.react(4, 0.8)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(title_logo, "modulate:a", 0.0, 0.35)
+	tw.tween_property(hint_label, "modulate:a", 0.0, 0.3)
+	tw.tween_property(fire, "scale", Vector2.ONE * READY_FIRE_SCALE * 1.3, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	fire.pulse_ring(Color(1.0, 0.85, 0.5))
+	_burst(fire.position, Color(1.0, 0.8, 0.4, 1.0), 26, 260.0)
+	get_tree().create_timer(0.5).timeout.connect(func() -> void:
+		if state != State.READY:
+			launching = false
+			return
+		launching = false
+		_start())
 
 
 func _start() -> void:
@@ -973,6 +1075,11 @@ func _start() -> void:
 	state = State.PLAYING
 	center_label.hide()
 	hint_label.hide()
+	title_logo.hide()
+	companion.reset_run()
+	comp_fetch_cd = 7.0
+	comp_warn_cd = 1.0
+	comp_cold_cd = 4.0
 	picker.hide()
 	var tw_s := create_tween()
 	tw_s.tween_property(fire, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -1111,9 +1218,18 @@ func _start() -> void:
 		notes.append(tr("Rüzgâr yavaş"))
 	if notes.size() > 0:
 		_popup(fire.position + Vector2(-90, -120), " · ".join(notes), Color(1.0, 0.85, 0.6))
+	# Nefes anı: dünya adı görünür, alev süzülür; ilk dokunuşta oyun başlar
+	run_intro_t = 0.0 if (autoplay or finale_test) else INTRO_GRACE
+	if run_intro_t > 0.0:
+		hazard_timer = maxf(hazard_timer, run_intro_t + 2.5)
+		spawn_timer = maxf(spawn_timer, 1.0)
+		if night_event == "" and not endless and not fghost.visible:
+			_show_banner(tr(backdrop.current_name()) + "\n" + tr("Dokun ve uç!"))
 
 
 func _die() -> void:
+	companion.react(3, 4.0)
+	companion.say(tr("Bir daha deneyelim!"), true)
 	# Sönüş anı ağır çekim
 	if not autoplay:
 		Engine.time_scale = 0.3
@@ -2032,8 +2148,7 @@ func _on_press() -> void:
 	match state:
 		State.READY:
 			daily_run = false
-			_start()
-			_tap()
+			_launch()
 		State.PLAYING:
 			_tap()
 		State.DEAD:
@@ -2060,7 +2175,6 @@ func _retry() -> void:
 		_start_endless()
 	else:
 		_start()
-		_tap()
 
 
 func _pick_skin(i: int) -> void:
@@ -2085,6 +2199,7 @@ func _on_release() -> void:
 
 
 func _tap() -> void:
+	run_intro_t = 0.0
 	if state == State.PLAYING:
 		var pk := perfect.check(fire.position.y, ground_y - 30.0, vel.y, ground_t >= 0.0) * int(ProgressScript.wk("perfect"))
 		if pk > 0:
@@ -2197,10 +2312,17 @@ func _process(delta: float) -> void:
 			fire.scale = fire.scale.lerp(Vector2.ONE * READY_FIRE_SCALE, minf(1.0, delta * 4.0))
 			fire.heat = 1.0
 			backdrop.scroll(50.0 * delta)
+			comp_talk_t -= delta
+			if comp_talk_t <= 0.0 and not menu.is_open() and not launching:
+				comp_talk_t = randf_range(6.0, 9.0)
+				var lines := [tr("Hazır mısın?"), tr("Hadi, uçalım!"), tr("Bugün rekor günü!"), tr("Karanlık bekliyor...")]
+				companion.say(lines[randi() % lines.size()])
+				companion.react(1, 0.8)
 		State.PLAYING:
 			if not paused and spirit == null and card_ui == null:
 				_update_play(delta)
-				_update_tutorial(delta)
+				if run_intro_t <= 0.0:
+					_update_tutorial(delta)
 		State.DEAD:
 			dead_time += delta
 			if awaiting_revive and not services.is_busy():
@@ -2234,7 +2356,8 @@ func _process(delta: float) -> void:
 	hud.playing = state == State.PLAYING
 	hud.level = fire.level
 	companion.target = fire.position
-	companion.visible = state != State.DEAD or awaiting_revive
+	companion.on_menu = state == State.READY
+	companion.visible = state != State.DEAD or awaiting_revive or dead_time < 2.5
 	# Ana menüde ısı çubuğu ve derece görünmez; sadece oyunda
 	hud.visible = state != State.READY
 	temp_label.visible = false  # derece artık enerji çubuğunun içinde
@@ -2281,7 +2404,9 @@ func _update_play(delta: float) -> void:
 	combo_label.modulate.a = clampf(combo_timer / 0.8, 0.3, 1.0)
 	var decay := DECAY_BASE + DECAY_RANGE * _diff()
 	var theme_decay: float = backdrop.current()["decay"]
-	if resin_timer <= 0.0:
+	if run_intro_t > 0.0:
+		run_intro_t = maxf(0.0, run_intro_t - delta)
+	elif resin_timer <= 0.0:
 		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * biome_rules.decay_mult() * _newbie_mult() * _early_mult() * RunCards.mult(cards, "decay") * delta * (1.15 if night_event == "frost" else 1.0)
 
 	# Engel bölgeleri
@@ -2412,7 +2537,11 @@ func _update_play(delta: float) -> void:
 			# Basılı tutunca yana savrulma: rastgele değil, öngörülebilir yumuşak salınım
 			var sway := sin(press_time * 7.0) * 0.7 + sin(press_time * 12.3 + 1.3) * 0.3
 			vel.x += sway * HOLD_SWAY * HOLD_WOBBLE * dt
-		vel.y += GRAVITY * dt
+		if run_intro_t > 0.0:
+			# Nefes anı: alev ekranın ortasında süzülür
+			vel.y = lerpf(vel.y, (view.y * 0.45 + sin(run_seconds * 3.0) * 12.0 - fire.position.y) * 3.0, minf(1.0, dt * 6.0))
+		else:
+			vel.y += GRAVITY * dt
 		vel.y = maxf(vel.y, -MAX_RISE)
 		vel.x += ((fire_home_x - fire.position.x) * CENTER_PULL - vel.x * X_DAMP) * dt
 		fire.position += vel * dt
@@ -2491,6 +2620,7 @@ func _update_play(delta: float) -> void:
 	_update_run_goal()
 	_update_boss(delta)
 	_update_buddy(delta)
+	_update_companion(delta)
 	trail.feed(delta, fire.position)
 	if meters >= FINAL_M and not endless:
 		_start_finale()
@@ -2671,6 +2801,8 @@ func _update_landmarks() -> void:
 			flag.passed = true
 			stats["record"] = true
 			_show_banner(tr("Rekor mesafeyi geçtin!"))
+			companion.react(4, 1.6)
+			companion.say(tr("Rekor! Durma!"), true)
 			_record_moment()
 			sfx.play("record", -2.0, 0.0)
 			_burst(fire.position, Color(1.0, 0.9, 0.4, 1.0), 40, 320.0)
@@ -2889,6 +3021,8 @@ func _collide() -> void:
 			_start_fever()
 		elif combo >= 5 and combo % 5 == 0:
 			_popup(fire.position + Vector2(-70, -150), tr("Seri x%d!") % mult, Color(1.0, 0.8, 0.35))
+			companion.react(1, 1.0)
+			companion.say(tr("Süper seri!"))
 			sfx.play("flare", -2.0, 0.0)
 		stats["fuel"] = int(stats["fuel"]) + 1
 		if w.wet and not wet_taken:
@@ -3291,6 +3425,8 @@ func _start_fever() -> void:
 	resin_timer = maxf(resin_timer, FEVER_TIME)
 	stats["fever"] = int(stats.get("fever", 0)) + 1
 	_show_banner(tr("ALEV SELİ!"))
+	companion.react(4, 1.5)
+	companion.say(tr("Yanıyoruz!"), true)
 	sfx.play("fever", -2.0, 0.0)
 	_burst(fire.position, Color(1.0, 0.95, 0.6, 1.0), 50, 380.0)
 	fire.pulse_ring(Color(1.0, 0.9, 0.5))
