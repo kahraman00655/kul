@@ -27,6 +27,8 @@ const BeaconScript := preload("res://scripts/beacon.gd")
 const ChaseScript := preload("res://scripts/chase.gd")
 const BiomeRulesScript := preload("res://scripts/biome_rules.gd")
 const SpiritScript := preload("res://scripts/spirit.gd")
+const Analytics := preload("res://scripts/analytics.gd")
+const ShareCardScript := preload("res://scripts/share_card.gd")
 
 const CAMP_FIRST_M := 300.0       # ilk kamp ateşi
 const CAMP_EVERY_M := 400.0       # sonra her 400 m'de bir
@@ -182,6 +184,8 @@ var res_record: Label
 var res_stats: HBoxContainer
 var res_rewards: Label
 var res_goal: Label
+var res_share: Button
+var share_card: ShareCardScript = null
 const RESULT_MAX_REWARDS := 4
 const FIRST_RUNS_SIMPLE := 3     # bu kadar tur oynanana kadar ana ekran sade
 const READY_FIRE_SCALE := 1.7    # ana ekranda ateşin büyüklüğü
@@ -537,6 +541,8 @@ func _on_theme_changed(theme_name: String) -> void:
 	crashlog.note("biyom " + theme_name)
 	sfx.set_biome(backdrop.theme_index)
 	biome_rules.set_theme(str(backdrop.current()["name"]))
+	if state == State.PLAYING:
+		Analytics.event(Analytics.WORLD_ENTER, {"world": str(backdrop.current()["name"]), "meters": int(meters)})
 	if autoplay:
 		print("AUTOPLAY theme: ", theme_name)
 	if state != State.PLAYING:
@@ -730,6 +736,7 @@ func _on_play_pressed() -> void:
 
 func _start() -> void:
 	crashlog.note("tur başladı" + (" (günün turu)" if daily_run else ""))
+	Analytics.event(Analytics.GAME_START, {"daily": daily_run, "runs": int(progress.life.get("runs", 0))})
 	Engine.time_scale = 1.0
 	next_mile = 100.0
 	if finale_test:
@@ -950,6 +957,7 @@ func _finalize_run() -> void:
 		pass
 	var star_lines := _finalize_stars()
 	var reward_lines := progress.finish_run(score, stats)
+	_log_run_end(new_best, score, reward_lines)
 	reward_lines.append_array(star_lines)
 	var chest := progress.chest_tick()
 	if chest != "":
@@ -1056,7 +1064,39 @@ func _build_result_panel() -> void:
 	box.add_child(res_rewards)
 	res_goal = _rl(22, false, Color(0.75, 0.88, 1.0))
 	box.add_child(res_goal)
+	res_share = Button.new()
+	res_share.theme = menu.theme
+	res_share.text = tr("Rekor kartını paylaş")
+	res_share.focus_mode = Control.FOCUS_NONE
+	res_share.custom_minimum_size = Vector2(0, 64)
+	res_share.add_theme_font_size_override("font_size", 24)
+	res_share.pressed.connect(_open_share_card)
+	box.add_child(res_share)
 	result_panel.hide()
+
+
+## Analitik: ilk ölüm, rekor, başarım (görev) olayları. Eklenti yoksa yalnızca yerelde tutulur
+func _log_run_end(new_best: bool, score: int, reward_lines: PackedStringArray) -> void:
+	var dist := maxi(0, int(meters - start_m))
+	if int(progress.life.get("runs", 0)) <= 1:
+		Analytics.event(Analytics.FIRST_DEATH, {"meters": dist, "cause": death_cause})
+	if new_best and score > 0:
+		Analytics.event(Analytics.NEW_RECORD, {"meters": dist, "score": score})
+	var achv_prefix := tr("Başarım: %s +%d Kor").split("%")[0]
+	for l: String in reward_lines:
+		if achv_prefix != "" and l.begins_with(achv_prefix):
+			Analytics.event(Analytics.TASK_COMPLETE, {"kind": "achievement"})
+
+
+## Rekor kartı: mesafe, en iyi, alev görünümü, dünya adı
+func _open_share_card() -> void:
+	if share_card != null and is_instance_valid(share_card):
+		return
+	share_card = ShareCardScript.new()
+	share_card.view = view
+	ui_layer.add_child(share_card)
+	share_card.open({"meters": maxi(0, int(meters - start_m)), "best_m": progress.best_m, "skin": skin,
+		"level": progress.fire_level(), "world": backdrop.current_name()}, menu.theme)
 
 
 ## Panel yüksekliğini içeriğe göre küçült (otomatik kaydırmalı yazılar bir kare sonra ölçülür)
@@ -1065,6 +1105,9 @@ func _fit_result_panel() -> void:
 
 
 func _show_result(score: int, kor_gain: int, rec_text: String, rec_col: Color, rewards: PackedStringArray, goal: String) -> void:
+	if spirit != null and is_instance_valid(spirit):
+		spirit.queue_free()
+	spirit = null
 	res_title.text = tr("Eve döndün") if death_cause == "finale" else tr("Söndün")
 	res_cause.text = _cause_text()
 	res_cause.visible = res_cause.text != ""
@@ -1362,6 +1405,7 @@ func _revive() -> void:
 
 
 func _on_ad_finished(placement: String, rewarded: bool) -> void:
+	Analytics.event(Analytics.AD_WATCH, {"placement": placement, "rewarded": rewarded})
 	if placement == "revive":
 		if rewarded and state == State.DEAD:
 			_revive()
@@ -1439,7 +1483,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_press() -> void:
-	if menu.is_open() or paused or spirit != null:
+	if menu.is_open() or paused or spirit != null or (share_card != null and is_instance_valid(share_card)):
 		return
 	match state:
 		State.READY:
@@ -1460,6 +1504,7 @@ func _on_press() -> void:
 func _retry() -> void:
 	if state != State.DEAD or awaiting_revive or services.is_busy():
 		return
+	Analytics.event(Analytics.REPLAY, {"meters": maxi(0, int(meters - start_m))})
 	if _maybe_interstitial("retry"):
 		return
 	var was_daily := daily_run
@@ -1572,6 +1617,8 @@ func _autoplay_step() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		Analytics.end_session()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		pressing = false
 		if crashlog != null:
@@ -2326,6 +2373,7 @@ func _update_run_goal() -> void:
 		return
 	if _run_goal_value() >= int(run_goal["target"]):
 		run_goal_done = true
+		Analytics.event(Analytics.TASK_COMPLETE, {"kind": "run_goal", "stat": str(run_goal.get("stat", ""))})
 		progress.kor += RUN_GOAL_KOR
 		progress.kor_lifetime += RUN_GOAL_KOR
 		_popup(fire.position + Vector2(-90, -170), tr("Tur görevi tamam! +%d Kor") % RUN_GOAL_KOR, Color(1.0, 0.85, 0.4))
@@ -2406,7 +2454,7 @@ func _update_biome_event(delta: float) -> void:
 
 
 func _update_spirit() -> void:
-	if spirit_at < 0.0 or meters < spirit_at or spirit != null:
+	if state != State.PLAYING or spirit_at < 0.0 or meters < spirit_at or spirit != null:
 		return
 	if chase_t > 0.0 or bev_name != "" or meters > FINAL_M - 200.0:
 		spirit_at = meters + 60.0  # uygun bir ana ertele

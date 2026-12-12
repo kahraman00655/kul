@@ -116,6 +116,23 @@ func _process(delta: float) -> bool:
 				_check(false, "ruh süresi dolunca kapanmadı")
 				phase = 3
 		3:
+			# Rekor kartı: açılıyor, açıkken dokunuş oyuna gitmiyor, kart kaydediliyor (ekran varsa)
+			m._open_share_card()
+			_check(m.share_card != null, "Rekor kartı açılmadı")
+			phase = 4
+			t = 0.0
+		4:
+			if t > 1.0:
+				if DisplayServer.get_name() != "headless":
+					_check(FileAccess.file_exists(m.share_card.last_path), "Rekor kartı kaydedilmedi")
+				_check(m.share_card.last_text.find("ASHBOUND") >= 0, "paylaşım metni boş")
+				m.share_card.close()
+				# Analitik hazırlığı: olaylar kaydediliyor, eklenti yokken bağlı görünmüyor
+				var an = load("res://scripts/analytics.gd")
+				_check(an.count(an.GAME_START) >= 1, "game_start olayı kaydedilmedi")
+				_check(not an.is_connected_backend(), "analitik eklentisi yokken bağlı görünüyor")
+				phase = 5
+		5:
 			print("ASAMA2 ", "PASS" if ok else "FAIL")
 			quit(0 if ok else 1)
 	return false

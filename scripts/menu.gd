@@ -1,4 +1,5 @@
 extends Control
+const Analytics := preload("res://scripts/analytics.gd")
 ## Başlangıç ekranı düğmeleri ile Yükseltmeler ve Görevler panelleri.
 
 signal changed  # bir şey satın alınınca
@@ -241,6 +242,7 @@ func _build_upgrades() -> void:
 
 func _buy(id: String) -> void:
 	if progress.buy(id):
+		Analytics.event(Analytics.UPGRADE_PURCHASE, {"id": id, "kind": "upgrade"})
 		if sfx:
 			sfx.play("pickup", -2.0)
 		if OS.has_feature("mobile"):
@@ -760,6 +762,7 @@ func _equip(id: String) -> void:
 
 func _buy_power(id: String) -> void:
 	if progress.buy_power(id):
+		Analytics.event(Analytics.UPGRADE_PURCHASE, {"id": id, "kind": "power"})
 		if sfx:
 			sfx.play("pickup", -2.0)
 		changed.emit()
