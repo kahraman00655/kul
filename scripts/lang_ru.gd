@@ -596,4 +596,13 @@ const DICT := {
 	"Alev kanatları": "Огненные крылья",
 	"Altın hale": "Золотой ореол",
 	"Mavi çekirdek": "Синее ядро",
+	"Kara Baykuş": "Чёрная сова",
+	"Toz Hortumu": "Пыльный смерч",
+	"Kum Solucanı": "Песчаный червь",
+	"Güve Kraliçesi": "Королева моли",
+	"Buz Devi": "Ледяной великан",
+	"Taş Bekçi": "Каменный страж",
+	"Karanlık Dalga": "Тёмная волна",
+	"Kusursuz patron! +%d Kor": "Босс без единой царапины! +%d углей",
+	"Savuşturdun!": "Отбито!",
 }

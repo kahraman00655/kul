@@ -596,4 +596,13 @@ const DICT := {
 	"Alev kanatları": "Alas de fuego",
 	"Altın hale": "Halo dorado",
 	"Mavi çekirdek": "Núcleo azul",
+	"Kara Baykuş": "Búho negro",
+	"Toz Hortumu": "Torbellino de polvo",
+	"Kum Solucanı": "Gusano de arena",
+	"Güve Kraliçesi": "Reina polilla",
+	"Buz Devi": "Gigante de hielo",
+	"Taş Bekçi": "Guardián de piedra",
+	"Karanlık Dalga": "Ola oscura",
+	"Kusursuz patron! +%d Kor": "¡Jefe impecable! +%d brasas",
+	"Savuşturdun!": "¡Desviado!",
 }

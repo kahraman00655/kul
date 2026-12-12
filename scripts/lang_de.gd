@@ -596,4 +596,13 @@ const DICT := {
 	"Alev kanatları": "Flammenflügel",
 	"Altın hale": "Goldener Schein",
 	"Mavi çekirdek": "Blauer Kern",
+	"Kara Baykuş": "Schwarze Eule",
+	"Toz Hortumu": "Staubwirbel",
+	"Kum Solucanı": "Sandwurm",
+	"Güve Kraliçesi": "Mottenkönigin",
+	"Buz Devi": "Eisriese",
+	"Taş Bekçi": "Steinwächter",
+	"Karanlık Dalga": "Dunkle Welle",
+	"Kusursuz patron! +%d Kor": "Makelloser Boss! +%d Glut",
+	"Savuşturdun!": "Abgewehrt!",
 }

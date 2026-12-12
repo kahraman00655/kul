@@ -596,4 +596,13 @@ const DICT := {
 	"Alev kanatları": "Sayap api",
 	"Altın hale": "Lingkaran emas",
 	"Mavi çekirdek": "Inti biru",
+	"Kara Baykuş": "Burung hantu hitam",
+	"Toz Hortumu": "Pusaran debu",
+	"Kum Solucanı": "Cacing pasir",
+	"Güve Kraliçesi": "Ratu ngengat",
+	"Buz Devi": "Raksasa es",
+	"Taş Bekçi": "Penjaga batu",
+	"Karanlık Dalga": "Gelombang gelap",
+	"Kusursuz patron! +%d Kor": "Bos sempurna! +%d bara",
+	"Savuşturdun!": "Ditangkis!",
 }
