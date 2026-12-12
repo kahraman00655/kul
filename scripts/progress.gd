@@ -306,6 +306,18 @@ func level(id: String) -> int:
 	return int(levels.get(id, 0))
 
 
+## Ateş seviyesi 1..10: tüm yükseltme seviyelerinin toplamından. Alev görünümü buna göre büyür.
+const FIRE_LEVEL_MAX := 10
+
+
+func fire_level() -> int:
+	var total := 0
+	for u: Dictionary in UPGRADES:
+		total += level(str(u["id"]))
+	var cap := UPGRADES.size() * MAX_LEVEL
+	return clampi(1 + int(floorf(float(total) * float(FIRE_LEVEL_MAX - 1) / float(cap))), 1, FIRE_LEVEL_MAX)
+
+
 func cost(id: String) -> int:
 	for u: Dictionary in UPGRADES:
 		if u["id"] == id:

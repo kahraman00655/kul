@@ -458,6 +458,16 @@ const EN := {
 	"Kor armağanı": "Ember gift",
 	"+60 Kor,\nhemen kasana": "+60 Embers,\nstraight to you",
 	"Ruh kayboldu": "The spirit faded",
+	"Geliştir": "Upgrade",
+	"Koleksiyon": "Collection",
+	"Daha fazla": "More",
+	"OYNA": "PLAY",
+	"Alevler: %d/%d": "Flames: %d/%d",
+	"Kilitli alevlerin altında nasıl açılacağı yazar.": "Locked flames show how to unlock them.",
+	"İzler": "Trails",
+	"%d iz açık. Yeni izler mağazada.": "%d trails unlocked. New trails are in the Shop.",
+	"Ateş seviyesi %d": "Fire level %d",
+	"Dokun: sıçra · Basılı tut: yüksel": "Tap: hop · Hold: rise",
 }
 
 

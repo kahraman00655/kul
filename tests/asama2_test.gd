@@ -74,8 +74,19 @@ func _process(delta: float) -> bool:
 			for k: String in r.RULES.keys():
 				if r.RULES[k] != "":
 					_check(m.LangScript.EN.has(r.RULES[k]), "çeviri eksik: " + r.RULES[k])
-			# Eski ruh: turu başlat, ruhu çağır
-			m._start()
+			# Ateş seviyesi 1..10 ve alev görünümüne aktarılıyor
+			var lv: int = m.progress.fire_level()
+			_check(lv >= 1 and lv <= 10, "ateş seviyesi aralık dışı")
+			m.fire.level = 10
+			_check(m.fire.level == 10 and m.fire._level_boost() > 1.2, "seviye 10 alev büyümüyor")
+			m.fire.level = lv
+			# Ana menü: Koleksiyon paneli açılıyor, OYNA turu başlatıyor
+			m.menu.open_panel("collection")
+			_check(m.menu._picker != null, "Koleksiyon panelinde alev seçici yok")
+			m.menu.close()
+			m._on_play_pressed()
+			_check(m.state == m.State.PLAYING, "OYNA düğmesi turu başlatmadı")
+			# Eski ruh: ruhu çağır
 			m.newbie_bounce = 0
 			m.spirit_at = m.meters
 			m._update_spirit()

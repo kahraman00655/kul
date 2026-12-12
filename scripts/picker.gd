@@ -3,6 +3,8 @@ extends Control
 
 const FireScript := preload("res://scripts/fire.gd")
 const SLOT := 88.0
+## Yuva genişliği (Koleksiyon panelinde daha dar)
+var slot := SLOT
 const ProgressScript := preload("res://scripts/progress.gd")
 
 var selected: int = 0
@@ -25,8 +27,8 @@ func slot_at(p: Vector2) -> int:
 	if local.y < -20.0 or local.y > size.y + 10.0:
 		return -1
 	var n := FireScript.SKINS.size()
-	var x0 := (size.x - n * SLOT) * 0.5
-	var i := int(floorf((local.x - x0) / SLOT))
+	var x0 := (size.x - n * slot) * 0.5
+	var i := int(floorf((local.x - x0) / slot))
 	return i if i >= 0 and i < n else -1
 
 
@@ -41,10 +43,10 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var n := FireScript.SKINS.size()
-	var x0 := (size.x - n * SLOT) * 0.5
+	var x0 := (size.x - n * slot) * 0.5
 	for i in n:
 		var sk: Dictionary = FireScript.SKINS[i]
-		var c := Vector2(x0 + SLOT * (i + 0.5), 62.0)
+		var c := Vector2(x0 + slot * (i + 0.5), 62.0)
 		var open := is_unlocked(i)
 		if i == selected:
 			draw_circle(c, 41.0, Color(1.0, 0.8, 0.5, 0.10))
@@ -73,9 +75,9 @@ func _draw() -> void:
 		var col := Color(1.0, 0.9, 0.78, 0.9 if open else 0.45)
 		# Uzun etiketler (ör. İngilizce) yuvaya sığsın diye yazı küçülür
 		var fs := 20
-		while fs > 13 and _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > SLOT - 6.0:
+		while fs > 13 and _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > slot - 6.0:
 			fs -= 1
-		draw_string(_font, Vector2(c.x - SLOT * 0.5, 146.0), label, HORIZONTAL_ALIGNMENT_CENTER, SLOT, fs, col)
+		draw_string(_font, Vector2(c.x - slot * 0.5, 146.0), label, HORIZONTAL_ALIGNMENT_CENTER, slot, fs, col)
 
 
 func _memory_score(skin_i: int) -> int:

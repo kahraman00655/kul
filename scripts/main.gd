@@ -184,6 +184,7 @@ var res_rewards: Label
 var res_goal: Label
 const RESULT_MAX_REWARDS := 4
 const FIRST_RUNS_SIMPLE := 3     # bu kadar tur oynanana kadar ana ekran sade
+const READY_FIRE_SCALE := 1.7    # ana ekranda ateşin büyüklüğü
 var run_start_best_m := 0
 var finale_test := false          # `-- --finale-test`: tura finale yakın başla (CI)
 var next_mile := 100.0
@@ -373,6 +374,7 @@ func _ready() -> void:
 	banner_label = _make_label(40, HORIZONTAL_ALIGNMENT_CENTER)
 	banner_label.add_theme_font_override("font", FontBold)
 	banner_label.modulate.a = 0.0
+	banner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # uzun duyurular ekrandan taşmasın
 	power_label = _make_label(22, HORIZONTAL_ALIGNMENT_CENTER)
 	power_label.add_theme_color_override("font_color", Color(0.75, 0.9, 1.0))
 	combo_label = _make_label(30, HORIZONTAL_ALIGNMENT_LEFT)
@@ -410,6 +412,8 @@ func _ready() -> void:
 	menu.changed.connect(_refresh_ready_text)
 	menu.daily_pressed.connect(_start_daily)
 	menu.world_pressed.connect(_on_world_pressed)
+	menu.play_pressed.connect(_on_play_pressed)
+	menu.skin_pressed.connect(_pick_skin)
 	menu.changed.connect(_apply_settings)
 	services = ServicesScript.new()
 	add_child(services)
@@ -615,8 +619,8 @@ func _enter_ready() -> void:
 		shard = null
 	backdrop.reset()
 	picker.owned = progress.skins_owned
-	picker.show()
-	menu.show_buttons(true)
+	picker.hide()  # alev seçimi artık Koleksiyon panelinde
+	menu.show_buttons(true, int(progress.life["runs"]) < FIRST_RUNS_SIMPLE)
 	meters = 0.0
 	bonus = 0
 	combo = 0
@@ -641,12 +645,10 @@ func _enter_ready() -> void:
 func _refresh_ready_text() -> void:
 	if state != State.READY:
 		return
-	var top_line := tr("Unvan: %s") % progress.rank_name() + "\n"
-	if best > 0:
-		top_line += tr("En iyi: %d  ·  ") % best
-	top_line += tr("Kor: %d") % progress.kor
-	top_line += "\n" + tr("Haftanın olayı") + ": " + tr(ProgressScript.week_event()["name"])
-	top_line += "\n" + tr("Yıldız: %d/%d  ·  Sandığa %d tur") % [progress.stars.size(), ProgressScript.STAR_TOTAL, progress.chest_left()]
+	# Sade ana ekran: Kor, ateş seviyesi, rekor ve unvan; ayrıntılar panellerde
+	var top_line := tr("Kor: %d") % progress.kor + "  ·  " + tr("Ateş seviyesi %d") % progress.fire_level()
+	if progress.best_m > 0:
+		top_line += "\n" + tr("En iyi: %d m") % progress.best_m + "  ·  " + progress.rank_name()
 	if crashlog.previous_report != "":
 		top_line = tr("Önceki oturum beklenmedik kapandı.\nAyarlar > Hata raporu'nu kopyalayıp gönder.\n\n") + top_line
 	var slogan := tr("Son kıvılcım sensin. Sakın sönme!")
@@ -654,7 +656,8 @@ func _refresh_ready_text() -> void:
 		# İlk açılışlar: sadece slogan, iki kontrol ve başla. Ayrıntılar birkaç tur sonra gelir
 		hint_label.text = slogan + "\n\n" + tr("Dokun: sıçra · Basılı tut: yüksel\nYakıt topla, sönme!\n\nBaşlamak için dokun")
 	else:
-		hint_label.text = slogan + "\n" + top_line + tr("\n\nDokun: sıçra · Basılı tut: yüksel\nYakıt topla, ısın · Güçlendiricileri kap\nYağmur, rüzgâr ve buzdan kaç\n\nAlevini seç, başlamak için dokun")
+		hint_label.text = slogan + "\n\n" + top_line + "\n\n" + tr("Dokun: sıçra · Basılı tut: yüksel")
+	fire.level = progress.fire_level()
 	# Yükseltme sonrası sıcaklık sınırı değişebilir
 	temp_max = progress.max_temp()
 	temp = temp_max * START_TEMP_RATIO
@@ -716,6 +719,15 @@ func _start_daily() -> void:
 	_tap()
 
 
+## Ana ekrandaki büyük OYNA düğmesi: ekrana dokunmakla aynı
+func _on_play_pressed() -> void:
+	if state != State.READY or menu.is_open():
+		return
+	daily_run = false
+	_start()
+	_tap()
+
+
 func _start() -> void:
 	crashlog.note("tur başladı" + (" (günün turu)" if daily_run else ""))
 	Engine.time_scale = 1.0
@@ -728,6 +740,8 @@ func _start() -> void:
 	center_label.hide()
 	hint_label.hide()
 	picker.hide()
+	var tw_s := create_tween()
+	tw_s.tween_property(fire, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	menu.show_buttons(false)
 	menu.close()
 	pause_btn.show()
@@ -1575,7 +1589,9 @@ func _process(delta: float) -> void:
 	match state:
 		State.READY:
 			ready_t += delta
-			fire.position = Vector2(fire_home_x, view.y * 0.5 + sin(ready_t * 2.0) * 14.0)
+			# Ana ekranda ateş büyük ve ortada, yavaşça süzülür
+			fire.position = Vector2(view.x * 0.5, view.y * 0.56 + sin(ready_t * 2.0) * 14.0)
+			fire.scale = fire.scale.lerp(Vector2.ONE * READY_FIRE_SCALE, minf(1.0, delta * 4.0))
 			fire.heat = 1.0
 			backdrop.scroll(50.0 * delta)
 		State.PLAYING:

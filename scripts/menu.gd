@@ -4,6 +4,8 @@ extends Control
 signal changed  # bir şey satın alınınca
 signal daily_pressed  # "Günün turu" düğmesi
 signal world_pressed(w: int, by_ad: bool)  # Dünyalar panelinden "buradan başla"
+signal play_pressed  # büyük OYNA düğmesi
+signal skin_pressed(i: int)  # Koleksiyon panelinde alev seçimi
 
 const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
 const ProgressScript := preload("res://scripts/progress.gd")
@@ -11,6 +13,8 @@ const LangScript := preload("res://scripts/lang.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
 const TrailScript := preload("res://scripts/trail.gd")
 const BackdropScript := preload("res://scripts/backdrop.gd")
+const PickerScript := preload("res://scripts/picker.gd")
+const FireScriptRef := preload("res://scripts/fire.gd")
 const INK := Color(1.0, 0.9, 0.78)
 const EMBER := Color(1.0, 0.55, 0.2)
 
@@ -20,9 +24,10 @@ var services  # services.gd örneği
 var crashlog  # crashlog.gd örneği
 
 var _buttons: GridContainer
-var _daily_btn: Button
 var _worlds_btn: Button
 var _lang_btn: Button
+var _play_btn: Button
+var _picker: PickerScript = null  # Koleksiyon panelindeki alev seçici
 var _overlay: ColorRect
 var _box: VBoxContainer
 var _open := ""
@@ -39,22 +44,30 @@ func _ready() -> void:
 	_buttons.add_theme_constant_override("h_separation", 20)
 	_buttons.add_theme_constant_override("v_separation", 16)
 	add_child(_buttons)
-	_buttons.add_child(_btn(tr("Yükseltmeler"), func() -> void: open_panel("upgrades"), Vector2(200, 72)))
+	# Ana ekran: büyük OYNA, altında 6 düğme. İkincil menüler "Daha fazla" panelinde.
+	_worlds_btn = _btn(tr("Dünyalar"), func() -> void: open_panel("worlds"), Vector2(200, 72))
+	_worlds_btn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45))
+	_buttons.add_child(_worlds_btn)
+	_buttons.add_child(_btn(tr("Geliştir"), func() -> void: open_panel("upgrades"), Vector2(200, 72)))
+	_buttons.add_child(_btn(tr("Koleksiyon"), func() -> void: open_panel("collection"), Vector2(200, 72)))
 	_buttons.add_child(_btn(tr("Görevler"), func() -> void: open_panel("tasks"), Vector2(200, 72)))
 	_buttons.add_child(_btn(tr("Mağaza"), func() -> void: open_panel("shop"), Vector2(200, 72)))
-	_buttons.add_child(_btn(tr("Kor Yolu"), func() -> void: open_panel("pass"), Vector2(200, 72)))
-	_buttons.add_child(_btn(tr("Ayarlar"), func() -> void: open_panel("settings"), Vector2(200, 72)))
-	_buttons.add_child(_btn(tr("Nasıl?"), func() -> void: open_panel("help"), Vector2(200, 72)))
+	_buttons.add_child(_btn(tr("Daha fazla"), func() -> void: open_panel("more"), Vector2(200, 72)))
 	for b in _buttons.get_children():
 		(b as Button).add_theme_font_size_override("font_size", 24)
-	_daily_btn = _btn(tr("Günün turu"), func() -> void: daily_pressed.emit(), Vector2(420, 76))
-	_daily_btn.add_theme_font_size_override("font_size", 24)
-	_daily_btn.add_theme_color_override("font_color", EMBER)
-	add_child(_daily_btn)
-	_worlds_btn = _btn(tr("Dünyalar"), func() -> void: open_panel("worlds"), Vector2(200, 76))
-	_worlds_btn.add_theme_font_size_override("font_size", 26)
-	_worlds_btn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45))
-	add_child(_worlds_btn)
+	_play_btn = _btn(tr("OYNA"), func() -> void: play_pressed.emit(), Vector2(640, 112))
+	_play_btn.add_theme_font_size_override("font_size", 48)
+	_play_btn.add_theme_color_override("font_color", Color(1.0, 0.96, 0.88))
+	_play_btn.add_theme_color_override("font_hover_color", Color(1.0, 0.96, 0.88))
+	var ps := _box_style(Color(1.0, 0.45, 0.12, 0.6), 56)
+	ps.border_color = Color(1.0, 0.78, 0.48, 0.95)
+	ps.set_border_width_all(3)
+	var pp := ps.duplicate() as StyleBoxFlat
+	pp.bg_color = Color(1.0, 0.52, 0.16, 0.85)
+	_play_btn.add_theme_stylebox_override("normal", ps)
+	_play_btn.add_theme_stylebox_override("hover", ps)
+	_play_btn.add_theme_stylebox_override("pressed", pp)
+	add_child(_play_btn)
 	# Ana ekranda her zaman görünen dil düğmesi: dokununca Türkçe <-> English
 	_lang_btn = _btn("Dil: Türkçe", _toggle_lang, Vector2(210, 64))
 	_lang_btn.add_theme_font_size_override("font_size", 24)
@@ -92,22 +105,19 @@ func layout(view: Vector2, top_inset: float) -> void:
 	(_overlay.get_child(0) as MarginContainer).add_theme_constant_override("margin_top", int(90 + top_inset))
 	_buttons.size = Vector2(640, 160)
 	_buttons.position = Vector2((view.x - 640.0) * 0.5, view.y - 196.0)
-	_daily_btn.size = Vector2(420, 76)
-	_daily_btn.position = Vector2((view.x - 640.0) * 0.5, view.y - 290.0)
-	_worlds_btn.size = Vector2(200, 76)
-	_worlds_btn.position = Vector2((view.x - 640.0) * 0.5 + 440.0, view.y - 290.0)
+	_play_btn.size = Vector2(640, 112)
+	_play_btn.position = Vector2((view.x - 640.0) * 0.5, view.y - 330.0)
+	_play_btn.pivot_offset = _play_btn.size * 0.5
 	_lang_btn.size = Vector2(210, 64)
 	_lang_btn.position = Vector2(24.0, 88.0 + top_inset)
 
 
-func show_buttons(on: bool) -> void:
-	_buttons.visible = on
-	_daily_btn.visible = on
-	_worlds_btn.visible = on
-	_lang_btn.visible = on
+## simple: ilk turlarda sadece OYNA görünür
+func show_buttons(on: bool, simple := false) -> void:
+	_buttons.visible = on and not simple
+	_play_btn.visible = on
+	_lang_btn.visible = on and not simple
 	_lang_btn.text = "Dil: Türkçe" if LangScript.resolve(progress.lang) == "tr" else "Language: EN"
-	if on and progress:
-		_daily_btn.text = tr("Günün turu  ·  en iyi %d") % progress.daily_best if progress.daily_best > 0 else tr("Günün turu")
 
 
 func is_open() -> bool:
@@ -149,6 +159,57 @@ func _rebuild() -> void:
 			_build_streak()
 		"worlds":
 			_build_worlds()
+		"collection":
+			_build_collection()
+		"more":
+			_build_more()
+
+
+## OYNA düğmesi hafifçe nefes alır: ana ekran canlı hissettirsin
+func _process(_delta: float) -> void:
+	if _play_btn and _play_btn.visible:
+		var k := 1.0 + 0.025 * sin(Time.get_ticks_msec() * 0.003)
+		_play_btn.scale = Vector2(k, k)
+
+
+## Koleksiyon: alev görünümleri (seçilebilir, kilitliyse nasıl açılacağı yazar) ve izler
+func _build_collection() -> void:
+	_box.add_child(_label(tr("Koleksiyon"), 52, INK, true))
+	_box.add_child(_label(tr("Alevler: %d/%d") % [progress.skins_owned.size(), FireScriptRef.SKINS.size()], 28, EMBER))
+	_picker = PickerScript.new()
+	_picker.slot = 76.0
+	_picker.owned = progress.skins_owned
+	_picker.selected = progress.skin
+	_picker.custom_minimum_size = Vector2(0, 170)
+	_picker.gui_input.connect(func(e: InputEvent) -> void:
+		var mb := e as InputEventMouseButton
+		if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			var i := _picker.slot_at(mb.position + _picker.position)
+			if i >= 0:
+				skin_pressed.emit(i)
+				if _picker != null and is_instance_valid(_picker):
+					_picker.selected = progress.skin)
+	_box.add_child(_picker)
+	_picker.mouse_filter = Control.MOUSE_FILTER_STOP  # picker kendi _ready'sinde IGNORE yapıyor
+	_box.add_child(_label(tr("Kilitli alevlerin altında nasıl açılacağı yazar."), 22, Color(INK, 0.6)))
+	_box.add_child(_label(tr("İzler"), 34, INK, true))
+	_box.add_child(_label(tr("%d iz açık. Yeni izler mağazada.") % progress.trails_owned.size(), 24, Color(INK, 0.75)))
+	_box.add_child(_btn(tr("Mağaza"), func() -> void: open_panel("shop"), Vector2(0, 76)))
+
+
+## Daha fazla: ikincil menüler
+func _build_more() -> void:
+	_box.add_child(_label(tr("Daha fazla"), 52, INK, true))
+	var dtext := tr("Günün turu  ·  en iyi %d") % progress.daily_best if progress.daily_best > 0 else tr("Günün turu")
+	var d := _btn(dtext, func() -> void:
+		close()
+		daily_pressed.emit(), Vector2(0, 84))
+	d.add_theme_color_override("font_color", EMBER)
+	_box.add_child(d)
+	_box.add_child(_btn(tr("Kor Yolu"), func() -> void: open_panel("pass"), Vector2(0, 84)))
+	_box.add_child(_btn(tr("Ateş serisi"), func() -> void: open_panel("streak"), Vector2(0, 84)))
+	_box.add_child(_btn(tr("Ayarlar"), func() -> void: open_panel("settings"), Vector2(0, 84)))
+	_box.add_child(_btn(tr("Nasıl oynanır?"), func() -> void: open_panel("help"), Vector2(0, 84)))
 
 
 func _build_upgrades() -> void:
