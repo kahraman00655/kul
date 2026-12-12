@@ -31,6 +31,7 @@ const Analytics := preload("res://scripts/analytics.gd")
 const PerfectTap := preload("res://scripts/perfect_tap.gd")
 const RandomEvents := preload("res://scripts/random_events.gd")
 const CompanionScript := preload("res://scripts/companion.gd")
+const TrialScript := preload("res://scripts/world_trial.gd")
 const ShareCardScript := preload("res://scripts/share_card.gd")
 
 const CAMP_FIRST_M := 300.0       # ilk kamp ateşi
@@ -253,6 +254,7 @@ var ground_t := -1.0
 var perfect := PerfectTap.new()
 var revents := RandomEvents.new()
 var companion: CompanionScript
+var trial: TrialScript
 ## Dünyadan başla: tur bu dünyanın başından başlar (0 = baştan)
 var start_world := 0
 var start_m := 0.0
@@ -336,6 +338,9 @@ func _ready() -> void:
 	world.add_child(fire)
 	companion = CompanionScript.new()
 	world.add_child(companion)
+	trial = TrialScript.new()
+	world.add_child(trial)
+	world.move_child(trial, 0)  # alevin arkasında
 	companion.kind = progress.companion if CompanionScript.is_unlocked(progress, progress.companion) else 0
 	fire.set_skin(skin)
 
@@ -833,6 +838,9 @@ func _start() -> void:
 	ground_t = -1.0
 	perfect.reset()
 	revents.reset()
+	trial.reset()
+	trial.view = view
+	trial.ground_y = ground_y
 	run_stars = []
 	world_hit = false
 	cur_world = 0
@@ -1108,6 +1116,37 @@ func _log_run_end(new_best: bool, score: int, reward_lines: PackedStringArray) -
 	for l: String in reward_lines:
 		if achv_prefix != "" and l.begins_with(achv_prefix):
 			Analytics.event(Analytics.TASK_COMPLETE, {"kind": "achievement"})
+
+
+## Dünya sonu sınavı (world_trial.gd): bekçi belirir, üç kor halkası
+func _update_trial(delta: float) -> void:
+	var w := trial.should_start(meters, backdrop.THEME_LENGTH, backdrop.FINAL_THEME - 1)
+	if w >= 0 and not finale_test and spirit == null:
+		var gname := trial.start(w)
+		_show_banner(tr("%s seni sınıyor!\nÜç kor halkasından geç") % tr(gname))
+		sfx.play("world", -6.0, 0.0)
+		shake = maxf(shake, 0.4)
+		if autoplay:
+			print("AUTOPLAY trial start ", w)
+	match trial.update(delta, speed, fire.position):
+		"ring":
+			temp = minf(temp_max, temp + TrialScript.RING_HEAT)
+			_popup(fire.position + Vector2(-60, -120), "%d/%d  +%d°" % [trial.passed, TrialScript.RINGS, int(TrialScript.RING_HEAT)], Color(1.0, 0.85, 0.45))
+			fire.pulse_ring(Color(1.0, 0.8, 0.4))
+			sfx.play_combo(trial.passed + 2, -6.0)
+		"pass":
+			temp = minf(temp_max, temp + TrialScript.RING_HEAT)
+			progress.kor += TrialScript.KOR
+			progress.kor_lifetime += TrialScript.KOR
+			stats["trials"] = int(stats.get("trials", 0)) + 1
+			_show_banner(tr("Sınavı geçtin! +%d Kor") % TrialScript.KOR)
+			_burst(fire.position, Color(1.0, 0.85, 0.45, 1.0), 40, 320.0)
+			sfx.play("record", -4.0, 0.0)
+			_vibrate(60)
+			if autoplay:
+				print("AUTOPLAY trial pass")
+		"end":
+			_popup(fire.position + Vector2(-80, -120), tr("Bekçi çekildi (%d/%d)") % [trial.passed, TrialScript.RINGS], Color(0.9, 0.85, 0.8))
 
 
 ## Rastgele olay başladı (random_events.gd karar verir): duyur ve nesneleri üret
@@ -1985,7 +2024,8 @@ func _update_play(delta: float) -> void:
 	_update_biome_event(delta)
 	_biome_rule_tick(delta)
 	_update_spirit()
-	var rev := revents.update(delta, meters, finale_test or chase_t > 0.0 or bev_name != "" or spirit != null or meters > FINAL_M - 250.0)
+	_update_trial(delta)
+	var rev := revents.update(delta, meters, finale_test or trial.active or chase_t > 0.0 or bev_name != "" or spirit != null or meters > FINAL_M - 250.0)
 	if rev != "":
 		_start_random_event(rev)
 	_update_run_goal()
@@ -2232,7 +2272,7 @@ func _spawn_hazard(delta: float) -> void:
 	var prog := _diff()
 	var th := backdrop.current()
 	var wts: Array = th["hazards"]
-	hazard_timer = randf_range(3.2, 5.5) * lerpf(1.0, 0.6, prog) * float(th["freq"]) * ProgressScript.wk("hazard") * (0.7 if night_event == "storm" else 1.0)
+	hazard_timer = randf_range(3.2, 5.5) * lerpf(1.0, 0.6, prog) * float(th["freq"]) * ProgressScript.wk("hazard") * (0.7 if night_event == "storm" else 1.0) * trial.hazard_mult()
 	var h: HazardScript = HazardScript.new()
 	hazard_layer.add_child(h)
 	h.position.x = view.x + 40.0
