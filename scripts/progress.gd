@@ -121,6 +121,11 @@ const STAR_TRAIL := 5       # "Yıldız yolu" izi
 const STAR_TRAIL_AT := 18
 const WORLD_START_KOR := 50 # dünyadan başlama: dünya sırası x 50 Kor
 const CHEST_EVERY := 3      # her 3 turda bir ücretsiz sandık
+## Yılbaşı etkinliği: 20 Aralık - 6 Ocak
+const XMAS_SKIN := 8
+const XMAS_GIFTS := 25
+const GIFT_KOR := 3
+static var force_xmas := false
 const WEEKLY_REWARD := 200
 
 var best := 0
@@ -142,7 +147,7 @@ var pass_premium := false
 var pass_claimed_free: Array = []
 var pass_claimed_prem: Array = []
 var ad_day := ""
-var settings := {"sound": true, "music": true, "vibration": true}
+var settings := {"sound": true, "music": true, "vibration": true, "shake": true, "battery": false, "contrast": false, "left": false}
 ## Ses seviyeleri (0..1): müzik ve efektler ayrı
 var vol_music := 0.8
 var vol_sfx := 1.0
@@ -163,6 +168,8 @@ var life := {"runs": 0, "fuel": 0, "coal": 0, "powers": 0}
 var top_scores: Array = []   # [{"score": int, "meters": int, "date": String}]
 var ads_today := 0
 var stars: Array = []      # "2a", "2b", "2c" ...
+var rate_state := 0        # 0: puan istenmedi, 1: "sonra" dendi, 2: puan sayfası açıldı
+var xmas_gifts := 0        # Yılbaşı etkinliğinde toplanan hediye
 var chest_runs := 0        # son sandıktan bu yana biten tur
 
 
@@ -205,7 +212,7 @@ func load_data() -> void:
 		skins_owned.append(PREMIUM_SKIN)
 	var st: Dictionary = cfg.get_value("settings", "values", settings)
 	for k in settings.keys():
-		settings[k] = bool(st.get(k, true))
+		settings[k] = bool(st.get(k, settings[k]))
 	tutorial_done = bool(cfg.get_value("settings", "tutorial_done", false))
 	vol_music = clampf(float(cfg.get_value("settings", "vol_music", 0.8)), 0.0, 1.0)
 	vol_sfx = clampf(float(cfg.get_value("settings", "vol_sfx", 1.0)), 0.0, 1.0)
@@ -222,6 +229,9 @@ func load_data() -> void:
 	lang = str(cfg.get_value("settings", "lang", "auto"))
 	finale_done = bool(cfg.get_value("score", "finale_done", false))
 	stars = cfg.get_value("stats", "stars", [])
+	rate_state = int(cfg.get_value("stats", "rate", 0))
+	rate_later_run = int(cfg.get_value("stats", "rate_later", 0))
+	xmas_gifts = int(cfg.get_value("event", "xmas_gifts", 0))
 	chest_runs = int(cfg.get_value("chest", "runs", 0))
 	achieved = cfg.get_value("stats", "achieved", [])
 	var lf: Dictionary = cfg.get_value("stats", "life", life)
@@ -263,6 +273,9 @@ func save() -> void:
 	cfg.set_value("settings", "lang", lang)
 	cfg.set_value("score", "finale_done", finale_done)
 	cfg.set_value("stats", "stars", stars)
+	cfg.set_value("stats", "rate", rate_state)
+	cfg.set_value("stats", "rate_later", rate_later_run)
+	cfg.set_value("event", "xmas_gifts", xmas_gifts)
 	cfg.set_value("chest", "runs", chest_runs)
 	cfg.set_value("stats", "achieved", achieved)
 	cfg.set_value("stats", "life", life)
@@ -913,4 +926,40 @@ func chest_tick() -> String:
 		out = tr("+%d Kor") % k
 	save()
 	return out
+
+
+# ------------------------------------------------------------ Yılbaşı etkinliği
+
+static func xmas_on() -> bool:
+	if force_xmas:
+		return true
+	var d := Time.get_date_dict_from_system()
+	return (int(d["month"]) == 12 and int(d["day"]) >= 20) or (int(d["month"]) == 1 and int(d["day"]) <= 6)
+
+
+## Hediye toplandı: Kor verir, 25'te Yılbaşı alevini açar (açıldıysa satırı döner)
+func add_gift() -> String:
+	xmas_gifts += 1
+	kor += GIFT_KOR
+	kor_lifetime += GIFT_KOR
+	var line := ""
+	if xmas_gifts >= XMAS_GIFTS and not skins_owned.has(XMAS_SKIN):
+		skins_owned.append(XMAS_SKIN)
+		line = tr("Yılbaşı alevi açıldı!")
+	save()
+	return line
+
+
+# ------------------------------------------------------------ puanlama
+
+## Rekor kırınca bir kez puan iste; "sonra" denirse 8 tur sonra bir kez daha
+func should_ask_rate(new_best: bool) -> bool:
+	if not new_best or int(life["runs"]) < 5:
+		return false
+	if rate_state == 0:
+		return true
+	return rate_state == 1 and int(life["runs"]) >= rate_later_run + 8
+
+
+var rate_later_run := 0
 

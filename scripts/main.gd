@@ -29,6 +29,8 @@ const BiomeRulesScript := preload("res://scripts/biome_rules.gd")
 const SpiritScript := preload("res://scripts/spirit.gd")
 const Analytics := preload("res://scripts/analytics.gd")
 const ShareCardScript := preload("res://scripts/share_card.gd")
+const SnowScript := preload("res://scripts/snow.gd")
+const STORE_URL := "https://play.google.com/store/apps/details?id=com.kahramangames.ashbound"
 
 const CAMP_FIRST_M := 300.0       # ilk kamp ateşi
 const CAMP_EVERY_M := 400.0       # sonra her 400 m'de bir
@@ -185,6 +187,8 @@ var res_stats: HBoxContainer
 var res_rewards: Label
 var res_goal: Label
 var res_share: Button
+var res_rate: Button
+var snow: Node2D
 var share_card: ShareCardScript = null
 const RESULT_MAX_REWARDS := 4
 const FIRST_RUNS_SIMPLE := 3     # bu kadar tur oynanana kadar ana ekran sade
@@ -322,6 +326,8 @@ func _ready() -> void:
 
 	world = Node2D.new()
 	add_child(world)
+	if OS.get_cmdline_user_args().has("--xmas"):
+		ProgressScript.force_xmas = true
 
 	hazard_layer = Node2D.new()
 	world.add_child(hazard_layer)
@@ -415,6 +421,7 @@ func _ready() -> void:
 	menu.sfx = sfx
 	menu.changed.connect(_refresh_ready_text)
 	menu.changed.connect(menu.update_dots)
+	menu.rate_pressed.connect(_open_store_page)
 	menu.daily_pressed.connect(_start_daily)
 	menu.world_pressed.connect(_on_world_pressed)
 	menu.play_pressed.connect(_on_play_pressed)
@@ -517,7 +524,7 @@ func _on_resize() -> void:
 	if menu:
 		menu.layout(view, top_inset)
 	if pause_btn:
-		pause_btn.position = Vector2(34, 74.0 + top_inset)
+		_place_pause()
 		pause_box.size = view
 	# Tekrar öne çıkar: büyük ve dolu; Menü küçük ve ikincil
 	if menu_btn != null:
@@ -659,6 +666,8 @@ func _refresh_ready_text() -> void:
 	if crashlog.previous_report != "":
 		top_line = tr("Önceki oturum beklenmedik kapandı.\nAyarlar > Hata raporu'nu kopyalayıp gönder.\n\n") + top_line
 	var slogan := tr("Son kıvılcım sensin. Sakın sönme!")
+	if ProgressScript.xmas_on():
+		slogan = tr("Yılbaşı etkinliği: hediyeleri topla!") + "  %d/%d" % [mini(progress.xmas_gifts, ProgressScript.XMAS_GIFTS), ProgressScript.XMAS_GIFTS]
 	if int(progress.life["runs"]) < FIRST_RUNS_SIMPLE:
 		# İlk açılışlar: sadece slogan, iki kontrol ve başla. Ayrıntılar birkaç tur sonra gelir
 		hint_label.text = slogan + "\n\n" + tr("Dokun: sıçra · Basılı tut: yüksel\nYakıt topla, sönme!\n\nBaşlamak için dokun")
@@ -1000,6 +1009,13 @@ func _finalize_run() -> void:
 	else:
 		rec_text = tr("En iyi: %d m") % progress.best_m
 	var goal := progress.next_goal(score)
+	if res_rate != null:
+		res_rate.visible = progress.should_ask_rate(new_best and score > 0) and not autoplay
+		if res_rate.visible and progress.rate_state == 0:
+			# Bir sonraki sorma: 8 tur sonra (puan verilmezse)
+			progress.rate_state = 1
+			progress.rate_later_run = int(progress.life["runs"])
+			progress.save()
 	_show_result(score, maxi(0, progress.kor - kor_before), rec_text, rec_col, rewards, goal)
 	menu_btn.show()
 	retry_btn.show()
@@ -1073,6 +1089,16 @@ func _build_result_panel() -> void:
 	res_share.add_theme_font_size_override("font_size", 24)
 	res_share.pressed.connect(_open_share_card)
 	box.add_child(res_share)
+	res_rate = Button.new()
+	res_rate.theme = menu.theme
+	res_rate.text = tr("Oyunu beğendin mi? Puan ver")
+	res_rate.focus_mode = Control.FOCUS_NONE
+	res_rate.custom_minimum_size = Vector2(0, 64)
+	res_rate.add_theme_font_size_override("font_size", 24)
+	res_rate.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
+	res_rate.pressed.connect(_open_store_page)
+	res_rate.hide()
+	box.add_child(res_rate)
 	result_panel.hide()
 
 
@@ -1206,6 +1232,37 @@ func _update_atmosphere(delta: float) -> void:
 
 func _apply_settings() -> void:
 	sfx.apply_settings(bool(progress.settings["sound"]), bool(progress.settings["music"]))
+	Engine.max_fps = 30 if bool(progress.settings["battery"]) else 0
+	WoodScript.contrast = bool(progress.settings["contrast"])
+	hazard_layer.modulate = Color(1.3, 1.3, 1.3) if WoodScript.contrast else Color.WHITE
+	_place_pause()
+	if ProgressScript.xmas_on() and snow == null:
+		snow = SnowScript.new()
+		snow.view = get_viewport_rect().size
+		add_child(snow)
+
+
+## Sol el modunda duraklat düğmesi sağ üste geçer
+func _place_pause() -> void:
+	if pause_btn == null:
+		return
+	var x := 34.0
+	if bool(progress.settings["left"]):
+		x = view.x - 34.0 - 72.0
+	pause_btn.position = Vector2(x, 74.0 + top_inset)
+
+
+## Play Store sayfasını aç (puan ve yorum için)
+func _open_store_page() -> void:
+	progress.rate_state = 2
+	progress.save()
+	Analytics.event("rate_open", {})
+	if OS.get_name() == "Android":
+		if OS.shell_open("market://details?id=com.kahramangames.ashbound") == OK:
+			return
+	OS.shell_open(STORE_URL)
+	if res_rate != null:
+		res_rate.hide()
 	SfxScript.apply_volumes(progress.vol_music, progress.vol_sfx)
 
 
@@ -1658,7 +1715,7 @@ func _process(delta: float) -> void:
 	if result_panel.visible and result_panel.size.y > result_panel.get_combined_minimum_size().y + 1.0:
 		_fit_result_panel()
 	shake = maxf(0.0, shake - delta * 3.0)
-	world.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 14.0
+	world.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * (14.0 if bool(progress.settings["shake"]) else 0.0)
 	backdrop.position = world.position * 0.5
 	backdrop.light_pos = fire.position
 	backdrop.light_heat = fire.heat * fire.shrink
@@ -1977,6 +2034,8 @@ func _add_wood(x: float, y: float, kind: WoodScript.Fuel) -> void:
 	w.ground_y = ground_y
 	w.position.x = x
 	w.setup(kind, y)
+	if (kind == WoodScript.Fuel.NORMAL or kind == WoodScript.Fuel.DRY) and ProgressScript.xmas_on() and randf() < 0.08:
+		w.gift = true
 	world.add_child(w)
 	woods.append(w)
 
@@ -2273,6 +2332,11 @@ func _collide() -> void:
 			stats["coal"] = int(stats["coal"]) + 1
 		if w.fuel == WoodScript.Fuel.RESIN:
 			resin_timer = 2.5
+		if w.gift:
+			var gl := progress.add_gift()
+			_popup(w.position + Vector2(-60, -90), tr("Hediye! +%d Kor") % ProgressScript.GIFT_KOR, Color(1.0, 0.45, 0.45))
+			if gl != "":
+				_show_banner(gl)
 		crashlog.note("yakıt " + w.fuel_name())
 		_pickup_feedback(w.position, heat_gain, w.score(), w.glow_color(), w.fuel)
 		woods.remove_at(i)

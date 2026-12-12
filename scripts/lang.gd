@@ -477,6 +477,17 @@ const EN := {
 	"Sen geçebilir misin?": "Can you beat it?",
 	"Rekor kartını paylaş": "Share record card",
 	"ödül var": "reward ready",
+	"Yılbaşı alevi açıldı!": "Holiday flame unlocked!",
+	"%d hediye": "%d gifts",
+	"Yılbaşı": "Holiday",
+	"Ekran sallantısı": "Screen shake",
+	"Pil tasarrufu (30 FPS)": "Battery saver (30 FPS)",
+	"Yüksek kontrast": "High contrast",
+	"Sol el modu": "Left-hand mode",
+	"Oyunu puanla": "Rate the game",
+	"Hediye! +%d Kor": "Gift! +%d Embers",
+	"Yılbaşı etkinliği: hediyeleri topla!": "Holiday event: collect the gifts!",
+	"Oyunu beğendin mi? Puan ver": "Enjoying it? Rate the game",
 }
 
 
