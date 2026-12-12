@@ -30,6 +30,7 @@ const SpiritScript := preload("res://scripts/spirit.gd")
 const Analytics := preload("res://scripts/analytics.gd")
 const PerfectTap := preload("res://scripts/perfect_tap.gd")
 const RandomEvents := preload("res://scripts/random_events.gd")
+const CompanionScript := preload("res://scripts/companion.gd")
 const ShareCardScript := preload("res://scripts/share_card.gd")
 
 const CAMP_FIRST_M := 300.0       # ilk kamp ateşi
@@ -251,6 +252,7 @@ var newbie_bounce := 0
 var ground_t := -1.0
 var perfect := PerfectTap.new()
 var revents := RandomEvents.new()
+var companion: CompanionScript
 ## Dünyadan başla: tur bu dünyanın başından başlar (0 = baştan)
 var start_world := 0
 var start_m := 0.0
@@ -332,6 +334,9 @@ func _ready() -> void:
 
 	fire = FireScript.new()
 	world.add_child(fire)
+	companion = CompanionScript.new()
+	world.add_child(companion)
+	companion.kind = progress.companion if CompanionScript.is_unlocked(progress, progress.companion) else 0
 	fire.set_skin(skin)
 
 	sfx = SfxScript.new()
@@ -422,6 +427,7 @@ func _ready() -> void:
 	menu.daily_pressed.connect(_start_daily)
 	menu.world_pressed.connect(_on_world_pressed)
 	menu.play_pressed.connect(_on_play_pressed)
+	menu.companion_changed.connect(func(i: int) -> void: companion.kind = i)
 	menu.skin_pressed.connect(_pick_skin)
 	menu.changed.connect(_apply_settings)
 	services = ServicesScript.new()
@@ -965,6 +971,13 @@ func _finalize_run() -> void:
 		pass
 	var star_lines := _finalize_stars()
 	var reward_lines := progress.finish_run(score, stats)
+	# Eşlikçi ruhun Kor eki (mesafe ve skoru etkilemez)
+	var sp_gain := progress.kor - kor_before
+	var sp_bonus := ceili(sp_gain * CompanionScript.kor_bonus(companion.kind) / 100.0) if sp_gain > 0 else 0
+	if sp_bonus > 0:
+		progress.kor += sp_bonus
+		progress.kor_lifetime += sp_bonus
+		progress.save()
 	_log_run_end(new_best, score, reward_lines)
 	reward_lines.append_array(star_lines)
 	var chest := progress.chest_tick()
@@ -1730,6 +1743,8 @@ func _process(delta: float) -> void:
 	hud.temp = temp
 	hud.playing = state == State.PLAYING
 	hud.level = fire.level
+	companion.target = fire.position
+	companion.visible = state != State.DEAD or awaiting_revive
 	# Ana menüde ısı çubuğu ve derece görünmez; sadece oyunda
 	hud.visible = state != State.READY
 	temp_label.visible = false  # derece artık enerji çubuğunun içinde

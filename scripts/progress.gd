@@ -133,6 +133,7 @@ var kor := 0
 var kor_lifetime := 0
 var levels := {"start": 0, "decay": 0, "wood": 0, "wind": 0, "reach": 0, "sight": 0, "power": 0}
 var skins_owned: Array = [0]
+var companion := 0          # seçili eşlikçi ateş ruhu (companion.gd)
 var daily := {"key": "", "progress": 0, "done": false}
 var weekly := {"key": "", "progress": 0, "done": false}
 var inventory := {"shield": 0, "calm": 0, "revive": 1}
@@ -184,6 +185,7 @@ func load_data() -> void:
 	for k in levels.keys():
 		levels[k] = int(lv.get(k, 0))
 	skins_owned = cfg.get_value("look", "owned", [0])
+	companion = int(cfg.get_value("look", "companion", 0))
 	# Eski sürümde rekorla açılan alevler korunur
 	var legacy := [0, 200, 400, 700]
 	for i in legacy.size():
@@ -243,6 +245,7 @@ func save() -> void:
 	cfg.set_value("daily_run", "best", daily_best)
 	cfg.set_value("look", "skin", skin)
 	cfg.set_value("look", "owned", skins_owned)
+	cfg.set_value("look", "companion", companion)
 	cfg.set_value("kor", "total", kor)
 	cfg.set_value("kor", "lifetime", kor_lifetime)
 	cfg.set_value("kor", "levels", levels)
