@@ -2,6 +2,7 @@ extends RefCounted
 ## Kalıcı ilerleme: Kor Puanı, yükseltmeler, anılar, görevler ve kayıt.
 
 const SAVE_PATH := "user://kul_save.cfg"
+const TrailScript := preload("res://scripts/trail.gd")
 
 ## Yükseltmeler: her biri 5 seviye
 const UPGRADES := [
@@ -110,6 +111,16 @@ const RANKS := [
 ## 7 günlük giriş serisi: 7. gün yeni alev "Şafak"
 const STREAK_KOR := [20, 30, 40, 60, 80, 100, 150]
 const STREAK_SKIN := 6
+## Dünya yıldızları: her dünyada 3 yıldız (a: geç, b: 10'lu seri, c: hasarsız geç)
+const STAR_WORLDS := 7
+const STAR_TOTAL := 21
+const STAR_KOR := 20
+const STAR_SKIN := 7        # "Yıldız" alevi
+const STAR_SKIN_AT := 12
+const STAR_TRAIL := 5       # "Yıldız yolu" izi
+const STAR_TRAIL_AT := 18
+const WORLD_START_KOR := 50 # dünyadan başlama: dünya sırası x 50 Kor
+const CHEST_EVERY := 3      # her 3 turda bir ücretsiz sandık
 const WEEKLY_REWARD := 200
 
 var best := 0
@@ -148,6 +159,8 @@ var achieved: Array = []
 var life := {"runs": 0, "fuel": 0, "coal": 0, "powers": 0}
 var top_scores: Array = []   # [{"score": int, "meters": int, "date": String}]
 var ads_today := 0
+var stars: Array = []      # "2a", "2b", "2c" ...
+var chest_runs := 0        # son sandıktan bu yana biten tur
 
 
 func load_data() -> void:
@@ -203,6 +216,8 @@ func load_data() -> void:
 	streak_last = str(cfg.get_value("streak", "last", ""))
 	lang = str(cfg.get_value("settings", "lang", "auto"))
 	finale_done = bool(cfg.get_value("score", "finale_done", false))
+	stars = cfg.get_value("stats", "stars", [])
+	chest_runs = int(cfg.get_value("chest", "runs", 0))
 	achieved = cfg.get_value("stats", "achieved", [])
 	var lf: Dictionary = cfg.get_value("stats", "life", life)
 	for k in life.keys():
@@ -240,6 +255,8 @@ func save() -> void:
 	cfg.set_value("streak", "last", streak_last)
 	cfg.set_value("settings", "lang", lang)
 	cfg.set_value("score", "finale_done", finale_done)
+	cfg.set_value("stats", "stars", stars)
+	cfg.set_value("chest", "runs", chest_runs)
 	cfg.set_value("stats", "achieved", achieved)
 	cfg.set_value("stats", "life", life)
 	cfg.set_value("stats", "top", top_scores)
@@ -662,6 +679,8 @@ func ad_shown() -> void:
 ## Alev izi al ya da seç
 func use_trail(i: int, price: int) -> bool:
 	if not trails_owned.has(i):
+		if TrailScript.TRAILS[i].has("stars"):
+			return false
 		if kor < price:
 			return false
 		kor -= price
@@ -760,3 +779,99 @@ func finish_daily(score: int) -> String:
 		line += ("\n" if line != "" else "") + tr("Günün turunda yeni en iyi: %d") % score
 	save()
 	return line
+
+
+# ------------------------------------------------------------ dünya yıldızları
+
+func has_star(w: int, k: String) -> bool:
+	return stars.has("%d%s" % [w, k])
+
+
+func world_stars(w: int) -> int:
+	var n := 0
+	for k in ["a", "b", "c"]:
+		if has_star(w, k):
+			n += 1
+	return n
+
+
+## Turda kazanılan yıldızları kaydeder, ödülleri verir
+func award_stars(keys: Array) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var got := 0
+	for key: String in keys:
+		if stars.has(key):
+			continue
+		stars.append(key)
+		got += 1
+	if got == 0:
+		return lines
+	var k := got * STAR_KOR
+	kor += k
+	kor_lifetime += k
+	lines.append(tr("+%d yıldız  (+%d Kor)") % [got, k])
+	if stars.size() >= STAR_SKIN_AT and not skins_owned.has(STAR_SKIN):
+		skins_owned.append(STAR_SKIN)
+		lines.append(tr("Yeni alev açıldı: Yıldız"))
+	if stars.size() >= STAR_TRAIL_AT and not trails_owned.has(STAR_TRAIL):
+		trails_owned.append(STAR_TRAIL)
+		lines.append(tr("Yeni iz açıldı: Yıldız yolu"))
+	save()
+	return lines
+
+
+# ------------------------------------------------------------ dünyadan başla
+
+func can_start_world(w: int) -> bool:
+	return w > 0 and w < STAR_WORLDS and journal.has(w)
+
+
+func world_start_price(w: int) -> int:
+	return w * WORLD_START_KOR
+
+
+func pay_world_start(w: int) -> bool:
+	var price := world_start_price(w)
+	if not can_start_world(w) or kor < price:
+		return false
+	kor -= price
+	save()
+	return true
+
+
+# ------------------------------------------------------------ tur sandığı
+
+func chest_left() -> int:
+	return maxi(1, CHEST_EVERY - chest_runs)
+
+
+## Her tur sonunda çağrılır; sandık açıldıysa ödülün adını döner
+func chest_tick() -> String:
+	chest_runs += 1
+	if chest_runs < CHEST_EVERY:
+		save()
+		return ""
+	chest_runs = 0
+	var out := ""
+	var r := randf()
+	var rare: Array = []
+	for i in range(1, STAR_TRAIL):
+		if not trails_owned.has(i):
+			rare.append(i)
+	if r < 0.1 and rare.size() > 0:
+		var ti: int = rare[randi() % rare.size()]
+		trails_owned.append(ti)
+		out = tr("Nadir iz! %s") % tr(TrailScript.TRAILS[ti]["name"])
+	elif r < 0.45:
+		var ids := ["shield", "calm", "revive"]
+		var id: String = ids[randi() % ids.size()]
+		inventory[id] = int(inventory[id]) + 1
+		out = tr("%s  (Mağaza'da)") % tr(power_def(id)["name"])
+	else:
+		var k := randi_range(40, 90)
+		kor += k
+		kor_lifetime += k
+		out = tr("+%d Kor") % k
+	save()
+	return out
+

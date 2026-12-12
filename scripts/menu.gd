@@ -3,6 +3,7 @@ extends Control
 
 signal changed  # bir şey satın alınınca
 signal daily_pressed  # "Günün turu" düğmesi
+signal world_pressed(w: int, by_ad: bool)  # Dünyalar panelinden "buradan başla"
 
 const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
 const ProgressScript := preload("res://scripts/progress.gd")
@@ -19,6 +20,7 @@ var crashlog  # crashlog.gd örneği
 
 var _buttons: GridContainer
 var _daily_btn: Button
+var _worlds_btn: Button
 var _lang_btn: Button
 var _overlay: ColorRect
 var _box: VBoxContainer
@@ -44,10 +46,14 @@ func _ready() -> void:
 	_buttons.add_child(_btn(tr("Nasıl?"), func() -> void: open_panel("help"), Vector2(200, 72)))
 	for b in _buttons.get_children():
 		(b as Button).add_theme_font_size_override("font_size", 24)
-	_daily_btn = _btn(tr("Günün turu"), func() -> void: daily_pressed.emit(), Vector2(640, 76))
-	_daily_btn.add_theme_font_size_override("font_size", 28)
+	_daily_btn = _btn(tr("Günün turu"), func() -> void: daily_pressed.emit(), Vector2(420, 76))
+	_daily_btn.add_theme_font_size_override("font_size", 24)
 	_daily_btn.add_theme_color_override("font_color", EMBER)
 	add_child(_daily_btn)
+	_worlds_btn = _btn(tr("Dünyalar"), func() -> void: open_panel("worlds"), Vector2(200, 76))
+	_worlds_btn.add_theme_font_size_override("font_size", 26)
+	_worlds_btn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45))
+	add_child(_worlds_btn)
 	# Ana ekranda her zaman görünen dil düğmesi: dokununca Türkçe <-> English
 	_lang_btn = _btn("Dil: Türkçe", _toggle_lang, Vector2(210, 64))
 	_lang_btn.add_theme_font_size_override("font_size", 24)
@@ -85,8 +91,10 @@ func layout(view: Vector2, top_inset: float) -> void:
 	(_overlay.get_child(0) as MarginContainer).add_theme_constant_override("margin_top", int(90 + top_inset))
 	_buttons.size = Vector2(640, 160)
 	_buttons.position = Vector2((view.x - 640.0) * 0.5, view.y - 196.0)
-	_daily_btn.size = Vector2(640, 76)
+	_daily_btn.size = Vector2(420, 76)
 	_daily_btn.position = Vector2((view.x - 640.0) * 0.5, view.y - 290.0)
+	_worlds_btn.size = Vector2(200, 76)
+	_worlds_btn.position = Vector2((view.x - 640.0) * 0.5 + 440.0, view.y - 290.0)
 	_lang_btn.size = Vector2(210, 64)
 	_lang_btn.position = Vector2(24.0, 88.0 + top_inset)
 
@@ -94,10 +102,11 @@ func layout(view: Vector2, top_inset: float) -> void:
 func show_buttons(on: bool) -> void:
 	_buttons.visible = on
 	_daily_btn.visible = on
+	_worlds_btn.visible = on
 	_lang_btn.visible = on
 	_lang_btn.text = "Dil: Türkçe" if LangScript.resolve(progress.lang) == "tr" else "Language: EN"
 	if on and progress:
-		_daily_btn.text = tr("Günün turu  ·  en iyi %d") % progress.daily_best if progress.daily_best > 0 else tr("Günün turu  ·  herkese aynı gece")
+		_daily_btn.text = tr("Günün turu  ·  en iyi %d") % progress.daily_best if progress.daily_best > 0 else tr("Günün turu")
 
 
 func is_open() -> bool:
@@ -137,6 +146,8 @@ func _rebuild() -> void:
 			_build_report()
 		"streak":
 			_build_streak()
+		"worlds":
+			_build_worlds()
 
 
 func _build_upgrades() -> void:
@@ -280,6 +291,66 @@ func _build_streak() -> void:
 		_box.add_child(done_l)
 
 
+## Dünyalar: her dünyanın 3 yıldızı ve ulaşılan dünyadan başlama
+func _build_worlds() -> void:
+	_box.add_child(_label(tr("Dünyalar"), 52, INK, true))
+	_box.add_child(_label(tr("Yıldız: %d / %d   ·   Kor: %d") % [progress.stars.size(), ProgressScript.STAR_TOTAL, progress.kor], 28, EMBER))
+	var info := _label(tr("Her dünyada 3 yıldız var:\n1) Dünyayı geç   2) Orada 10'lu seri yap   3) Hiç hasar almadan geç\nHer yıldız +%d Kor · %d yıldız: Yıldız alevi · %d yıldız: Yıldız yolu izi") % [ProgressScript.STAR_KOR, ProgressScript.STAR_SKIN_AT, ProgressScript.STAR_TRAIL_AT], 21, Color(INK, 0.75))
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_box.add_child(info)
+	var ad_ok: bool = services != null and services.ads_on() and services.ad_ready("kor")
+	for w in ProgressScript.STAR_WORLDS:
+		var row := _row()
+		var h: HBoxContainer = row.get_child(0)
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(v)
+		var reached: bool = w == 0 or progress.journal.has(w)
+		var nm := tr(BackdropScript.THEMES[w]["name"]) if reached else tr("???")
+		v.add_child(_label("%d. %s" % [w + 1, nm], 28, INK if reached else Color(INK, 0.45), true, HORIZONTAL_ALIGNMENT_LEFT))
+		var st := StarRow.new()
+		st.got = [progress.has_star(w, "a"), progress.has_star(w, "b"), progress.has_star(w, "c")]
+		st.custom_minimum_size = Vector2(150, 44)
+		v.add_child(st)
+		if w > 0 and reached:
+			var price := progress.world_start_price(w)
+			var bv := VBoxContainer.new()
+			bv.add_theme_constant_override("separation", 8)
+			bv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			h.add_child(bv)
+			var kb := _btn(tr("Başla · %d Kor") % price, func() -> void: world_pressed.emit(w, false), Vector2(230, 62))
+			kb.add_theme_font_size_override("font_size", 22)
+			kb.disabled = progress.kor < price
+			bv.add_child(kb)
+			if ad_ok:
+				var ab := _btn(tr("Başla · Reklam"), func() -> void: world_pressed.emit(w, true), Vector2(230, 62))
+				ab.add_theme_font_size_override("font_size", 22)
+				bv.add_child(ab)
+		elif not reached:
+			h.add_child(_label(tr("Henüz ulaşılmadı"), 21, Color(INK, 0.45)))
+		_box.add_child(row)
+
+
+## Üç küçük yıldız: kazanılan dolu, kalan boş
+class StarRow extends Control:
+	var got: Array = [false, false, false]
+
+	func _draw() -> void:
+		for i in 3:
+			var c := Vector2(20.0 + i * 46.0, size.y * 0.5)
+			var pts := PackedVector2Array()
+			for j in 10:
+				var r := 18.0 if j % 2 == 0 else 7.5
+				var a := -PI * 0.5 + TAU * float(j) / 10.0
+				pts.append(c + Vector2(cos(a), sin(a)) * r)
+			if got[i]:
+				draw_colored_polygon(pts, Color(1.0, 0.85, 0.3))
+			else:
+				var line := pts.duplicate()
+				line.append(pts[0])
+				draw_polyline(line, Color(1, 1, 1, 0.3), 2.0, true)
+
+
 func _use_trail(i: int) -> void:
 	if progress.use_trail(i, int(TrailScript.TRAILS[i]["price"])):
 		if sfx:
@@ -364,8 +435,10 @@ func _build_shop() -> void:
 		th.add_child(tl)
 		var owned: bool = progress.trails_owned.has(i)
 		var bt := tr("Seçili") if progress.trail == i else (tr("Seç") if owned else tr("%d Kor") % int(td["price"]))
+		if not owned and td.has("stars"):
+			bt = tr("%d yıldız") % int(td["stars"])
 		var tb := _btn(bt, func() -> void: _use_trail(i), Vector2(150, 70))
-		tb.disabled = progress.trail == i or (not owned and progress.kor < int(td["price"]))
+		tb.disabled = progress.trail == i or (not owned and (td.has("stars") or progress.kor < int(td["price"])))
 		th.add_child(tb)
 		_box.add_child(trow)
 

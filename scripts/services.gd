@@ -39,6 +39,9 @@ func _ready() -> void:
 		_admob.finished.connect(_on_admob_finished)
 
 
+var _pending_placement := ""
+
+
 ## Reklam özelliği açık mı (gerçek AdMob ya da masaüstü test modu)
 func ads_on() -> bool:
 	return ads_real or test_mode
@@ -62,6 +65,10 @@ func show_privacy_options() -> void:
 
 func _on_admob_finished(placement: String, rewarded: bool) -> void:
 	_busy = false
+	# "world" (dünyadan başla) AdMob'da "kor" birimini kullanır; asıl isteği geri ver
+	if placement == "kor" and _pending_placement == "world":
+		placement = "world"
+	_pending_placement = ""
 	ad_finished.emit(placement, rewarded)
 
 
@@ -81,6 +88,7 @@ func is_busy() -> bool:
 func show_rewarded_ad(placement: String) -> void:
 	if _busy:
 		return
+	_pending_placement = placement
 	if ads_real:
 		if _admob.show_rewarded("revive" if placement == "revive" else "kor"):
 			_busy = true

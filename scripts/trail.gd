@@ -7,6 +7,7 @@ const TRAILS := [
 	{"id": "smoke", "name": "Duman", "price": 200, "a": Color(0.55, 0.55, 0.6), "b": Color(0.85, 0.85, 0.9), "style": "puff"},
 	{"id": "star", "name": "Yıldız tozu", "price": 350, "a": Color(0.7, 0.85, 1.0), "b": Color(1.0, 1.0, 1.0), "style": "dots"},
 	{"id": "aurora", "name": "Kutup ışığı", "price": 600, "a": Color(0.2, 1.0, 0.6), "b": Color(0.6, 0.4, 1.0), "style": "line"},
+	{"id": "starpath", "name": "Yıldız yolu", "price": 0, "stars": 18, "a": Color(1.0, 0.85, 0.35), "b": Color(1.0, 1.0, 0.85), "style": "dots"},
 ]
 const MAX_PTS := 34
 

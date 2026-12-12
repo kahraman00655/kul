@@ -2,7 +2,7 @@ extends Control
 ## Başlangıç ekranındaki alev seçici. Kilitli alevler gereken skoru gösterir.
 
 const FireScript := preload("res://scripts/fire.gd")
-const SLOT := 100.0
+const SLOT := 88.0
 const ProgressScript := preload("res://scripts/progress.gd")
 
 var selected: int = 0
@@ -47,10 +47,10 @@ func _draw() -> void:
 		var c := Vector2(x0 + SLOT * (i + 0.5), 62.0)
 		var open := is_unlocked(i)
 		if i == selected:
-			draw_circle(c, 45.0, Color(1.0, 0.8, 0.5, 0.10))
-			draw_arc(c, 45.0, 0.0, TAU, 40, Color(1.0, 0.85, 0.6, 0.8), 3.0)
+			draw_circle(c, 41.0, Color(1.0, 0.8, 0.5, 0.10))
+			draw_arc(c, 41.0, 0.0, TAU, 40, Color(1.0, 0.85, 0.6, 0.8), 3.0)
 		else:
-			draw_arc(c, 41.0, 0.0, TAU, 40, Color(1, 1, 1, 0.12), 2.0)
+			draw_arc(c, 38.0, 0.0, TAU, 40, Color(1, 1, 1, 0.12), 2.0)
 		var a := 1.0 if open else 0.22
 		var sway := sin(_t * 6.0 + i) * 0.2
 		var co: Color = sk["outer"]
@@ -66,6 +66,8 @@ func _draw() -> void:
 				label = tr("Anı %d") % ms
 			elif i == ProgressScript.STREAK_SKIN:
 				label = tr("7. gün")
+			elif i == ProgressScript.STAR_SKIN:
+				label = tr("%d yıldız") % ProgressScript.STAR_SKIN_AT
 			else:
 				label = tr("Kor Yolu")
 		var col := Color(1.0, 0.9, 0.78, 0.9 if open else 0.45)

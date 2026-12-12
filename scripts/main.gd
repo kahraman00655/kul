@@ -52,7 +52,7 @@ const CENTER_PULL := 3.0          # ateşi yatayda merkeze çeken yay
 const X_DAMP := 1.6
 
 const TEMP_START := 100.0
-const START_TEMP_RATIO := 0.6     # tur, en yüksek sıcaklığın %60'ıyla başlar
+const START_TEMP_RATIO := 0.7     # tur, en yüksek sıcaklığın %60'ıyla başlar
 const DECAY_BASE := 5.4           # saniyede sıcaklık kaybı
 const DECAY_MAX := 9.1
 const GROUND_DRAIN := 22.0        # yerdeyken ek kayıp
@@ -68,7 +68,7 @@ const PX_PER_METER := 50.0
 const HIT_DIST := 52.0
 const WET_CHANCE := 0.3
 
-const HAZARD_START_M := 12.0      # engeller bu mesafeden sonra başlar
+const HAZARD_START_M := 30.0      # engeller bu mesafeden sonra başlar
 const RAIN_DRAIN := 9.0           # yağmurda saniyede ek kayıp
 const COLD_HIT := 20.0            # soğuk akıma çarpınca ani kayıp
 const ICICLE_HIT := 16.0
@@ -210,6 +210,16 @@ var memory_dropped := -1
 var shard: ShardScript = null
 var services: ServicesScript
 var shield_hits := 0
+## Acemi koruması: ilk 3 turda yere ilk değişte bir kez seker
+var newbie_bounce := 0
+## Dünyadan başla: tur bu dünyanın başından başlar (0 = baştan)
+var start_world := 0
+var start_m := 0.0
+var _pending_world := 0
+## Dünya yıldızları: bu turda bulunulan dünya, hasar alındı mı, kazanılan yıldızlar
+var cur_world := 0
+var world_hit := false
+var run_stars: Array = []
 var calm := false
 var revived := false
 var ad_revive_used := false
@@ -366,6 +376,7 @@ func _ready() -> void:
 	menu.sfx = sfx
 	menu.changed.connect(_refresh_ready_text)
 	menu.daily_pressed.connect(_start_daily)
+	menu.world_pressed.connect(_on_world_pressed)
 	menu.changed.connect(_apply_settings)
 	services = ServicesScript.new()
 	add_child(services)
@@ -486,6 +497,9 @@ func _on_theme_changed(theme_name: String) -> void:
 		print("AUTOPLAY theme: ", theme_name)
 	if state != State.PLAYING:
 		return
+	if backdrop.theme_index > cur_world:
+		_world_passed(cur_world)
+		cur_world = backdrop.theme_index
 	banner_label.text = tr(theme_name)
 	if backdrop.theme_index == backdrop.FINAL_THEME:
 		banner_label.text = tr("Son bölüm: Kaynak\nİlk ateşin doğduğu yer. Dayan!")
@@ -586,6 +600,7 @@ func _refresh_ready_text() -> void:
 		top_line += tr("En iyi: %d  ·  ") % best
 	top_line += tr("Kor: %d") % progress.kor
 	top_line += "\n" + tr("Haftanın olayı") + ": " + tr(ProgressScript.week_event()["name"])
+	top_line += "\n" + tr("Yıldız: %d/%d  ·  Sandığa %d tur") % [progress.stars.size(), ProgressScript.STAR_TOTAL, progress.chest_left()]
 	if crashlog.previous_report != "":
 		top_line = tr("Önceki oturum beklenmedik kapandı.\nAyarlar > Hata raporu'nu kopyalayıp gönder.\n\n") + top_line
 	hint_label.text = top_line + tr("\n\nDokun: sıçra · Basılı tut: yüksel\nYakıt topla, ısın · Güçlendiricileri kap\nYağmur, rüzgâr ve buzdan kaç\n\nAlevini seç, başlamak için dokun")
@@ -593,6 +608,51 @@ func _refresh_ready_text() -> void:
 	temp_max = progress.max_temp()
 	temp = temp_max * START_TEMP_RATIO
 	hud.max_temp = temp_max
+
+
+## Dünyalar panelinden: Kor ile ya da reklamla o dünyanın başından başla
+func _on_world_pressed(w: int, by_ad: bool) -> void:
+	if state != State.READY or not progress.can_start_world(w):
+		return
+	if by_ad:
+		_pending_world = w
+		services.show_rewarded_ad("world")
+		return
+	if not progress.pay_world_start(w):
+		return
+	_start_from_world(w)
+
+
+func _start_from_world(w: int) -> void:
+	menu.close()
+	start_world = w
+	_start()
+	_tap()
+
+
+## Bir yıldız kazanıldı (turda bir kez gösterilir, tur sonunda kaydedilir)
+func _earn_star(w: int, k: String) -> void:
+	var key := "%d%s" % [w, k]
+	if run_stars.has(key) or progress.stars.has(key):
+		return
+	run_stars.append(key)
+	var what := {"a": tr("dünyayı geçtin"), "b": tr("10'lu seri"), "c": tr("hasarsız geçtin")}
+	_popup(fire.position + Vector2(-110, -160), tr("Yıldız! %s") % what.get(k, ""), Color(1.0, 0.92, 0.45))
+	_burst(fire.position, Color(1.0, 0.9, 0.4, 1.0), 30, 300.0)
+	sfx.play("pickup", -2.0, 0.0)
+
+
+func _world_passed(w: int) -> void:
+	_earn_star(w, "a")
+	if not world_hit:
+		_earn_star(w, "c")
+	world_hit = false
+
+
+func _finalize_stars() -> PackedStringArray:
+	var lines := progress.award_stars(run_stars)
+	run_stars = []
+	return lines
 
 
 ## Günün turu: tarihten gelen tohumla herkes aynı geceyi oynar
@@ -675,6 +735,23 @@ func _start() -> void:
 		crashlog.note("gece " + night_event)
 	var active := progress.consume_equipped()
 	shield_hits = 2 if active.has("shield") else 0
+	newbie_bounce = 1 if int(progress.life["runs"]) < 3 and not daily_run and not autoplay else 0
+	run_stars = []
+	world_hit = false
+	cur_world = 0
+	start_m = 0.0
+	if start_world > 0 and not daily_run and not finale_test:
+		cur_world = start_world
+		start_m = float(start_world) * backdrop.THEME_LENGTH
+		meters = start_m
+		next_mile = floorf(meters / 100.0) * 100.0 + 100.0
+		next_camp_m = CAMP_FIRST_M
+		while next_camp_m < meters + 60.0:
+			next_camp_m += CAMP_EVERY_M
+		speed = minf(SPEED_MAX, SPEED_START + meters * 0.22)
+		backdrop.update_meters(meters)
+		crashlog.note("dünyadan başla %d" % start_world)
+	start_world = 0
 	calm = active.has("calm")
 	revived = false
 	ad_revive_used = false
@@ -731,6 +808,7 @@ func _start_finale() -> void:
 	crashlog.note("final")
 	state = State.FINALE
 	stats["finale"] = true
+	_world_passed(cur_world)
 	pause_btn.hide()
 	pressing = false
 	combo_label.text = ""
@@ -794,7 +872,15 @@ func _finalize_run() -> void:
 		progress.tutorial_done = true
 	if int(meters) > run_start_best_m and not finale_test:
 		pass
+	var star_lines := _finalize_stars()
 	var reward_lines := progress.finish_run(score, stats)
+	reward_lines.append_array(star_lines)
+	var chest := progress.chest_tick()
+	if chest != "":
+		reward_lines.append(tr("Tur sandığı açıldı: %s") % chest)
+		sfx.play("fever", -6.0, 0.0)
+	else:
+		reward_lines.append(tr("Tur sandığına %d tur kaldı") % progress.chest_left())
 	if daily_run:
 		var dl := progress.finish_daily(score)
 		if dl != "":
@@ -1094,6 +1180,10 @@ func _on_ad_finished(placement: String, rewarded: bool) -> void:
 				_retry()
 			else:
 				_enter_ready()
+	elif placement == "world":
+		if rewarded and state == State.READY and _pending_world > 0:
+			_start_from_world(_pending_world)
+		_pending_world = 0
 	elif placement == "kor" and rewarded:
 		progress.reward_kor_ad()
 		menu.refresh()
@@ -1114,7 +1204,7 @@ func combo_mult() -> int:
 
 
 func _score() -> int:
-	return int(meters) + bonus
+	return maxi(0, int(meters - start_m)) + bonus
 
 
 # ---------------------------------------------------------------- girdi
@@ -1191,6 +1281,8 @@ func _pick_skin(i: int) -> void:
 		_vibrate(30)
 		if i == ProgressScript.STREAK_SKIN:
 			menu.open_panel("streak")
+		elif i == ProgressScript.STAR_SKIN:
+			menu.open_panel("worlds")
 		return
 	skin = i
 	picker.selected = i
@@ -1344,6 +1436,8 @@ func _update_play(delta: float) -> void:
 		fire.modulate = Color(1.0 + 0.45 * fk, 1.0 + 0.3 * fk, 1.0 + 0.15 * fk)
 		if fever_t <= 0.0:
 			fire.modulate = Color.WHITE
+	if combo >= 10:
+		_earn_star(cur_world, "b")
 	if combo_timer > 0.0:
 		combo_timer -= delta
 		if combo_timer <= 0.0:
@@ -1375,6 +1469,7 @@ func _update_play(delta: float) -> void:
 					continue
 				h.used = true
 				temp -= LEDGE_HIT
+				world_hit = true
 				vel.y = -420.0 if fire.position.y < h.position.y else 380.0
 				shake = 0.6
 				hud.flash = 1.0
@@ -1404,6 +1499,7 @@ func _update_play(delta: float) -> void:
 				if _shield_blocks(h.position):
 					continue
 				temp -= COLD_HIT
+				world_hit = true
 				shake = 0.8
 				fire.chill()
 				hud.flash = 1.0
@@ -1416,6 +1512,7 @@ func _update_play(delta: float) -> void:
 				if _shield_blocks(h.position):
 					continue
 				temp -= ICICLE_HIT
+				world_hit = true
 				vel.y += 320.0
 				shake = 0.8
 				fire.chill()
@@ -1429,6 +1526,7 @@ func _update_play(delta: float) -> void:
 				if _shield_blocks(h.position):
 					continue
 				temp -= MOTH_HIT
+				world_hit = true
 				vel.y += 260.0
 				shake = 0.6
 				hud.flash = 1.0
@@ -1475,6 +1573,16 @@ func _update_play(delta: float) -> void:
 			# Koruma açıkken yerden seker
 			vel.y = -absf(vel.y) * 0.6 - 300.0
 			temp -= GROUND_DRAIN * 0.1
+		elif newbie_bounce > 0:
+			# Acemi koruması: ilk turlarda bir kez affeder
+			newbie_bounce -= 1
+			vel.y = -760.0
+			world_hit = true
+			_popup(fire.position + Vector2(-120, -110), tr("Acemi koruması: bir kez sektin!\nBir daha yere değme"), Color(1.0, 0.85, 0.5))
+			_burst(fire.position + Vector2(0, 20), Color(1.0, 0.8, 0.4, 0.9), 26, 260.0)
+			sfx.play("flare", -4.0, 0.0)
+			shake = maxf(shake, 0.4)
+			_vibrate(40)
 		else:
 			# Yere değen ateş söner
 			crashlog.note("yere düştü")
@@ -1552,6 +1660,8 @@ func _spawn(delta: float) -> void:
 		return
 	var factor := SPEED_START / speed
 	spawn_timer = randf_range(1.85, 3.1) * lerpf(1.0, 1.4, 1.0 - factor)
+	# Başlangıçta odun biraz daha sık gelir
+	spawn_timer *= lerpf(0.88, 1.0, clampf((meters - 200.0) / 100.0, 0.0, 1.0))
 	# Ara sıra odunlar dizilim halinde gelir: yay, merdiven ya da düz sıra
 	if meters > 60.0 and randf() < 0.08:
 		_spawn_formation()
@@ -1958,7 +2068,7 @@ func _run_goal_value() -> int:
 		"lit":
 			return int(stats["lit"])
 		"meters":
-			return int(meters)
+			return int(meters - start_m)
 	return 0
 
 
@@ -1982,7 +2092,8 @@ func _run_goal_text() -> String:
 
 ## Her turun ilk 200 m'si daha yumuşak: önce öğren, sonra zorlaşsın
 func _early_mult() -> float:
-	return 1.0
+	# İlk 200 m'de soğuma %15 yavaş, 300 m'ye doğru normale döner
+	return lerpf(0.85, 1.0, clampf((meters - 200.0) / 100.0, 0.0, 1.0))
 
 
 ## İlk 3 tur biraz daha yavaş soğur: yeni oyuncu oyunu öğrenirken hemen sönmesin
@@ -2128,6 +2239,7 @@ func _update_chase(delta: float) -> void:
 		chase.edge_x = lerpf(peak, -260.0, (k - 0.75) / 0.25)
 	if fire.position.x < chase.edge_x + 30.0:
 		chase_hit = true
+		world_hit = true
 		temp -= CHASE_COLD * delta
 		hud.flash = maxf(hud.flash, 0.4)
 		shake = maxf(shake, 0.25)
