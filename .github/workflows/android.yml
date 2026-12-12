@@ -47,6 +47,10 @@ jobs:
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/asama1_test.gd 2>&1 | tee asama1.log
           if grep -E "SCRIPT ERROR|Parse Error" asama1.log; then echo "Aşama 1 testinde betik hatası"; exit 1; fi
           grep -q "ASAMA1 PASS" asama1.log || { echo "Aşama 1 testi başarısız"; exit 1; }
+          # Aşama 2 testi: ara reklam kapalı, ses düzeyleri, biyom kuralları, Eski ruh
+          timeout 120 godot --headless --fixed-fps 60 -s res://tests/asama2_test.gd 2>&1 | tee asama2.log
+          if grep -E "SCRIPT ERROR|Parse Error" asama2.log; then echo "Aşama 2 testinde betik hatası"; exit 1; fi
+          grep -q "ASAMA2 PASS" asama2.log || { echo "Aşama 2 testi başarısız"; exit 1; }
           # Android 16 (API 36) için SDK bileşenleri
           SDKM=$(find / -name sdkmanager -type f 2>/dev/null | head -1); echo "sdkmanager: $SDKM"
           if [ -n "$SDKM" ]; then yes | "$SDKM" --licenses > /dev/null || true; "$SDKM" "platforms;android-36" "build-tools;36.0.0" > /dev/null || true; fi
@@ -115,8 +119,9 @@ jobs:
           # İmza kontrolü: yükleme anahtarının parmak izi görünmeli
           keytool -printcert -jarfile build/kul.aab | grep -E "SHA256|Owner" || true
 
+      # Yalnızca main: dallardaki denemeler sürüm sayfasına düşmesin
       - uses: softprops/action-gh-release@v2
-        if: hashFiles('build/kul.aab') != ''
+        if: github.ref == 'refs/heads/main' && hashFiles('build/kul.aab') != ''
         with:
           tag_name: build-${{ github.run_number }}
           prerelease: true

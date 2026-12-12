@@ -143,6 +143,9 @@ var pass_claimed_free: Array = []
 var pass_claimed_prem: Array = []
 var ad_day := ""
 var settings := {"sound": true, "music": true, "vibration": true}
+## Ses seviyeleri (0..1): müzik ve efektler ayrı
+var vol_music := 0.8
+var vol_sfx := 1.0
 var lang := "auto"
 var finale_done := false   # Kaynağa en az bir kez ulaşıldı   # "auto", "tr" ya da "en"
 var tutorial_done := false
@@ -204,6 +207,8 @@ func load_data() -> void:
 	for k in settings.keys():
 		settings[k] = bool(st.get(k, true))
 	tutorial_done = bool(cfg.get_value("settings", "tutorial_done", false))
+	vol_music = clampf(float(cfg.get_value("settings", "vol_music", 0.8)), 0.0, 1.0)
+	vol_sfx = clampf(float(cfg.get_value("settings", "vol_sfx", 1.0)), 0.0, 1.0)
 	journal = cfg.get_value("stats", "journal", [])
 	runs_since_ad = int(cfg.get_value("ads", "since", 0))
 	last_ad_unix = int(cfg.get_value("ads", "last", 0))
@@ -245,6 +250,8 @@ func save() -> void:
 	cfg.set_value("tasks", "weekly", weekly)
 	cfg.set_value("settings", "values", settings)
 	cfg.set_value("settings", "tutorial_done", tutorial_done)
+	cfg.set_value("settings", "vol_music", vol_music)
+	cfg.set_value("settings", "vol_sfx", vol_sfx)
 	cfg.set_value("stats", "journal", journal)
 	cfg.set_value("ads", "since", runs_since_ad)
 	cfg.set_value("ads", "last", last_ad_unix)
@@ -297,6 +304,18 @@ static func wk(key: String) -> float:
 
 func level(id: String) -> int:
 	return int(levels.get(id, 0))
+
+
+## Ateş seviyesi 1..10: tüm yükseltme seviyelerinin toplamından. Alev görünümü buna göre büyür.
+const FIRE_LEVEL_MAX := 10
+
+
+func fire_level() -> int:
+	var total := 0
+	for u: Dictionary in UPGRADES:
+		total += level(str(u["id"]))
+	var cap := UPGRADES.size() * MAX_LEVEL
+	return clampi(1 + int(floorf(float(total) * float(FIRE_LEVEL_MAX - 1) / float(cap))), 1, FIRE_LEVEL_MAX)
 
 
 func cost(id: String) -> int:
@@ -653,6 +672,9 @@ func unlock_page(i: int) -> bool:
 ## - "Reklam izle, devam et" isteğe bağlı; 5. ölümden itibaren her turda bir kez sunulur.
 const AD_FREE_DEATHS := 4   # ilk 4 ölümde hiç reklam yok (Ahmet)
 const INTER_MIN_SEC := 30   # iki reklam arası en az 30 sn
+## Ara reklam (zorunlu) kapalı: Ahmet'in kararı, sadece isteğe bağlı ödüllü reklam var.
+## Altyapı duruyor; açmak için true yapılır.
+const INTERSTITIALS_ENABLED := false
 var inter_gap := 2          # sonraki ara reklama kaç ölüm var: 2 ya da 3, sırayla değişir
 
 
@@ -662,6 +684,8 @@ func can_offer_revive_ad() -> bool:
 
 
 func should_show_interstitial(_run_seconds: float) -> bool:
+	if not INTERSTITIALS_ENABLED:
+		return false
 	if paid or int(life["runs"]) <= AD_FREE_DEATHS:
 		return false
 	if runs_since_ad < inter_gap:

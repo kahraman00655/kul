@@ -42,6 +42,8 @@ func setup_moth(y: float) -> void:
 
 ## Düşen buz sarkıtı: önce üstte uyarı yanıp söner, sonra hızla düşer
 const ICICLE_WARN := 1.1
+## Harabe: sarkıt yerine düşen taş (aynı davranış, farklı görünüm)
+var stone := false
 const ICICLE_FALL := 1150.0
 var ground: float = 1170.0
 
@@ -218,6 +220,9 @@ func _draw_icicle() -> void:
 		draw_line(Vector2(0, 8), Vector2(0, ground - top), Color(0.7, 0.88, 1.0, 0.06 + 0.06 * blink), 26.0)
 		draw_colored_polygon(PackedVector2Array([Vector2(-16, -4), Vector2(16, -4), Vector2(0, 22)]), c)
 		return
+	if stone:
+		_draw_stone()
+		return
 	var ice := Color(0.82, 0.93, 1.0, 0.95)
 	var edge := Color(0.5, 0.75, 1.0, 0.9)
 	# Arkasında hız izi
@@ -227,6 +232,16 @@ func _draw_icicle() -> void:
 	pts.append(pts[0])
 	draw_polyline(pts, edge, 2.0)
 	draw_line(Vector2(-4, -54), Vector2(-1, -18), Color(1, 1, 1, 0.8), 2.0)
+
+
+func _draw_stone() -> void:
+	draw_line(Vector2(0, -90), Vector2(0, -40), Color(0.6, 0.45, 0.35, 0.18), 12.0)
+	var rock := PackedVector2Array([Vector2(-18, -44), Vector2(2, -54), Vector2(19, -40), Vector2(16, -14), Vector2(-2, -4), Vector2(-17, -16)])
+	draw_colored_polygon(rock, Color(0.32, 0.24, 0.2))
+	rock.append(rock[0])
+	draw_polyline(rock, Color(0.55, 0.38, 0.28), 2.0)
+	draw_line(Vector2(-8, -40), Vector2(6, -30), Color(0.18, 0.12, 0.1), 2.0)
+	draw_circle(Vector2(6, -44), 3.0, Color(1.0, 0.55, 0.25, 0.6))
 
 
 ## Sıcak hava akımı (Çöl, Bozkır): yukarı kaldırır ve ısıtır. Yardımcı bölge.

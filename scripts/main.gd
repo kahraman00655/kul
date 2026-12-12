@@ -25,6 +25,10 @@ const RecordFlagScript := preload("res://scripts/recordflag.gd")
 const TrailScript := preload("res://scripts/trail.gd")
 const BeaconScript := preload("res://scripts/beacon.gd")
 const ChaseScript := preload("res://scripts/chase.gd")
+const BiomeRulesScript := preload("res://scripts/biome_rules.gd")
+const SpiritScript := preload("res://scripts/spirit.gd")
+const Analytics := preload("res://scripts/analytics.gd")
+const ShareCardScript := preload("res://scripts/share_card.gd")
 
 const CAMP_FIRST_M := 300.0       # ilk kamp ateşi
 const CAMP_EVERY_M := 400.0       # sonra her 400 m'de bir
@@ -113,6 +117,13 @@ var lantern_announced := false
 var dash_announced := false
 ## Kovalamaca: soldan gelen karanlık cephesi
 var chase: ChaseScript
+## Biyom kuralları (scripts/biome_rules.gd)
+var biome_rules: BiomeRulesScript
+## Eski ruh: turda bir kez, zaman durur ve iki armağandan biri seçilir
+var spirit: SpiritScript = null
+var spirit_at := -1.0
+const SPIRIT_KOR := 60
+const SPIRIT_POWER_T := 8.0
 var chase_t := 0.0
 var chase_timer := 45.0
 var chase_hit := false
@@ -173,8 +184,11 @@ var res_record: Label
 var res_stats: HBoxContainer
 var res_rewards: Label
 var res_goal: Label
+var res_share: Button
+var share_card: ShareCardScript = null
 const RESULT_MAX_REWARDS := 4
 const FIRST_RUNS_SIMPLE := 3     # bu kadar tur oynanana kadar ana ekran sade
+const READY_FIRE_SCALE := 1.7    # ana ekranda ateşin büyüklüğü
 var run_start_best_m := 0
 var finale_test := false          # `-- --finale-test`: tura finale yakın başla (CI)
 var next_mile := 100.0
@@ -341,6 +355,9 @@ func _ready() -> void:
 	event_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	event_overlay.color = Color(0, 0, 0, 0)
 	ui_layer.add_child(event_overlay)
+	biome_rules = BiomeRulesScript.new()
+	add_child(biome_rules)
+	biome_rules.setup(ui_layer, event_overlay.get_index())
 	# Düşük sıcaklık uyarısı: kırmızı kenar
 	red_vignette = Sprite2D.new()
 	red_vignette.texture = vt
@@ -361,6 +378,7 @@ func _ready() -> void:
 	banner_label = _make_label(40, HORIZONTAL_ALIGNMENT_CENTER)
 	banner_label.add_theme_font_override("font", FontBold)
 	banner_label.modulate.a = 0.0
+	banner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # uzun duyurular ekrandan taşmasın
 	power_label = _make_label(22, HORIZONTAL_ALIGNMENT_CENTER)
 	power_label.add_theme_color_override("font_color", Color(0.75, 0.9, 1.0))
 	combo_label = _make_label(30, HORIZONTAL_ALIGNMENT_LEFT)
@@ -398,6 +416,8 @@ func _ready() -> void:
 	menu.changed.connect(_refresh_ready_text)
 	menu.daily_pressed.connect(_start_daily)
 	menu.world_pressed.connect(_on_world_pressed)
+	menu.play_pressed.connect(_on_play_pressed)
+	menu.skin_pressed.connect(_pick_skin)
 	menu.changed.connect(_apply_settings)
 	services = ServicesScript.new()
 	add_child(services)
@@ -520,6 +540,9 @@ func _crash_status() -> String:
 func _on_theme_changed(theme_name: String) -> void:
 	crashlog.note("biyom " + theme_name)
 	sfx.set_biome(backdrop.theme_index)
+	biome_rules.set_theme(str(backdrop.current()["name"]))
+	if state == State.PLAYING:
+		Analytics.event(Analytics.WORLD_ENTER, {"world": str(backdrop.current()["name"]), "meters": int(meters)})
 	if autoplay:
 		print("AUTOPLAY theme: ", theme_name)
 	if state != State.PLAYING:
@@ -531,6 +554,8 @@ func _on_theme_changed(theme_name: String) -> void:
 	if backdrop.theme_index == backdrop.FINAL_THEME:
 		banner_label.text = tr("Son bölüm: Kaynak\nİlk ateşin doğduğu yer. Dayan!")
 	bev_at = float(backdrop.theme_index) * backdrop.THEME_LENGTH + randf_range(90.0, 200.0)
+	if biome_rules.rule_text() != "":
+		banner_label.text += "\n" + tr(biome_rules.rule_text())
 	if progress.unlock_page(backdrop.theme_index):
 		banner_label.text += "\n" + tr("Yeni günlük sayfası  +%d Kor") % ProgressScript.JOURNAL_KOR
 	var tw := create_tween()
@@ -600,8 +625,8 @@ func _enter_ready() -> void:
 		shard = null
 	backdrop.reset()
 	picker.owned = progress.skins_owned
-	picker.show()
-	menu.show_buttons(true)
+	picker.hide()  # alev seçimi artık Koleksiyon panelinde
+	menu.show_buttons(true, int(progress.life["runs"]) < FIRST_RUNS_SIMPLE)
 	meters = 0.0
 	bonus = 0
 	combo = 0
@@ -626,12 +651,10 @@ func _enter_ready() -> void:
 func _refresh_ready_text() -> void:
 	if state != State.READY:
 		return
-	var top_line := tr("Unvan: %s") % progress.rank_name() + "\n"
-	if best > 0:
-		top_line += tr("En iyi: %d  ·  ") % best
-	top_line += tr("Kor: %d") % progress.kor
-	top_line += "\n" + tr("Haftanın olayı") + ": " + tr(ProgressScript.week_event()["name"])
-	top_line += "\n" + tr("Yıldız: %d/%d  ·  Sandığa %d tur") % [progress.stars.size(), ProgressScript.STAR_TOTAL, progress.chest_left()]
+	# Sade ana ekran: Kor, ateş seviyesi, rekor ve unvan; ayrıntılar panellerde
+	var top_line := tr("Kor: %d") % progress.kor + "  ·  " + tr("Ateş seviyesi %d") % progress.fire_level()
+	if progress.best_m > 0:
+		top_line += "\n" + tr("En iyi: %d m") % progress.best_m + "  ·  " + progress.rank_name()
 	if crashlog.previous_report != "":
 		top_line = tr("Önceki oturum beklenmedik kapandı.\nAyarlar > Hata raporu'nu kopyalayıp gönder.\n\n") + top_line
 	var slogan := tr("Son kıvılcım sensin. Sakın sönme!")
@@ -639,7 +662,8 @@ func _refresh_ready_text() -> void:
 		# İlk açılışlar: sadece slogan, iki kontrol ve başla. Ayrıntılar birkaç tur sonra gelir
 		hint_label.text = slogan + "\n\n" + tr("Dokun: sıçra · Basılı tut: yüksel\nYakıt topla, sönme!\n\nBaşlamak için dokun")
 	else:
-		hint_label.text = slogan + "\n" + top_line + tr("\n\nDokun: sıçra · Basılı tut: yüksel\nYakıt topla, ısın · Güçlendiricileri kap\nYağmur, rüzgâr ve buzdan kaç\n\nAlevini seç, başlamak için dokun")
+		hint_label.text = slogan + "\n\n" + top_line + "\n\n" + tr("Dokun: sıçra · Basılı tut: yüksel")
+	fire.level = progress.fire_level()
 	# Yükseltme sonrası sıcaklık sınırı değişebilir
 	temp_max = progress.max_temp()
 	temp = temp_max * START_TEMP_RATIO
@@ -701,8 +725,18 @@ func _start_daily() -> void:
 	_tap()
 
 
+## Ana ekrandaki büyük OYNA düğmesi: ekrana dokunmakla aynı
+func _on_play_pressed() -> void:
+	if state != State.READY or menu.is_open():
+		return
+	daily_run = false
+	_start()
+	_tap()
+
+
 func _start() -> void:
 	crashlog.note("tur başladı" + (" (günün turu)" if daily_run else ""))
+	Analytics.event(Analytics.GAME_START, {"daily": daily_run, "runs": int(progress.life.get("runs", 0))})
 	Engine.time_scale = 1.0
 	next_mile = 100.0
 	if finale_test:
@@ -713,6 +747,8 @@ func _start() -> void:
 	center_label.hide()
 	hint_label.hide()
 	picker.hide()
+	var tw_s := create_tween()
+	tw_s.tween_property(fire, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	menu.show_buttons(false)
 	menu.close()
 	pause_btn.show()
@@ -734,6 +770,12 @@ func _start() -> void:
 	dash_cd = 0.0
 	fire.modulate = Color.WHITE
 	_pick_run_goal()
+	biome_rules.reset()
+	biome_rules.set_theme(str(backdrop.current()["name"]))
+	spirit_at = -1.0 if finale_test else meters + (120.0 if shots_mode else randf_range(250.0, 1000.0))
+	if spirit != null:
+		spirit.queue_free()
+		spirit = null
 	progress.unlock_page(0)
 	tut_seen = {}
 	tut_time = 0.0
@@ -915,6 +957,7 @@ func _finalize_run() -> void:
 		pass
 	var star_lines := _finalize_stars()
 	var reward_lines := progress.finish_run(score, stats)
+	_log_run_end(new_best, score, reward_lines)
 	reward_lines.append_array(star_lines)
 	var chest := progress.chest_tick()
 	if chest != "":
@@ -1021,7 +1064,39 @@ func _build_result_panel() -> void:
 	box.add_child(res_rewards)
 	res_goal = _rl(22, false, Color(0.75, 0.88, 1.0))
 	box.add_child(res_goal)
+	res_share = Button.new()
+	res_share.theme = menu.theme
+	res_share.text = tr("Rekor kartını paylaş")
+	res_share.focus_mode = Control.FOCUS_NONE
+	res_share.custom_minimum_size = Vector2(0, 64)
+	res_share.add_theme_font_size_override("font_size", 24)
+	res_share.pressed.connect(_open_share_card)
+	box.add_child(res_share)
 	result_panel.hide()
+
+
+## Analitik: ilk ölüm, rekor, başarım (görev) olayları. Eklenti yoksa yalnızca yerelde tutulur
+func _log_run_end(new_best: bool, score: int, reward_lines: PackedStringArray) -> void:
+	var dist := maxi(0, int(meters - start_m))
+	if int(progress.life.get("runs", 0)) <= 1:
+		Analytics.event(Analytics.FIRST_DEATH, {"meters": dist, "cause": death_cause})
+	if new_best and score > 0:
+		Analytics.event(Analytics.NEW_RECORD, {"meters": dist, "score": score})
+	var achv_prefix := tr("Başarım: %s +%d Kor").split("%")[0]
+	for l: String in reward_lines:
+		if achv_prefix != "" and l.begins_with(achv_prefix):
+			Analytics.event(Analytics.TASK_COMPLETE, {"kind": "achievement"})
+
+
+## Rekor kartı: mesafe, en iyi, alev görünümü, dünya adı
+func _open_share_card() -> void:
+	if share_card != null and is_instance_valid(share_card):
+		return
+	share_card = ShareCardScript.new()
+	share_card.view = view
+	ui_layer.add_child(share_card)
+	share_card.open({"meters": maxi(0, int(meters - start_m)), "best_m": progress.best_m, "skin": skin,
+		"level": progress.fire_level(), "world": backdrop.current_name()}, menu.theme)
 
 
 ## Panel yüksekliğini içeriğe göre küçült (otomatik kaydırmalı yazılar bir kare sonra ölçülür)
@@ -1030,6 +1105,9 @@ func _fit_result_panel() -> void:
 
 
 func _show_result(score: int, kor_gain: int, rec_text: String, rec_col: Color, rewards: PackedStringArray, goal: String) -> void:
+	if spirit != null and is_instance_valid(spirit):
+		spirit.queue_free()
+	spirit = null
 	res_title.text = tr("Eve döndün") if death_cause == "finale" else tr("Söndün")
 	res_cause.text = _cause_text()
 	res_cause.visible = res_cause.text != ""
@@ -1127,6 +1205,7 @@ func _update_atmosphere(delta: float) -> void:
 
 func _apply_settings() -> void:
 	sfx.apply_settings(bool(progress.settings["sound"]), bool(progress.settings["music"]))
+	SfxScript.apply_volumes(progress.vol_music, progress.vol_sfx)
 
 
 func _build_menu_btn() -> void:
@@ -1326,6 +1405,7 @@ func _revive() -> void:
 
 
 func _on_ad_finished(placement: String, rewarded: bool) -> void:
+	Analytics.event(Analytics.AD_WATCH, {"placement": placement, "rewarded": rewarded})
 	if placement == "revive":
 		if rewarded and state == State.DEAD:
 			_revive()
@@ -1403,7 +1483,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_press() -> void:
-	if menu.is_open() or paused:
+	if menu.is_open() or paused or spirit != null or (share_card != null and is_instance_valid(share_card)):
 		return
 	match state:
 		State.READY:
@@ -1424,6 +1504,7 @@ func _on_press() -> void:
 func _retry() -> void:
 	if state != State.DEAD or awaiting_revive or services.is_busy():
 		return
+	Analytics.event(Analytics.REPLAY, {"meters": maxi(0, int(meters - start_m))})
 	if _maybe_interstitial("retry"):
 		return
 	var was_daily := daily_run
@@ -1536,6 +1617,8 @@ func _autoplay_step() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		Analytics.end_session()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		pressing = false
 		if crashlog != null:
@@ -1553,11 +1636,13 @@ func _process(delta: float) -> void:
 	match state:
 		State.READY:
 			ready_t += delta
-			fire.position = Vector2(fire_home_x, view.y * 0.5 + sin(ready_t * 2.0) * 14.0)
+			# Ana ekranda ateş büyük ve ortada, yavaşça süzülür
+			fire.position = Vector2(view.x * 0.5, view.y * 0.56 + sin(ready_t * 2.0) * 14.0)
+			fire.scale = fire.scale.lerp(Vector2.ONE * READY_FIRE_SCALE, minf(1.0, delta * 4.0))
 			fire.heat = 1.0
 			backdrop.scroll(50.0 * delta)
 		State.PLAYING:
-			if not paused:
+			if not paused and spirit == null:
 				_update_play(delta)
 				_update_tutorial(delta)
 		State.DEAD:
@@ -1621,7 +1706,7 @@ func _update_play(delta: float) -> void:
 	var decay := DECAY_BASE + DECAY_RANGE * _diff()
 	var theme_decay: float = backdrop.current()["decay"]
 	if resin_timer <= 0.0:
-		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * _newbie_mult() * _early_mult() * delta * (1.15 if night_event == "frost" else 1.0)
+		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * biome_rules.decay_mult() * _newbie_mult() * _early_mult() * delta * (1.15 if night_event == "frost" else 1.0)
 
 	# Engel bölgeleri
 	in_rain = false
@@ -1689,11 +1774,16 @@ func _update_play(delta: float) -> void:
 				world_hit = true
 				vel.y += 320.0
 				shake = 0.8
-				fire.chill()
 				hud.flash = 1.0
-				_popup(fire.position, "-%d°" % int(ICICLE_HIT), Color(0.75, 0.9, 1.0))
-				_burst(fire.position, Color(0.85, 0.95, 1.0, 0.95), 26, 260.0)
-				sfx.play("cold", 0.0)
+				if h.stone:
+					_popup(fire.position, "-%d°" % int(ICICLE_HIT), Color(0.95, 0.75, 0.6))
+					_burst(fire.position, Color(0.45, 0.35, 0.3, 0.95), 26, 260.0)
+					sfx.play("hiss", 0.0)
+				else:
+					fire.chill()
+					_popup(fire.position, "-%d°" % int(ICICLE_HIT), Color(0.75, 0.9, 1.0))
+					_burst(fire.position, Color(0.85, 0.95, 1.0, 0.95), 26, 260.0)
+					sfx.play("cold", 0.0)
 				_vibrate(80)
 			HazardScript.Kind.MOTH:
 				h.used = true
@@ -1807,6 +1897,8 @@ func _update_play(delta: float) -> void:
 	_update_chase(delta)
 	_update_split(delta)
 	_update_biome_event(delta)
+	_biome_rule_tick(delta)
+	_update_spirit()
 	_update_run_goal()
 	trail.feed(delta, fire.position)
 	if meters >= FINAL_M:
@@ -1994,7 +2086,7 @@ func _update_gust(delta: float) -> Vector2:
 			gust_len = randf_range(2.2, 3.6)
 			gust_time = gust_len
 			gust_dir = 1.0 if randf() < 0.6 else -1.0
-			gust_timer = randf_range(9.0, 16.0) * lerpf(1.0, 0.7, _diff())
+			gust_timer = randf_range(9.0, 16.0) * lerpf(1.0, 0.7, _diff()) * biome_rules.gust_interval_mult()
 			_show_banner(tr("Rüzgâr aşağı bastırıyor!") if gust_dir > 0.0 else tr("Rüzgâr yukarı itiyor!"))
 			crashlog.note("esinti %d" % int(gust_dir))
 		return Vector2.ZERO
@@ -2029,7 +2121,7 @@ func _pick_fuel(x: float) -> WoodScript.Fuel:
 	var wet_p := (0.6 if raining else 0.08) + progress.wet_chance_delta()
 	var dry_p := 0.22 + progress.level("wood") * 0.03 + (0.12 if temp < 30.0 else 0.0)
 	var roll := randf()
-	var rare := 0.03 * ProgressScript.wk("rare") * (3.0 if night_event == "sparks" else 1.0)
+	var rare := 0.03 * ProgressScript.wk("rare") * (3.0 if night_event == "sparks" else 1.0) * biome_rules.rare_mult()
 	if roll < rare:
 		return WoodScript.Fuel.COAL
 	if roll < rare * 2.0:
@@ -2071,10 +2163,11 @@ func _spawn_hazard(delta: float) -> void:
 		# Buz sarkıtı: alevin bulunduğu sütuna yakın bir yere düşer
 		h.position.x = fire_home_x + speed * (HazardScript.ICICLE_WARN + 0.35) * randf_range(0.7, 1.3) + randf_range(-60.0, 60.0)
 		h.setup_icicle(150.0, ground_y)
+		h.stone = biome_rules.is_stone_world()
 		sfx.play("cold", -14.0)
 		if not icicle_announced:
 			icicle_announced = true
-			_show_banner(tr("Buz sarkıtı! İşaretin altından çekil"))
+			_show_banner(tr("Düşen taş! İşaretin altından çekil") if h.stone else tr("Buz sarkıtı! İşaretin altından çekil"))
 	elif meters > MOTH_START_M and randf() < 0.22 + prog * 0.13:
 		h.setup_moth(randf_range(280.0, ground_y - 160.0))
 		h.target_y = fire.position.y
@@ -2280,6 +2373,7 @@ func _update_run_goal() -> void:
 		return
 	if _run_goal_value() >= int(run_goal["target"]):
 		run_goal_done = true
+		Analytics.event(Analytics.TASK_COMPLETE, {"kind": "run_goal", "stat": str(run_goal.get("stat", ""))})
 		progress.kor += RUN_GOAL_KOR
 		progress.kor_lifetime += RUN_GOAL_KOR
 		_popup(fire.position + Vector2(-90, -170), tr("Tur görevi tamam! +%d Kor") % RUN_GOAL_KOR, Color(1.0, 0.85, 0.4))
@@ -2344,6 +2438,7 @@ func _update_biome_event(delta: float) -> void:
 				hazard_layer.add_child(h)
 				h.position.x = fire_home_x + speed * (HazardScript.ICICLE_WARN + 0.35) * randf_range(0.6, 1.4) + randf_range(-80.0, 80.0)
 				h.setup_icicle(150.0, ground_y)
+				h.stone = biome_rules.is_stone_world()
 				hazards.append(h)
 				shake = maxf(shake, 0.3)
 		"sparkfall":
@@ -2356,6 +2451,77 @@ func _update_biome_event(delta: float) -> void:
 		stats["events"] = int(stats.get("events", 0)) + 1
 		bonus += 40
 		_popup(fire.position + Vector2(-70, -150), tr("Atlattın! +40"), Color(1.0, 0.9, 0.6))
+
+
+func _update_spirit() -> void:
+	if state != State.PLAYING or spirit_at < 0.0 or meters < spirit_at or spirit != null:
+		return
+	if chase_t > 0.0 or bev_name != "" or meters > FINAL_M - 200.0:
+		spirit_at = meters + 60.0  # uygun bir ana ertele
+		return
+	spirit_at = -1.0
+	pressing = false
+	pause_btn.hide()
+	spirit = SpiritScript.new()
+	spirit.view = view
+	ui_layer.add_child(spirit)
+	spirit.build(menu.theme)
+	spirit.chosen.connect(_on_spirit_chosen)
+	sfx.play("chime", -2.0, 0.0)
+	_vibrate(40)
+	crashlog.note("eski ruh")
+	if autoplay:
+		get_tree().create_timer(1.0).timeout.connect(func() -> void:
+			if spirit != null:
+				if shots_mode:
+					_save_shot("spirit")
+				spirit.pick("power"))
+
+
+## Görüntü modu: anlık ekran görüntüsü (telefon / tablet / final adıyla)
+func _save_shot(base: String) -> void:
+	var img := get_viewport().get_texture().get_image()
+	DirAccess.make_dir_recursive_absolute("user://shots")
+	var n := base + ("_f" if finale_test else ("_tab" if OS.get_cmdline_user_args().has("--tab") else "")) + ".png"
+	img.save_png("user://shots/" + n)
+	print("SHOT ", n)
+
+
+func _on_spirit_chosen(id: String) -> void:
+	spirit = null
+	if state == State.PLAYING:
+		pause_btn.show()
+	stats["spirit"] = int(stats.get("spirit", 0)) + 1
+	match id:
+		"power":
+			_start_fever()
+			fever_t = SPIRIT_POWER_T
+			resin_timer = maxf(resin_timer, SPIRIT_POWER_T)
+		"kor":
+			progress.kor += SPIRIT_KOR
+			progress.save()
+			_popup(fire.position + Vector2(-80, -150), tr("+%d Kor") % SPIRIT_KOR, Color(0.8, 0.92, 1.0))
+			sfx.play("pickup", 0.0, 0.0)
+		_:
+			_popup(fire.position + Vector2(-90, -150), tr("Ruh kayboldu"), Color(0.75, 0.85, 1.0, 0.8))
+	if autoplay:
+		print("AUTOPLAY spirit ", id)
+
+
+## Biyom kuralının zamanlı olayları (sıcak hava dalgası, gaz kabarcığı)
+func _biome_rule_tick(delta: float) -> void:
+	match biome_rules.update(delta, view):
+		"heatwave":
+			_show_banner(tr("Sıcak hava dalgası!\nBirkaç saniye neredeyse soğumazsın"))
+			fire.do_flare()
+			fire.pulse_ring(Color(1.0, 0.6, 0.25))
+			sfx.play("flare", -4.0, 0.0)
+		"gas":
+			var h: HazardScript = HazardScript.new()
+			hazard_layer.add_child(h)
+			h.position.x = view.x + randf_range(40.0, 160.0)
+			h.setup_gas(ground_y)
+			hazards.append(h)
 
 
 func _start_biome_event() -> void:

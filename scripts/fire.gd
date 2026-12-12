@@ -22,6 +22,11 @@ var flare: float = 0.0
 ## Ölüm animasyonu için küçülme çarpanı
 var shrink: float = 1.0
 var dead: bool = false
+## Ateş seviyesi 1..10 (yükseltmelerden). Alev biraz büyür, parlar; yüksek seviyede taç ve hale
+var level: int = 1:
+	set(v):
+		level = clampi(v, 1, 10)
+		_apply_level()
 ## Rüzgâr kuvveti (main.gd ayarlar): alev ve kıvılcımlar bu yöne eğilir
 var wind: Vector2 = Vector2.ZERO
 ## Yağmurdayken cızırdar, rengi soluklaşır
@@ -41,6 +46,8 @@ var _smoking: bool = false
 var _t: float = 0.0
 var _jitter: float = 0.0
 var _glow: Sprite2D
+## Geniş ve yumuşak sıcaklık halesi: ateşin çevresini ısıtır gibi
+var _halo: Sprite2D
 var _embers: CPUParticles2D
 
 
@@ -63,6 +70,13 @@ func _ready() -> void:
 	_glow.material = mat
 	_glow.show_behind_parent = true
 	add_child(_glow)
+	_halo = Sprite2D.new()
+	_halo.texture = tex
+	var hmat := CanvasItemMaterial.new()
+	hmat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_halo.material = hmat
+	_halo.show_behind_parent = true
+	add_child(_halo)
 
 	_embers = CPUParticles2D.new()
 	_embers.amount = 28
@@ -77,6 +91,17 @@ func _ready() -> void:
 	_embers.gravity = Vector2(-220.0, -40.0)
 	_embers.scale_amount_min = 2.0
 	_embers.scale_amount_max = 4.5
+	# Daha doğal kıvılcım: hava direnci, hafif kıvrılma, sönerek küçülme
+	_embers.damping_min = 10.0
+	_embers.damping_max = 40.0
+	_embers.tangential_accel_min = -60.0
+	_embers.tangential_accel_max = 60.0
+	_embers.lifetime_randomness = 0.4
+	var fade := Curve.new()
+	fade.add_point(Vector2(0.0, 1.0))
+	fade.add_point(Vector2(0.7, 0.8))
+	fade.add_point(Vector2(1.0, 0.0))
+	_embers.scale_amount_curve = fade
 	_embers.position = Vector2(0, -10)
 	add_child(_embers)
 
@@ -116,8 +141,21 @@ func set_skin(i: int) -> void:
 	_glow.self_modulate = sk["glow"]
 	_spark_rain = sk.get("rain", false)
 	_embers.amount = 70 if _spark_rain else 28
+	_apply_level()
 	_embers.lifetime = 1.3 if _spark_rain else 0.9
 	_embers.initial_velocity_max = 230.0 if _spark_rain else 150.0
+
+
+## Seviyeye göre kıvılcım sayısı (8+ seviyede taç kıvılcımları)
+func _apply_level() -> void:
+	if _embers == null:
+		return
+	var base := 70 if _spark_rain else 28
+	_embers.amount = base + (level - 1) * 2 + (14 if level >= 8 else 0)
+
+
+func _level_boost() -> float:
+	return 1.1 + float(level - 1) * 0.017   # seviye 1: %10, seviye 10: ~%25 daha büyük
 
 
 func reset() -> void:
@@ -227,8 +265,13 @@ func _process(delta: float) -> void:
 		_smoke.emitting = smoke_now
 
 	var s := _size()
-	_glow.scale = Vector2.ONE * s * (1.6 + flare * 0.8)
-	_glow.modulate.a = clampf(0.1 + heat * heat * 1.0 + flare * 0.4, 0.0, 1.0) * shrink * (1.0 - _gutter * 0.5)
+	_glow.scale = Vector2.ONE * s * (1.85 + flare * 0.8)
+	_glow.modulate.a = clampf(0.15 + heat * heat * 1.05 + flare * 0.4, 0.0, 1.0) * shrink * (1.0 - _gutter * 0.5)
+	# Sıcaklık halesi: yavaş nefes alır, sıcaklıkla büyür
+	var breath := 1.0 + 0.06 * sin(_t * 1.7)
+	_halo.scale = Vector2.ONE * s * (3.4 + float(level) * 0.08) * breath
+	_halo.modulate = Color(1.0, 0.6, 0.3, clampf(heat * 0.32, 0.0, 0.32) * shrink * (1.0 - _gutter * 0.6))
+	_halo.self_modulate = _glow.self_modulate
 	_embers.modulate.a = clampf(heat * 1.2 - 0.1 + flare, 0.0, 1.0)
 	_embers.speed_scale = lerpf(0.5, 1.0, heat)
 	queue_redraw()
@@ -238,7 +281,7 @@ func _size() -> float:
 	# Sıcaklık düştükçe belirgin küçülür (eğri: yüksek sıcaklıkta yavaş, düşükte hızlı)
 	var h := clampf(heat, 0.0, 1.0)
 	var base := lerpf(0.28, 1.2, 1.0 - (1.0 - h) * (1.0 - h) * 0.35 - (1.0 - h) * 0.65)
-	return base * (1.0 - _gutter * 0.35) * (1.0 + flare * 0.35) * (1.0 + _jitter) * (1.0 - _chill * 0.3) * (1.0 + _swell * 0.55) * shrink
+	return base * _level_boost() * (1.0 - _gutter * 0.35) * (1.0 + flare * 0.35) * (1.0 + _jitter) * (1.0 - _chill * 0.3) * (1.0 + _swell * 0.55) * shrink
 
 
 func _draw() -> void:
@@ -275,9 +318,34 @@ func _draw() -> void:
 		mid = mid.lerp(ice, _chill * 0.5)
 		core = core.lerp(Color(0.9, 0.97, 1.0), _chill * 0.5)
 	var base_h := 50.0 * s
+	# Seviye 5+: alevin çevresinde yavaş dönen ince ısı halkası
+	if level >= 5 and heat > 0.3:
+		var ra := 42.0 * s
+		var a0 := _t * 0.8
+		draw_arc(Vector2(0, -6 * s), ra, a0, a0 + PI * 0.6, 24, Color(o0, 0.18 * heat), 2.0)
+		draw_arc(Vector2(0, -6 * s), ra, a0 + PI, a0 + PI * 1.6, 24, Color(o0, 0.18 * heat), 2.0)
+	# Seviye 3+: iki yanda küçük alev dilleri
+	if level >= 3:
+		var side := 0.55 + 0.1 * sin(_t * 7.0)
+		_flame_at(Vector2(-14.0 * s, 4.0 * s), 11.0 * s, base_h * side, sway * 1.2, Color(outer, outer.a * 0.85))
+		_flame_at(Vector2(14.0 * s, 4.0 * s), 11.0 * s, base_h * (1.1 - side), sway * 1.2, Color(outer, outer.a * 0.85))
 	_flame(26.0 * s, base_h, sway, outer, 0.0)
 	_flame(18.0 * s, base_h * 0.7, sway * 0.8, mid, base_h - base_h * 0.7)
 	_flame(10.0 * s, base_h * 0.42, sway * 0.5, core, base_h - base_h * 0.42 + 2.0 * s)
+	# Seviye 10: efsanevi ateş, beyaz-altın parıldayan çekirdek
+	if level >= 10 and heat > 0.3:
+		var pulse := 0.5 + 0.5 * sin(_t * 4.0)
+		draw_circle(Vector2(0, base_h * 0.55), 7.0 * s, Color(1.0, 0.97, 0.85, 0.35 + 0.3 * pulse))
+
+
+func _flame_at(off: Vector2, w: float, h: float, sway: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 20:
+		var t := TAU * float(i) / 20.0
+		var y := -h * cos(t)
+		var k := (h - y) / (2.0 * h)
+		pts.append(off + Vector2(w * sin(t) * sin(t * 0.5) + sway * w * k * k, y + h * 0.5))
+	draw_colored_polygon(pts, col)
 
 
 ## Damla biçimli alev katmanı. Alt kısmı yuvarlak, ucu yukarıda.

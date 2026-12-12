@@ -60,10 +60,12 @@ func _ready() -> void:
 	_streams["fever"] = _wav(_gen_fever())
 	# Her sesin kendi oynatıcısı var; aynı anda birkaç kopya için max_polyphony kullanılır.
 	# (Çalan bir oynatıcının akışını değiştirmek bazı cihazlarda ses iş parçacığını çökertiyordu.)
+	_ensure_buses()
 	for id: String in _streams.keys():
 		var p := AudioStreamPlayer.new()
 		p.stream = _streams[id]
 		p.max_polyphony = 4
+		p.bus = BUS_SFX
 		add_child(p)
 		_players[id] = p
 	_crackle = _loop_player(_gen_crackle_loop())
@@ -73,6 +75,8 @@ func _ready() -> void:
 	_music_b = _loop_player(PackedFloat32Array([0.0, 0.0, 0.0, 0.0]), 11025)
 	_amb = _loop_player(_gen_ambient(0, RandomNumberGenerator.new()), 11025)
 	_amb_b = _loop_player(PackedFloat32Array([0.0, 0.0, 0.0, 0.0]), 11025)
+	_music.bus = BUS_MUSIC
+	_music_b.bus = BUS_MUSIC
 	_biome_music[0] = _music.stream
 	_biome_amb[0] = _amb.stream
 	# Diğer biyomların müzik ve ortam sesleri arka planda üretilir (açılış yavaşlamasın)
@@ -147,6 +151,29 @@ func apply_settings(sound: bool, music: bool) -> void:
 	music_on = music
 
 
+## Ses seviyeleri: Müzik ve Efekt otobüsleri ayrı ayarlanır (0..1)
+const BUS_MUSIC := "Music"
+const BUS_SFX := "SFX"
+
+
+static func _ensure_buses() -> void:
+	for n: String in [BUS_MUSIC, BUS_SFX]:
+		if AudioServer.get_bus_index(n) < 0:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, n)
+			AudioServer.set_bus_send(i, "Master")
+
+
+static func apply_volumes(music: float, sfx: float) -> void:
+	_ensure_buses()
+	for pair: Array in [[BUS_MUSIC, music], [BUS_SFX, sfx]]:
+		var i := AudioServer.get_bus_index(pair[0])
+		var v := clampf(float(pair[1]), 0.0, 1.0)
+		AudioServer.set_bus_mute(i, v <= 0.001)
+		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.001)))
+
+
 func play(id: String, vol_db: float = 0.0, pitch_var: float = 0.08) -> void:
 	if not sound_on or not _streams.has(id):
 		return
@@ -203,6 +230,7 @@ func _loop_player(samples: PackedFloat32Array, rate: int = RATE) -> AudioStreamP
 	var p := AudioStreamPlayer.new()
 	p.stream = s
 	p.volume_db = -60.0
+	p.bus = BUS_SFX
 	add_child(p)
 	p.play()
 	return p
