@@ -15,6 +15,7 @@ var _amb_b: AudioStreamPlayer
 var _fade := 1.0                   # 1 = geçiş bitti
 var _biome := 0
 var _pending := -1                 # hazır olunca geçilecek biyom
+var _gen_tasks: Array[int] = []      # arka planda üretilen biyom sesleri
 var _biome_music := {}             # biyom -> AudioStreamWAV (arka planda üretilir)
 var _biome_amb := {}
 var _mutex := Mutex.new()
@@ -76,7 +77,15 @@ func _ready() -> void:
 	_biome_amb[0] = _amb.stream
 	# Diğer biyomların müzik ve ortam sesleri arka planda üretilir (açılış yavaşlamasın)
 	for i in range(1, BIOME_MUSIC.size()):
-		WorkerThreadPool.add_task(_gen_biome.bind(i))
+		_gen_tasks.append(WorkerThreadPool.add_task(_gen_biome.bind(i)))
+
+
+
+## Kapanışta arka plan üretimini bekle: yoksa iş parçacığı silinmiş düğüme erişir
+func _exit_tree() -> void:
+	for t in _gen_tasks:
+		WorkerThreadPool.wait_for_task_completion(t)
+	_gen_tasks.clear()
 
 
 func _gen_biome(i: int) -> void:

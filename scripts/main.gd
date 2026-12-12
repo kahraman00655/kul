@@ -495,10 +495,11 @@ func _on_resize() -> void:
 	if pause_btn:
 		pause_btn.position = Vector2(34, 74.0 + top_inset)
 		pause_box.size = view
+	# Tekrar öne çıkar: büyük ve dolu; Menü küçük ve ikincil
 	if menu_btn != null:
-		menu_btn.position = Vector2(view.x * 0.5 - 260.0, view.y - 190.0)
+		menu_btn.position = Vector2(view.x * 0.5 - 260.0, view.y - 194.0)
 	if retry_btn != null:
-		retry_btn.position = Vector2(view.x * 0.5 + 20.0, view.y - 190.0)
+		retry_btn.position = Vector2(view.x * 0.5 - 40.0, view.y - 202.0)
 	if result_panel != null:
 		var pw := minf(view.x - 60.0, 640.0)
 		result_panel.size = Vector2(pw, 0)
@@ -545,6 +546,7 @@ func _enter_ready() -> void:
 	if result_panel != null:
 		result_panel.hide()
 		score_label.show()
+		banner_label.show()
 	if ghost != null:
 		ghost.hide()
 	if trail != null:
@@ -756,6 +758,7 @@ func _start() -> void:
 	if result_panel != null:
 		result_panel.hide()
 		score_label.show()
+		banner_label.show()
 	flag.meters = progress.best_m
 	flag.passed = false
 	flag.position = Vector2(-500, ground_y)
@@ -926,9 +929,18 @@ func _finalize_run() -> void:
 	var rewards := PackedStringArray()
 	if run_goal_done:
 		rewards.append(tr("Tur görevi tamam: +%d Kor") % RUN_GOAL_KOR)
-	for l in reward_lines:
-		if l.strip_edges() != "":
+	# İlk satır "+N Kor": Kor zaten istatistikte görünüyor. Başarımlar öne alınır
+	var achv_prefix := tr("Başarım: %s +%d Kor").split("%")[0]
+	var others := PackedStringArray()
+	for i in range(1, reward_lines.size()):
+		var l: String = reward_lines[i]
+		if l.strip_edges() == "":
+			continue
+		if achv_prefix != "" and l.begins_with(achv_prefix):
 			rewards.append(l)
+		else:
+			others.append(l)
+	rewards.append_array(others)
 	var gap := run_start_best_m - int(meters)
 	var rec_text := ""
 	var rec_col := Color(1.0, 0.9, 0.78, 0.85)
@@ -1037,6 +1049,7 @@ func _show_result(score: int, kor_gain: int, rec_text: String, rec_col: Color, r
 	res_goal.text = (tr("Hedef: ") + goal) if goal != "" else ""
 	res_goal.visible = goal != ""
 	score_label.hide()  # skor zaten panelde
+	banner_label.hide()  # yarıda kalan duyurular panelin arkasından görünmesin
 	result_panel.show()
 	result_panel.modulate.a = 0.0
 	create_tween().tween_property(result_panel, "modulate:a", 1.0, 0.25)
@@ -1118,8 +1131,8 @@ func _build_menu_btn() -> void:
 	menu_btn.theme = menu.theme
 	menu_btn.text = tr("Menü")
 	menu_btn.focus_mode = Control.FOCUS_NONE
-	menu_btn.custom_minimum_size = Vector2(240, 80)
-	menu_btn.add_theme_font_size_override("font_size", 28)
+	menu_btn.custom_minimum_size = Vector2(200, 80)
+	menu_btn.add_theme_font_size_override("font_size", 26)
 	menu_btn.pressed.connect(_go_menu)
 	menu_btn.hide()
 	ui_layer.add_child(menu_btn)
@@ -1130,9 +1143,20 @@ func _build_retry_btn() -> void:
 	retry_btn.theme = menu.theme
 	retry_btn.text = tr("Tekrar")
 	retry_btn.focus_mode = Control.FOCUS_NONE
-	retry_btn.custom_minimum_size = Vector2(240, 80)
-	retry_btn.add_theme_font_size_override("font_size", 30)
-	retry_btn.add_theme_color_override("font_color", Color(1.0, 0.7, 0.35))
+	retry_btn.custom_minimum_size = Vector2(300, 96)
+	retry_btn.add_theme_font_size_override("font_size", 36)
+	retry_btn.add_theme_color_override("font_color", Color(1.0, 0.95, 0.85))
+	retry_btn.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.85))
+	var rs := StyleBoxFlat.new()
+	rs.bg_color = Color(1.0, 0.45, 0.12, 0.55)
+	rs.border_color = Color(1.0, 0.75, 0.45, 0.9)
+	rs.set_border_width_all(3)
+	rs.set_corner_radius_all(48)
+	var rs_p := rs.duplicate() as StyleBoxFlat
+	rs_p.bg_color = Color(1.0, 0.5, 0.15, 0.8)
+	retry_btn.add_theme_stylebox_override("normal", rs)
+	retry_btn.add_theme_stylebox_override("hover", rs)
+	retry_btn.add_theme_stylebox_override("pressed", rs_p)
 	retry_btn.pressed.connect(_retry)
 	retry_btn.hide()
 	ui_layer.add_child(retry_btn)

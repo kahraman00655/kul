@@ -43,6 +43,10 @@ jobs:
           timeout 200 godot --headless --fixed-fps 60 --quit-after 5400 -- --autoplay --finale-test 2>&1 | tee finale.log
           if grep -E "SCRIPT ERROR|Parse Error|ERROR:" finale.log; then echo "Final sahnesinde hata"; exit 1; fi
           grep -q "AUTOPLAY finale" finale.log || { echo "Final sahnesine ulaşılamadı"; exit 1; }
+          # Aşama 1 testi: zemin toleransı, kare hızından bağımsız zıplama, sonuç ekranı
+          timeout 120 godot --headless --fixed-fps 60 -s res://tests/asama1_test.gd 2>&1 | tee asama1.log
+          if grep -E "SCRIPT ERROR|Parse Error" asama1.log; then echo "Aşama 1 testinde betik hatası"; exit 1; fi
+          grep -q "ASAMA1 PASS" asama1.log || { echo "Aşama 1 testi başarısız"; exit 1; }
           # Android 16 (API 36) için SDK bileşenleri
           SDKM=$(find / -name sdkmanager -type f 2>/dev/null | head -1); echo "sdkmanager: $SDKM"
           if [ -n "$SDKM" ]; then yes | "$SDKM" --licenses > /dev/null || true; "$SDKM" "platforms;android-36" "build-tools;36.0.0" > /dev/null || true; fi
@@ -73,6 +77,8 @@ jobs:
           timeout 240 xvfb-run -a -s "-screen 0 960x1280x24" godot --display-driver x11 --rendering-driver opengl3 --audio-driver Dummy --resolution 960x1280 -- --shots --tab 2>&1 | grep -E "SHOT|ERROR" | head -20 || true
           mkdir -p shots && cp ~/.local/share/godot/app_userdata/*/shots/*.png shots/ 2>/dev/null || true
           ls -la shots
+          # Sonuç ekranı görüntüsü alınmış olmalı (telefon, tablet, final)
+          for f in result.png result_tab.png result_f.png; do [ -f "shots/$f" ] && echo "Sonuç ekranı görüntüsü var: $f" || echo "::warning::Sonuç ekranı görüntüsü eksik: $f"; done
           if ls shots/*.png > /dev/null 2>&1; then
             git config --global --add safe.directory "$GITHUB_WORKSPACE"
             git config user.name "kul-ci"; git config user.email "ci@users.noreply.github.com"
