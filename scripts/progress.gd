@@ -94,13 +94,13 @@ const WEEK_EVENTS := [
 ## Kül'ün günlüğü: her dünyaya ilk varışta bir sayfa açılır (+30 Kor)
 const JOURNAL_KOR := 30
 const JOURNAL := [
-	"Uyandığımda ağaçların arasındaydım. Küçüktüm, titriyordum. Tek bildiğim, sönmemem gerektiğiydi.",
-	"Ağaçlar bitti, rüzgâr başladı. Otlar fısıldıyordu: daha uzağa git.",
-	"Gündüzün sıcağı geceye sızmıştı. Kumların altında eski ocakların izlerini gördüm.",
-	"Su her yerdeydi. Ama bataklığın gazı bile bir zamanlar ateşti, biliyordum.",
-	"Soğuk içime işledi. Zirvede, çok uzakta kırmızı bir ışık gördüm.",
-	"Burada bir zamanlar insanlar yaşamış. Ocakları sönmüş, ama duvarlar hâlâ isli.",
-	"Kırmızı ışık yaklaştı. Toprak sıcaktı. Eve yaklaşıyordum.",
+	"Donmuş ağaçlarda hâlâ biraz sıcaklık var. Onları yakarak ilerliyorum. Nine'nin sözü aklımda: sönersen gece hiç bitmez.",
+	"Rüzgâr bir ses taşıdı: Senden önce de biri geçti buradan. Kimdi o?",
+	"Kumun altında taşa oyulmuş bir resim buldum: bir kıvılcım Kaynak'a giriyor. Altında yalnızca bir güneş var.",
+	"Halkalar sönmüş ocakların son nefesi. Her birinde bir evin sıcaklığı var. Beni bekliyorlar.",
+	"Soğuk peşimde. Yaklaştığında bir fısıltı duydum: Ben de bir zamanlar senin gibiydim.",
+	"Harabede bir duvar: yüzlerce küçük alev çizilmiş. Her biri bir Uzun Gece. Hepsinin sonu aynı: Kaynak.",
+	"Kırmızı ışık bir kalp gibi atıyor. Ama çok zayıf. Neden bu kadar zayıf?",
 ]
 ## Unvanlar: en uzun mesafeye göre. Yeni unvan bir kez Kor verir.
 const RANKS := [

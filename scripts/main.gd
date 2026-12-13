@@ -765,8 +765,13 @@ func _on_theme_changed(theme_name: String) -> void:
 	var ti: int = backdrop.theme_index
 	var rule := tr(biome_rules.rule_text()) if biome_rules.rule_text() != "" else ""
 	if ti == backdrop.FINAL_THEME:
-		rule = tr("İlk ateşin doğduğu yer. Dayan!")
-	_world_card_args = [tr(theme_name).to_upper(), tr("Dünya %d/%d") % [ti + 1, 7], rule, WORLD_COLS[clampi(ti, 0, 6)]]
+		rule = tr("Kaynak çok yakın. Dayan!")
+	# Bu dünyaya ilk varış: hikâyenin bir parçası kartta okunur (+Kor)
+	var story := ""
+	if progress.unlock_page(ti):
+		story = tr(ProgressScript.JOURNAL[ti])
+		_popup(fire.position + Vector2(-120, -150), tr("Yeni günlük sayfası  +%d Kor") % ProgressScript.JOURNAL_KOR, Color(1.0, 0.85, 0.5))
+	_world_card_args = [tr(theme_name).to_upper(), tr("Dünya %d/%d") % [ti + 1, 7], rule, WORLD_COLS[clampi(ti, 0, 6)], story]
 	# Kart seçimi açılacaksa dünya kartı seçimden sonra gelir; üst üste binmesin
 	if card_ui == null and not (backdrop.theme_index != backdrop.FINAL_THEME and not finale_test and meters - start_m > 50.0):
 		_flush_world_card()
@@ -775,8 +780,6 @@ func _on_theme_changed(theme_name: String) -> void:
 	pace_phase = 0
 	pace_t = 0.0
 	segments.tint = WORLD_COLS[clampi(ti, 0, 6)].lerp(Color(0.32, 0.28, 0.3), 0.72)
-	if progress.unlock_page(ti):
-		_popup(fire.position + Vector2(-120, -150), tr("Yeni günlük sayfası  +%d Kor") % ProgressScript.JOURNAL_KOR, Color(1.0, 0.85, 0.5))
 
 
 # ---------------------------------------------------------------- durumlar
@@ -892,12 +895,17 @@ func _refresh_ready_text() -> void:
 	var top_line := tr("Kor: %d") % progress.kor + "  ·  " + tr("Ateş seviyesi %d") % progress.fire_level()
 	if progress.best_m > 0:
 		top_line += "\n" + tr("En iyi: %d m") % progress.best_m + "  ·  " + progress.rank_name()
-	var slogan := tr("Son kıvılcım sensin. Sakın sönme!")
+	# Hikâye: Uzun Gece sürüyor, hedef Kaynak. Final görüldüyse sır açık, gece yine gelebilir
+	var slogan := tr("Güneş söndü. Kaynak'a ulaş, sakın sönme!")
+	if progress.finale_done:
+		slogan = tr("Güneşi yaktın. Ama Uzun Gece yine gelebilir...")
+	elif progress.best_m > 0:
+		slogan = tr("Uzun Gece sürüyor. Kaynak'a %d m kaldı.") % maxi(0, int(FINAL_M) - progress.best_m)
 	if ProgressScript.xmas_on():
 		slogan = tr("Yılbaşı etkinliği: hediyeleri topla!") + "  %d/%d" % [mini(progress.xmas_gifts, ProgressScript.XMAS_GIFTS), ProgressScript.XMAS_GIFTS]
 	if int(progress.life["runs"]) < FIRST_RUNS_SIMPLE:
 		# İlk açılışlar: sadece slogan, iki kontrol ve başla. Ayrıntılar birkaç tur sonra gelir
-		hint_label.text = slogan + "\n\n" + tr("Dokun: sıçra · Basılı tut: yüksel\nYakıt topla, sönme!\n\nBaşlamak için dokun")
+		hint_label.text = slogan + "\n\n" + tr("Dokun: sıçra · Basılı tut: yüksel\nDonmuş odunları yak, sönme!\n\nBaşlamak için dokun")
 	else:
 		hint_label.text = slogan + "\n\n" + top_line
 	fire.level = progress.fire_level()
@@ -1682,7 +1690,7 @@ func _flush_world_card() -> void:
 		return
 	var a := _world_card_args
 	_world_card_args = []
-	world_card.show_world(a[0], a[1], a[2], a[3])
+	world_card.show_world(a[0], a[1], a[2], a[3], a[4] if a.size() > 4 else "")
 	# Kart ekrandayken başka yazı çıkmasın: eldeki yazıyı söndür, yenileri sıraya girsin
 	if _banner_tw != null and _banner_tw.is_valid():
 		_banner_tw.kill()
@@ -3636,7 +3644,7 @@ func _update_chase(delta: float) -> void:
 			chase_timer -= delta
 			if chase_timer <= 0.0:
 				chase_warn = CHASE_WARN
-				_show_banner(tr("Karanlık geliyor!\nAlevin ortada kalsın, sola kayma. Hızlı sağa kaydırırsan atılırsın"))
+				_show_banner(tr("Soğuk geliyor!\nAlevin ortada kalsın, sola kayma. Hızlı sağa kaydırırsan atılırsın"))
 				sfx.play("die", -14.0, 0.0)
 				_vibrate(40)
 		return
@@ -3854,7 +3862,7 @@ func _begin_segment() -> void:
 	crashlog.note("bölüm " + seg_kind)
 	match seg_kind:
 		"rings":
-			_show_banner(tr("Ateş halkaları!\nOrtasından geç, ısın"))
+			_show_banner(tr("Sönmüş ocakların sıcaklığı!\nHalkaların ortasından geç, ısın"))
 		"gates":
 			if not dive_told:
 				dive_told = true

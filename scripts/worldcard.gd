@@ -3,7 +3,11 @@ extends Control
 ## altında "Dünya 3/7" ve o dünyanın kuralı. Oynanışı durdurmaz, dokunuşları engellemez.
 
 const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
+const Font600 := preload("res://fonts/Outfit_600SemiBold.ttf")
 const DUR := 2.8
+
+var _dur := DUR
+var _story := ""
 
 var _t := 99.0
 var _name := ""
@@ -16,7 +20,10 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func show_world(world_name: String, sub: String, rule: String, col: Color) -> void:
+func show_world(world_name: String, sub: String, rule: String, col: Color, story := "") -> void:
+	_story = story
+	# Hikâye parçası varsa kart biraz daha uzun kalır, okunabilsin
+	_dur = DUR + (2.2 if story != "" else 0.0)
 	_name = world_name
 	_sub = sub
 	_rule = rule
@@ -26,7 +33,7 @@ func show_world(world_name: String, sub: String, rule: String, col: Color) -> vo
 
 
 func _process(delta: float) -> void:
-	if _t > DUR:
+	if _t > _dur:
 		if visible:
 			visible = false
 		return
@@ -35,7 +42,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var a := clampf(_t / 0.35, 0.0, 1.0) * clampf((DUR - _t) / 0.6, 0.0, 1.0)
+	var a := clampf(_t / 0.35, 0.0, 1.0) * clampf((_dur - _t) / 0.6, 0.0, 1.0)
 	if a <= 0.0:
 		return
 	var w := size.x
@@ -75,3 +82,10 @@ func _draw() -> void:
 				rw = FontBold.get_string_size(lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, rfs).x
 			draw_string_outline(FontBold, Vector2((w - rw) * 0.5, cy + 66 + i * 34), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, rfs, 6, Color(0, 0, 0, 0.6 * a))
 			draw_string(FontBold, Vector2((w - rw) * 0.5, cy + 66 + i * 34), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, rfs, Color(1.0, 0.92, 0.8, 0.95 * a))
+	if _story != "":
+		var nl := 0 if _rule == "" else _rule.split("\n").size()
+		var sy := cy + 66 + nl * 34 + 30
+		var sa := clampf((_t - 0.7) / 0.6, 0.0, 1.0) * a
+		var txt := "“" + _story + "”"
+		draw_multiline_string_outline(Font600, Vector2(50, sy), txt, HORIZONTAL_ALIGNMENT_CENTER, w - 100.0, 23, -1, 6, Color(0, 0, 0, 0.6 * sa))
+		draw_multiline_string(Font600, Vector2(50, sy), txt, HORIZONTAL_ALIGNMENT_CENTER, w - 100.0, 23, -1, Color(1.0, 0.85, 0.62, sa))

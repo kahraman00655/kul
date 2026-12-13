@@ -1,41 +1,33 @@
 extends Control
-## Final sahnesi: ateşin doğuş hikâyesi. Tamamen kodla çizilir.
-## Sahneler sırayla oynar; dokunmak bir sonraki sahneye geçirir. Sonunda `finished` verir.
+## Final: "Uzun Gece"nin sırrı. Kaynak bir ateş değil, eski güneşin soğumuş kalbi.
+## Her Uzun Gece'de bir kıvılcım yola çıkar ve güneş olur. Bu kez o kıvılcım sensin.
+## Dokunmak bir sonraki sahneye geçirir. Sonunda `finished` verir.
 
 signal finished
 
-const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
-const Font600 := preload("res://fonts/Outfit_600SemiBold.ttf")
+const Cine := preload("res://scripts/cine.gd")
 
 ## [başlangıç saniyesi, metin]
 const SCENES := [
-	[0.0, "Çok eskiden dünya karanlık ve soğuktu."],
-	[6.0, "Bir gece gökyüzü yarıldı."],
-	[10.5, "Yaşlı meşe tutuştu. İlk ateş doğdu."],
-	[16.5, "Rüzgâr kıvılcımlarını dünyanın dört bir yanına savurdu."],
-	[22.5, "Her kıvılcım, karanlıkta yolunu arayan bir ateş oldu. Sen de onlardan biriydin."],
-	[29.0, "Ormanları, çölleri, karlı dağları aştın."],
-	[34.0, "Ve sonunda eve döndün."],
-	[41.0, ""],
+	[0.0, "Kaynak'a ulaştın.\nAma Kaynak bir ateş değildi."],
+	[6.0, "Kaynak, eski güneşin soğumuş kalbiydi.\nSon kıvılcımı çoktan tükenmişti."],
+	[12.0, "Harabedeki duvarı hatırladın:\nher Uzun Gece'de bir kıvılcım yola çıkar..."],
+	[18.0, "...ve güneş olur."],
+	[24.5, "Köyde ocaklar birer birer yandı.\nNine gökyüzüne baktı ve gülümsedi."],
+	[31.0, "Soğuk eriyip gitti. O da bir zamanlar yola çıkmış,\nama korkup geri dönmüş bir kıvılcımdı."],
+	[37.5, ""],
 ]
-const END_T := 41.0
+const END_T := 37.5
 
 var view := Vector2(720, 1280)
 var flame_col := Color(1.0, 0.55, 0.2)
 var _t := -1.2          # baştaki karartma
 var _done := false
-var _sparks: Array[Vector4] = []   # x, y, vx, vy
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 42
-	for i in 70:
-		var a := rng.randf_range(-PI * 0.95, -PI * 0.05)
-		var sp := rng.randf_range(60.0, 260.0)
-		_sparks.append(Vector4(0, 0, cos(a) * sp, sin(a) * sp))
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -46,7 +38,6 @@ func _gui_input(event: InputEvent) -> void:
 	if _t >= END_T + 1.0:
 		_finish()
 		return
-	# Bir sonraki sahneye atla
 	for sc: Array in SCENES:
 		if float(sc[0]) > _t + 0.3:
 			_t = float(sc[0])
@@ -76,172 +67,182 @@ func _scene_index() -> int:
 func _draw() -> void:
 	var w := view.x
 	var h := view.y
-	var gy := h * 0.72
-	# Başta oyundan karanlığa geçiş
 	if _t < 0.0:
 		draw_rect(Rect2(Vector2.ZERO, view), Color(0, 0, 0, clampf(1.0 + _t / 1.2, 0.0, 1.0)))
 		return
 	var si := _scene_index()
-	var local := _t - float(SCENES[si][0])
-	# Gökyüzü: son sahnelerde şafak
-	var dawn := clampf((_t - 34.0) / 6.0, 0.0, 1.0)
-	var top := Color(0.01, 0.012, 0.03).lerp(Color(0.35, 0.18, 0.3), dawn)
-	var bot := Color(0.03, 0.035, 0.06).lerp(Color(1.0, 0.55, 0.25), dawn)
-	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, gy), Vector2(0, gy)]),
-		PackedColorArray([top, top, bot, bot]))
-	# Güneş doğuşu
-	if dawn > 0.0:
-		var sun := Vector2(w * 0.5, gy + 60.0 - dawn * 170.0)
-		for i in 6:
-			draw_circle(sun, 70.0 + i * 40.0, Color(1.0, 0.7, 0.35, 0.06 * dawn))
-		draw_circle(sun, 64.0, Color(1.0, 0.85, 0.55, dawn))
-	# Yıldızlar (ilk sahneler)
-	if dawn < 1.0:
-		for i in 60:
-			var sx := fposmod(i * 137.5, w)
-			var sy := fposmod(i * 91.3, gy * 0.8)
-			draw_rect(Rect2(sx, sy, 2, 2), Color(1, 1, 1, (0.35 + 0.3 * sin(_t * 2.0 + i)) * (1.0 - dawn)))
-	# Ay (ilk sahneler)
-	if si <= 1:
-		var mp := Vector2(w * 0.78, h * 0.3)
-		for i in 4:
-			draw_circle(mp, 50.0 + i * 30.0, Color(0.8, 0.85, 1.0, 0.03))
-		draw_circle(mp, 42.0, Color(0.85, 0.9, 1.0, 0.85))
-	# Zemin ve tepeler
-	var hill := Color(0.04, 0.04, 0.06).lerp(Color(0.14, 0.07, 0.07), dawn)
-	var pts := PackedVector2Array()
-	for i in 25:
-		var x := w * i / 24.0
-		pts.append(Vector2(x, gy - 40.0 - 30.0 * sin(i * 0.9) - 20.0 * sin(i * 2.3)))
-	pts.append(Vector2(w, h))
-	pts.append(Vector2(0, h))
-	draw_colored_polygon(pts, hill)
-
-	var tree := Vector2(w * 0.5, gy - 30.0)
+	var lt: float = _t - float(SCENES[si][0])
+	var nxt: float = float(SCENES[si + 1][0]) if si + 1 < SCENES.size() else END_T + 99.0
+	var slen: float = nxt - float(SCENES[si][0])
 	match si:
-		0:
-			_draw_tree(tree, 0.0)
-			_draw_rain(0.6)
-		1:
-			_draw_tree(tree, 0.0)
-			_draw_rain(0.6)
-			# Yıldırım
-			if local > 0.8 and local < 2.2:
-				var f := 1.0 - (local - 0.8) / 1.4
-				draw_rect(Rect2(Vector2.ZERO, view), Color(1, 1, 1, 0.55 * f * f))
-				_draw_bolt(Vector2(w * 0.42, 0), tree + Vector2(0, -230), f)
+		0, 1:
+			_core(w, h, si, lt)
 		2:
-			_draw_tree(tree, clampf(local / 2.0, 0.0, 1.0))
+			_wall(w, h, lt)
 		3:
-			_draw_tree(tree, 1.0)
-			_draw_sparks(tree + Vector2(0, -200), local, 1.0)
+			_ignite(w, h, lt)
 		4:
-			_draw_tree(tree, clampf(1.0 - local / 5.0, 0.25, 1.0))
-			_draw_sparks(tree + Vector2(0, -200), local + 6.0, 0.5)
-			# Bir kıvılcım öne çıkar: oyuncu
-			var p := tree + Vector2(-60.0 - local * 40.0, -260.0 + sin(local * 2.0) * 30.0)
-			_draw_small_flame(p, 1.0 + 0.2 * sin(local * 9.0))
+			_dawn_village(w, h, lt)
 		5:
-			# Yolculuk: kıvılcım soldan sağa, arkada siluetler kayar
-			for k in 5:
-				var bx := fposmod(k * 190.0 - local * 160.0, w + 200.0) - 100.0
-				draw_colored_polygon(PackedVector2Array([Vector2(bx - 50, gy - 40), Vector2(bx, gy - 170 - k % 2 * 60), Vector2(bx + 50, gy - 40)]), Color(0.05, 0.05, 0.08))
-			_draw_small_flame(Vector2(w * 0.35 + local * 30.0, gy - 220.0 + sin(local * 3.0) * 40.0), 1.0)
+			_cold_melts(w, h, lt)
 		_:
-			# Eve dönüş: büyük ocak tutuşur, şafak söker
-			var grow := clampf(local / 3.0, 0.0, 1.0)
-			_draw_hearth(Vector2(w * 0.5, gy - 10.0), grow)
-			if local < 3.0:
-				var p := Vector2(w * 0.5, gy - 260.0 + local * 70.0)
-				_draw_small_flame(p, 1.0)
-	# Hikâye metni
+			_end(w, h, lt)
+	var fade := clampf(1.0 - lt / 0.6, 0.0, 1.0)
+	if si == 3:
+		fade = 0.0  # tutuşma sahnesi beyaz parlamayla açılır
+	if fade > 0.0:
+		draw_rect(Rect2(0, 0, w, h), Color(0, 0, 0, fade))
+	Cine.frame(self, w, h, 1.0 if si < 6 else 0.0)
 	var text: String = SCENES[si][1]
 	if text != "":
-		var a := clampf(local / 0.8, 0.0, 1.0)
-		draw_multiline_string(Font600, Vector2(50, h * 0.18), tr(text), HORIZONTAL_ALIGNMENT_CENTER, w - 100.0, 36, -1, Color(1.0, 0.92, 0.8, a))
-	if _t >= END_T:
-		var a2 := clampf((_t - END_T) / 1.0, 0.0, 1.0)
-		draw_string(FontBold, Vector2(0, h * 0.2), tr("ASHBOUND"), HORIZONTAL_ALIGNMENT_CENTER, w, 96, Color(1.0, 0.92, 0.8, a2))
-		draw_string(Font600, Vector2(0, h * 0.2 + 70.0), tr("Ateş eve döndü"), HORIZONTAL_ALIGNMENT_CENTER, w, 38, Color(1.0, 0.8, 0.55, a2))
-		if _t > END_T + 1.0:
-			draw_string(Font600, Vector2(0, h * 0.9), tr("Devam etmek için dokun"), HORIZONTAL_ALIGNMENT_CENTER, w, 28, Color(1, 1, 1, 0.5 + 0.3 * sin(_t * 3.0)))
-	elif _t > 1.0:
-		draw_string(Font600, Vector2(0, h - 40.0), tr("Dokun: sonraki"), HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(1, 1, 1, 0.3))
+		var ta := clampf((lt - 0.5) / 1.4, 0.0, 1.0) * clampf((slen - lt) / 0.5, 0.0, 1.0)
+		Cine.story_text(self, tr(text), w, h - 250.0, 31, ta)
+		if _t > 1.0:
+			draw_string(Cine.Font600, Vector2(0, h - 34.0), tr("Dokun: devam"), HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(1, 1, 1, 0.3))
 
 
-func _draw_tree(base: Vector2, burn: float) -> void:
-	var trunk := Color(0.11, 0.08, 0.07).lerp(Color(0.25, 0.1, 0.05), burn)
-	draw_line(base, base + Vector2(0, -170), trunk, 26.0)
-	var branches := [[Vector2(0, -120), Vector2(-90, -210)], [Vector2(0, -140), Vector2(100, -230)], [Vector2(0, -170), Vector2(-30, -280)], [Vector2(-50, -170), Vector2(-140, -220)], [Vector2(55, -190), Vector2(140, -260)]]
-	for b: Array in branches:
-		draw_line(base + b[0], base + b[1], trunk, 12.0)
-	var crown := [Vector2(-90, -230), Vector2(100, -250), Vector2(-20, -290), Vector2(-140, -230), Vector2(140, -270), Vector2(30, -250)]
-	for c: Vector2 in crown:
-		draw_circle(base + c, 60.0, Color(0.09, 0.1, 0.12).lerp(Color(0.2, 0.08, 0.04), burn))
-	if burn > 0.0:
-		for i in 6:
-			draw_circle(base + Vector2(0, -220), (260.0 - i * 35.0) * burn, Color(1.0, 0.45, 0.12, 0.05 * burn))
-		for c: Vector2 in crown:
-			var fh := (70.0 + 20.0 * sin(_t * 9.0 + c.x)) * burn
-			_flame_shape(base + c + Vector2(0, -10), 34.0 * burn, fh, Color(1.0, 0.4, 0.1, 0.9 * burn))
-			_flame_shape(base + c + Vector2(0, 0), 20.0 * burn, fh * 0.6, Color(1.0, 0.8, 0.35, burn))
+func _night_sky(w: float, h: float, drift: float) -> void:
+	Cine.grad(self, Rect2(0, 0, w, h), Color(0.02, 0.015, 0.03), Color(0.12, 0.04, 0.05))
+	for i in 60:
+		var sx := fposmod(i * 137.5 - drift, w)
+		var sy := fposmod(i * 91.3, h * 0.55)
+		draw_rect(Rect2(sx, sy, 2, 2), Color(1, 1, 1, 0.25 + 0.25 * sin(_t * 2.0 + i)))
 
 
-func _draw_rain(a: float) -> void:
-	for i in 90:
-		var x := fposmod(i * 53.0 - _t * 120.0, view.x + 40.0)
-		var y := fposmod(i * 97.0 + _t * 700.0, view.y)
-		draw_line(Vector2(x, y), Vector2(x - 6, y + 22), Color(0.6, 0.7, 0.9, 0.25 * a), 1.5)
+## Kaynak: kraterin ortasında dev, soğumuş bir küre. İçinde zayıf, kalp gibi atan kırmızılık.
+func _core(w: float, h: float, si: int, lt: float) -> void:
+	_night_sky(w, h, _t * 4.0)
+	var zoom := 1.0 if si == 0 else 1.0 + 0.25 * clampf(lt / 5.0, 0.0, 1.0)
+	var c := Vector2(w * 0.5, h * 0.5)
+	draw_set_transform(c * (1.0 - zoom), 0.0, Vector2(zoom, zoom))
+	var beat := 0.4 + 0.6 * pow(maxf(0.0, sin(_t * 2.2)), 8.0)
+	var r := 190.0
+	Cine.glow(self, c, r * 2.0, Color(0.9, 0.15, 0.1, 0.25 * beat))
+	draw_circle(c, r, Color(0.09, 0.07, 0.08))
+	draw_circle(c + Vector2(-30, -30), r * 0.8, Color(0.12, 0.09, 0.1))
+	# Çatlaklar: içten sızan sönük kırmızı
+	var cracks := [[Vector2(-120, -40), Vector2(-60, -10), Vector2(-20, -60), Vector2(30, -30)], [Vector2(40, 60), Vector2(90, 20), Vector2(140, 50)], [Vector2(-80, 90), Vector2(-20, 70), Vector2(10, 120)]]
+	for cr: Array in cracks:
+		var pts := PackedVector2Array()
+		for q: Vector2 in cr:
+			pts.append(c + q)
+		draw_polyline(pts, Color(1.0, 0.3, 0.15, 0.25 + 0.5 * beat), 3.0, true)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# Krater kenarları
+	Cine.ridge(self, w, h * 0.82, 120.0, 4.0, Color(0.05, 0.03, 0.04), h)
+	# Kıvılcım yaklaşır
+	var k := clampf(_t / 12.0, 0.0, 1.0)
+	var p := Vector2(w * 0.15, h * 0.72).lerp(Vector2(w * 0.32, h * 0.62), k) + Vector2(0, sin(_t * 2.0) * 14.0)
+	Cine.ember(self, p, 0.8, _t, flame_col)
+	Cine.flakes(self, w, h, _t, 40, Color(1.0, 0.5, 0.3, 0.35), -30.0, 10.0, 2.0)
 
 
-func _draw_bolt(from: Vector2, to: Vector2, f: float) -> void:
-	var pts := PackedVector2Array([from])
-	var steps := 9
-	for i in range(1, steps):
-		var k := float(i) / steps
-		var p := from.lerp(to, k)
-		p.x += sin(i * 12.9) * 40.0
-		pts.append(p)
-	pts.append(to)
-	draw_polyline(pts, Color(0.85, 0.9, 1.0, f), 10.0)
-	draw_polyline(pts, Color(1, 1, 1, f), 4.0)
+## Harabedeki duvar: yüzlerce küçük alev çizimi, her biri bir Uzun Gece
+func _wall(w: float, h: float, lt: float) -> void:
+	Cine.grad(self, Rect2(0, 0, w, h), Color(0.09, 0.07, 0.07), Color(0.04, 0.03, 0.035))
+	for row in 9:
+		for col in 6:
+			var idx := row * 6 + col
+			var appear := clampf((lt * 9.0 - idx * 0.16), 0.0, 1.0)
+			if appear <= 0.0:
+				continue
+			var p := Vector2(80.0 + col * 112.0 + (row % 2) * 30.0, 170.0 + row * 95.0)
+			draw_rect(Rect2(p.x - 40.0, p.y - 46.0, 80.0, 86.0), Color(0.12, 0.1, 0.1, appear))
+			Cine.flame(self, p + Vector2(0, 26), 12.0, 30.0, Color(0.75, 0.45, 0.25, 0.7 * appear), 0.0)
+			# Her çizimin altında küçük bir güneş
+			draw_arc(p + Vector2(0, -32), 7.0, 0.0, TAU, 12, Color(0.8, 0.6, 0.35, 0.5 * appear), 2.0)
+	# Son boşluk: senin yerin
+	var mine := Vector2(80.0 + 5 * 112.0 + 30.0, 170.0 + 8 * 95.0)
+	var ma := clampf((lt - 3.0) / 1.0, 0.0, 1.0)
+	if ma > 0.0:
+		Cine.glow(self, mine, 120.0, Color(1.0, 0.6, 0.25, 0.6 * ma))
+		Cine.ember(self, mine + Vector2(0, 20), 0.6, _t, flame_col)
 
 
-func _draw_sparks(origin: Vector2, t: float, a: float) -> void:
-	for s in _sparks:
-		var p := origin + Vector2(s.z, s.w) * t + Vector2(0, 18.0 * t * t)
-		if p.y > view.y * 0.72:
-			continue
-		draw_circle(p, 3.0, Color(1.0, 0.6 + 0.3 * sin(t * 5.0 + s.z), 0.2, a * clampf(1.0 - t / 9.0, 0.2, 1.0)))
+## Kıvılcım kalbe girer: beyaz parlama, kalp tutuşur, güneş doğar
+func _ignite(w: float, h: float, lt: float) -> void:
+	var c := Vector2(w * 0.5, h * 0.45)
+	var k := clampf((lt - 1.4) / 2.5, 0.0, 1.0)
+	var sky_top := Color(0.02, 0.015, 0.03).lerp(Color(0.35, 0.2, 0.35), k)
+	var sky_bot := Color(0.12, 0.04, 0.05).lerp(Color(1.0, 0.6, 0.3), k)
+	Cine.grad(self, Rect2(0, 0, w, h), sky_top, sky_bot)
+	var r := lerpf(170.0, 150.0, k)
+	if k <= 0.0:
+		draw_circle(c, r, Color(0.09, 0.07, 0.08))
+		var e := clampf(lt / 1.4, 0.0, 1.0)
+		var p := Vector2(w * 0.3, h * 0.6).lerp(c, e * e)
+		Cine.ember(self, p, 0.8 * (1.0 - e * 0.5), _t, flame_col)
+	else:
+		# Işınlar
+		for i in 16:
+			var a := i * TAU / 16.0 + _t * 0.15
+			var len := (260.0 + 90.0 * sin(_t * 3.0 + i)) * k
+			draw_line(c + Vector2(cos(a), sin(a)) * r, c + Vector2(cos(a), sin(a)) * (r + len), Color(1.0, 0.85, 0.5, 0.35 * k), 6.0)
+		Cine.glow(self, c, 520.0 * k, Color(1.0, 0.7, 0.3, 0.8 * k))
+		draw_circle(c, r, Color(0.09, 0.07, 0.08).lerp(Color(1.0, 0.82, 0.45), k))
+		draw_circle(c, r * 0.7, Color(1.0, 0.95, 0.75, k))
+	Cine.ridge(self, w, h * 0.82, 120.0, 4.0, Color(0.05, 0.03, 0.04).lerp(Color(0.3, 0.14, 0.12), k), h)
+	# Parlama
+	var flash := clampf(1.0 - absf(lt - 1.5) / 0.6, 0.0, 1.0)
+	if flash > 0.0:
+		draw_rect(Rect2(0, 0, w, h), Color(1.0, 0.97, 0.9, flash))
 
 
-func _draw_small_flame(p: Vector2, s: float) -> void:
-	draw_circle(p, 40.0 * s, Color(flame_col, 0.12))
-	_flame_shape(p, 16.0 * s, 32.0 * s, Color(flame_col, 0.95))
-	_flame_shape(p + Vector2(0, 8), 8.0 * s, 16.0 * s, Color(1.0, 0.95, 0.8, 1.0))
+## Şafak: köyde pencereler birer birer yanar, önde Nine gökyüzüne bakar
+func _dawn_village(w: float, h: float, lt: float) -> void:
+	var k := clampf(lt / 4.0, 0.0, 1.0)
+	Cine.grad(self, Rect2(0, 0, w, h * 0.62), Color(0.25, 0.15, 0.3).lerp(Color(0.4, 0.5, 0.75), k), Color(1.0, 0.55, 0.3).lerp(Color(1.0, 0.8, 0.55), k))
+	var sun := Vector2(w * 0.5, h * 0.5 - k * 140.0)
+	Cine.glow(self, sun, 380.0, Color(1.0, 0.7, 0.35, 0.6))
+	draw_circle(sun, 90.0, Color(1.0, 0.88, 0.55))
+	Cine.ridge(self, w, h * 0.56, 120.0, 1.0, Color(0.45, 0.28, 0.35), h)
+	Cine.ridge(self, w, h * 0.62, 80.0, 3.0, Color(0.32, 0.2, 0.26), h)
+	Cine.forest(self, w, h * 0.66, 0.9, Color(0.2, 0.12, 0.16), 2.0, 0.0, 0.6 * (1.0 - k))
+	Cine.grad(self, Rect2(0, h * 0.66, w, h * 0.34), Color(0.75, 0.68, 0.7).lerp(Color(0.45, 0.32, 0.25), k), Color(0.25, 0.18, 0.18))
+	var xs := [0.14, 0.33, 0.52, 0.71, 0.88]
+	var ys := [0.73, 0.70, 0.74, 0.71, 0.75]
+	var sc := [0.85, 0.75, 1.0, 0.8, 0.9]
+	for i in xs.size():
+		var on: float = clampf((lt - 0.8 - [2, 0, 4, 1, 3][i] * 0.5) / 0.4, 0.0, 1.0)
+		Cine.house(self, Vector2(w * float(xs[i]), h * float(ys[i])), float(sc[i]), Color(0.32, 0.2, 0.18), on, _t + i)
+	Cine.grandma(self, Vector2(w * 0.24, h * 0.9), 1.3, Color(0.1, 0.06, 0.06), 0.6)
+	# Erirken düşen son kar taneleri
+	Cine.flakes(self, w, h, _t, int(50 * (1.0 - k)), Color(1, 1, 1, 0.6 * (1.0 - k)), 60.0, -20.0, 2.4)
 
 
-func _draw_hearth(base: Vector2, grow: float) -> void:
-	for i in 9:
-		draw_circle(base + Vector2(-120 + i * 30, 6), 16.0, Color(0.12, 0.1, 0.1))
-	for i in 7:
-		draw_circle(base + Vector2(0, -120), (340.0 - i * 45.0) * grow, Color(1.0, 0.5, 0.15, 0.06 * grow))
-	var fh := (200.0 + 20.0 * sin(_t * 7.0)) * grow
-	_flame_shape(base, 110.0 * grow, fh, Color(1.0, 0.35, 0.08, 0.95))
-	_flame_shape(base + Vector2(0, 10), 70.0 * grow, fh * 0.7, Color(1.0, 0.68, 0.2, 0.95))
-	_flame_shape(base + Vector2(0, 16), 34.0 * grow, fh * 0.4, Color(1.0, 0.95, 0.8, 1.0))
+## Soğuk: güneş ışığında eriyen karanlık bir siluet; içinden küçük bir kıvılcım çıkar
+func _cold_melts(w: float, h: float, lt: float) -> void:
+	Cine.grad(self, Rect2(0, 0, w, h), Color(0.35, 0.45, 0.7), Color(1.0, 0.78, 0.55))
+	Cine.glow(self, Vector2(w * 0.5, h * 0.18), 400.0, Color(1.0, 0.85, 0.55, 0.6))
+	Cine.ridge(self, w, h * 0.7, 100.0, 6.0, Color(0.5, 0.35, 0.38), h)
+	var melt := clampf(lt / 4.5, 0.0, 1.0)
+	var c := Vector2(w * 0.5, h * 0.55)
+	# Karanlık siluet: parçalara ayrılarak dağılır
+	for i in 40:
+		var a := i * 2.399
+		var rr := 30.0 + fposmod(i * 37.0, 120.0)
+		var base := c + Vector2(cos(a) * rr * 0.7, sin(a) * rr - 40.0)
+		var drift := Vector2(sin(i * 1.7) * 160.0, -200.0 - fposmod(i * 53.0, 150.0)) * melt
+		draw_circle(base + drift, (26.0 - fposmod(i * 7.0, 14.0)) * (1.0 - melt), Color(0.05, 0.05, 0.1, 0.85 * (1.0 - melt)))
+	# İçinden çıkan küçük, sönük kıvılcım: barışır, yükselir
+	var sa := clampf((lt - 2.0) / 2.0, 0.0, 1.0)
+	if sa > 0.0:
+		Cine.ember(self, c + Vector2(0, -60.0 - sa * 80.0), 0.45 * sa, _t, Color(0.7, 0.75, 1.0))
 
 
-## Taban noktası `base` olan damla biçimli alev
-func _flame_shape(base: Vector2, w: float, h: float, col: Color) -> void:
-	if w < 1.0 or h < 1.0:
-		return
-	var pts := PackedVector2Array()
-	for i in 24:
-		var t := TAU * float(i) / 24.0
-		var x := w * sin(t) * sin(t * 0.5)
-		var y := -h * 0.5 * cos(t)
-		var k := (h * 0.5 - y) / h
-		x += sin(_t * 6.0 + base.x) * w * 0.25 * k * k
-		pts.append(base + Vector2(x, y - h * 0.5))
-	draw_colored_polygon(pts, col)
+func _end(w: float, h: float, lt: float) -> void:
+	Cine.grad(self, Rect2(0, 0, w, h), Color(0.2, 0.12, 0.22), Color(1.0, 0.6, 0.32))
+	var sun := Vector2(w * 0.5, h * 0.62)
+	Cine.glow(self, sun, 480.0, Color(1.0, 0.75, 0.4, 0.7))
+	draw_circle(sun, 110.0, Color(1.0, 0.9, 0.62))
+	Cine.ridge(self, w, h * 0.76, 120.0, 2.0, Color(0.28, 0.13, 0.16), h)
+	var a := clampf(lt / 1.0, 0.0, 1.0)
+	var fs := 100
+	var tw := Cine.FontBold.get_string_size("ASHBOUND", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var tp := Vector2((w - tw) * 0.5, h * 0.22)
+	draw_string_outline(Cine.FontBold, tp, "ASHBOUND", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 12, Color(0, 0, 0, 0.35 * a))
+	draw_string(Cine.FontBold, tp, "ASHBOUND", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.95, 0.85, a))
+	Cine.story_text(self, tr("Güneş sensin."), w, h * 0.22 + 70.0, 40, clampf((lt - 0.8) / 1.0, 0.0, 1.0), Color(1.0, 0.92, 0.75))
+	Cine.story_text(self, tr("Ama bir gün Uzun Gece yine gelecek..."), w, h * 0.22 + 140.0, 26, clampf((lt - 2.2) / 1.0, 0.0, 1.0), Color(0.35, 0.12, 0.12))
+	if lt > 1.0:
+		draw_string(Cine.Font600, Vector2(0, h * 0.92), tr("Devam etmek için dokun"), HORIZONTAL_ALIGNMENT_CENTER, w, 28, Color(1, 1, 1, 0.55 + 0.3 * sin(_t * 3.0)))
