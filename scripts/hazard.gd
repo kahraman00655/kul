@@ -86,11 +86,14 @@ func setup_cold(y: float) -> void:
 ## Ateş bu bölgenin içinde mi? (global x/y, dünya koordinatı)
 func contains(p: Vector2) -> bool:
 	if kind == Kind.LEDGE:
-		return p.x > position.x and p.x < position.x + width and absf(p.y - position.y) < 30.0
+		return p.x > position.x and p.x < position.x + width and absf(p.y - position.y) < 22.0
+	# Adil çarpışma: zarar veren engellerin çarpışma alanı çizimden biraz küçük
 	if kind == Kind.ICICLE:
-		return not used and _t > ICICLE_WARN and absf(p.x - position.x) < radius + 14.0 and absf(p.y - (position.y - 30.0)) < 52.0
-	if kind == Kind.COLD or kind == Kind.MOTH or kind == Kind.GAS:
+		return not used and _t > ICICLE_WARN and absf(p.x - position.x) < radius + 6.0 and absf(p.y - (position.y - 30.0)) < 42.0
+	if kind == Kind.GAS:
 		return not used and p.distance_to(position) < radius + 18.0
+	if kind == Kind.COLD or kind == Kind.MOTH:
+		return not used and p.distance_to(position) < radius + 8.0
 	return p.x > position.x and p.x < position.x + width and p.y > top - 40.0 and p.y < bottom
 
 

@@ -760,4 +760,8 @@ const DICT := {
 	"Güneş Ocağı'na son birkaç adım kaldı. Sakın sönme.": "Tinggal beberapa langkah ke Sumber. Jangan padam.",
 	"Güneş parçası! Eski güneşten kopmuş bir parça.\nHer bölümde 3 tane var, topla.": "Pecahan matahari! Sepotong matahari lama.\nAda 3 di tiap level, kumpulkan.",
 	"Patlama! +%d": "Ledakan! +%d",
+	"Skor %d": "Skor %d",
+	"Hasar: %d (en fazla 1)": "Kena: %d (maks 1)",
+	"Açıldı: Bölüm %s": "Terbuka: Level %s",
+	"Yeni dünya açıldı: %s": "Dunia baru terbuka: %s",
 }

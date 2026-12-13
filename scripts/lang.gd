@@ -762,6 +762,10 @@ const EN := {
 	"Güneş Ocağı'na son birkaç adım kaldı. Sakın sönme.": "Only a few steps left to the Source. Don't go out.",
 	"Güneş parçası! Eski güneşten kopmuş bir parça.\nHer bölümde 3 tane var, topla.": "Sun shard! A piece broken off the old sun.\nThere are 3 in every level, collect them.",
 	"Patlama! +%d": "Burst! +%d",
+	"Skor %d": "Score %d",
+	"Hasar: %d (en fazla 1)": "Hits: %d (max 1)",
+	"Açıldı: Bölüm %s": "Unlocked: Level %s",
+	"Yeni dünya açıldı: %s": "New world unlocked: %s",
 }
 
 

@@ -104,9 +104,11 @@ const HOLD_DELAY := 0.14          # bu süreden uzun basış = "basılı tutma"
 const HOLD_THRUST := 1950.0       # basılı tutarken yukarı itiş
 const HOLD_WOBBLE := 1100.0       # basılı tutarken yana savrulma (kontrol zorlaşır)
 const MAX_RISE := 840.0
+const MAX_FALL := 900.0           # düşüş hız sınırı: tepki verecek zaman kalsın
+const APEX_HANG := 0.6            # tepe noktasında yerçekimi çarpanı (havada kısa süzülme)
 const CENTER_PULL := 3.0          # ateşi yatayda merkeze çeken yay
 const X_DAMP := 1.6
-const HOLD_SWAY := 0.12           # basılı tutma salınımının gücü (eski rastgele savrulmaya yakın)
+const HOLD_SWAY := 0.0            # basılı tutma salınımının gücü (eski rastgele savrulmaya yakın)
 const PHYS_STEP := 1.0 / 120.0    # hareket fiziği en fazla bu kadarlık adımlarla
 ## Zemin (1.35): soğuk toprak ateşi anında söndürmez. Değince alev seker, ısı kaybeder,
 ## kısa süre korunur. Yalnızca ısı biterse söner: ölüm her zaman görünür bir sebebe bağlı.
@@ -431,6 +433,8 @@ const RUN_GOALS := [
 	{"stat": "meters", "name": "m", "t": []},
 ]
 var run_goal := {}
+var _goal_last := -1
+var _goal_show := 0.0
 var run_goal_done := false
 const FEVER_COMBO := 10
 ## İlk tur: oyuncu ilk 30 saniyede bir "vay" anı yaşasın
@@ -1966,7 +1970,17 @@ func _update_atmosphere(delta: float) -> void:
 	if night_event != "" and state == State.PLAYING:
 		parts.append(tr(NIGHT_EVENTS[night_event]["name"]))
 	if state == State.PLAYING and not run_goal_done and not run_goal.is_empty():
-		parts.append(_run_goal_text())
+		# Görev yazısı kart kapanınca 3 sn, sonra yalnızca ilerleme olunca 2.5 sn görünür
+		var gv := _run_goal_value()
+		if world_card != null and world_card.visible:
+			_goal_show = 3.0
+		else:
+			if gv != _goal_last:
+				_goal_show = maxf(_goal_show, 2.5)
+			_goal_show -= delta
+			if _goal_show > 0.0:
+				parts.append(_run_goal_text())
+		_goal_last = gv
 	if fever_t > 0.0 and state == State.PLAYING:
 		parts.append(tr("Alev seli %d") % int(ceilf(fever_t)))
 	elif resin_timer > 0.0 and state == State.PLAYING:
@@ -2479,6 +2493,9 @@ func _autoplay_step() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		Analytics.end_session()
+		# Uygulama arka plana giderse ya da kapanırsa tur içinde kazanılan Kor kaybolmasın
+		if progress != null and not autoplay:
+			progress.save()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		pressing = false
 		if crashlog != null:
@@ -2744,8 +2761,9 @@ func _update_play(delta: float) -> void:
 			# Nefes anı: alev ekranın ortasında süzülür
 			vel.y = lerpf(vel.y, (view.y * 0.45 + sin(run_seconds * 3.0) * 12.0 - fire.position.y) * 3.0, minf(1.0, dt * 6.0))
 		else:
-			vel.y += GRAVITY * dt
-		vel.y = maxf(vel.y, -MAX_RISE)
+			var g := GRAVITY * (APEX_HANG if (hold <= 0.0 and absf(vel.y) < 150.0) else 1.0)
+			vel.y += g * dt
+		vel.y = clampf(vel.y, -MAX_RISE, MAX_FALL)
 		vel.x += ((fire_home_x - fire.position.x) * CENTER_PULL - vel.x * X_DAMP) * dt
 		fire.position += vel * dt
 		fire.position.x = clampf(fire.position.x, 50.0, view.x - 50.0)
@@ -3462,6 +3480,8 @@ func _pick_run_goal() -> void:
 		var ts: Array = g["t"]
 		target = int(ts[randi() % ts.size()])
 	run_goal = {"stat": g["stat"], "name": g["name"], "target": target}
+	_goal_show = 3.0
+	_goal_last = -1
 
 
 func _run_goal_value() -> int:
@@ -3863,9 +3883,17 @@ func _update_powerups(delta: float) -> void:
 # ---------------------------------------------------------------- efektler
 
 func _popup(pos: Vector2, text: String, col: Color) -> void:
+	# Yazı alevi ve önündeki engelleri kapatmasın: alevin üstüne, kenara itilir; en fazla 3 yazı
+	var live := get_tree().get_nodes_in_group("popup")
+	if live.size() >= 3:
+		(live[0] as Node).queue_free()
+	if fire != null and absf(pos.y - fire.position.y) < 150.0 and absf(pos.x - fire.position.x) < 260.0:
+		pos.y = maxf(fire.position.y - 190.0 - 46.0 * live.size(), 230.0)
+		pos.x = clampf(fire.position.x - 60.0, 40.0, view.x - 300.0)
 	var l := Label.new()
+	l.add_to_group("popup")
 	l.text = text
-	l.add_theme_font_size_override("font_size", 34)
+	l.add_theme_font_size_override("font_size", 28)
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	l.add_theme_constant_override("outline_size", 6)
@@ -4053,7 +4081,7 @@ func _check_segment_hits() -> void:
 		var px: float = p["x"]
 		var top: float = p["gap_y"] - p["gap"] * 0.5
 		var bot: float = p["gap_y"] + p["gap"] * 0.5
-		if absf(fx - px) < hw and (fy < top + 14.0 or fy > bot - 14.0) and gate_iframe <= 0.0:
+		if absf(fx - px) < hw and (fy < top + 6.0 or fy > bot - 6.0) and gate_iframe <= 0.0:
 			p["hit"] = true
 			gate_iframe = GATE_IFRAME
 			temp -= GATE_HIT
@@ -4061,7 +4089,7 @@ func _check_segment_hits() -> void:
 			_hurt("rock")
 			seg_chain = 0
 			# Kaya seni boşluğa doğru geri iter
-			vel.y = 520.0 if fy < top + 14.0 else -620.0
+			vel.y = 520.0 if fy < top + 6.0 else -620.0
 			shake = maxf(shake, 0.5)
 			hud.flash = maxf(hud.flash, 0.7)
 			_popup(fire.position + Vector2(-60, -110), "-%d°" % int(GATE_HIT), Color(1.0, 0.6, 0.5))
@@ -4203,6 +4231,17 @@ func _complete_level() -> void:
 	ui_layer.add_child(ui)
 	ui.setup(Levels.title(level_g), int(progress.level_stars[level_g]), mask, int(res[1]), level_shards, level_hits,
 		tr(str(level_info["outro"])) if str(level_info["outro"]) != "" else "", level_g + 1 < Levels.COUNT)
+	var lscore := _score()
+	var prev_best: int = progress.level_score(level_g, lscore)
+	var unlock := ""
+	if bool(res[2]) and level_g + 1 < Levels.COUNT:
+		if (level_g + 1) % Levels.PER_WORLD == 0:
+			var nw := Levels.world_of(level_g + 1)
+			unlock = tr("Yeni dünya açıldı: %s") % tr(str(backdrop.THEMES[clampi(nw, 0, backdrop.THEMES.size() - 1)]["name"]))
+		else:
+			unlock = tr("Açıldı: Bölüm %s") % Levels.title(level_g + 1)
+	ui.set_result(lscore, prev_best, unlock)
+	progress.save()
 	level_end_ui = ui
 	ui.next_pressed.connect(func() -> void:
 		_close_level_end()
