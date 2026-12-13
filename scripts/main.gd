@@ -2141,6 +2141,10 @@ func _tutorial(key: String, text: String) -> void:
 func _show_banner(text: String) -> void:
 	# Aynı anda tek yazı: biri ekrandayken yenisi sıraya girer (en yenisi kalır)
 	var now := Time.get_ticks_msec() / 1000.0
+	# Dünya/bölüm kartı ekrandayken yazı üstüne binmesin: kart bitene kadar bekle
+	if world_card != null and world_card.visible:
+		var left: float = maxf(float(world_card._dur) - float(world_card._t), 0.0) + 0.1
+		_banner_until = maxf(_banner_until, now + left)
 	if now < _banner_until and banner_label.text != text:
 		if _banner_next == "":
 			get_tree().create_timer(_banner_until - now + 0.05, true, false, true).timeout.connect(func() -> void:
@@ -4144,6 +4148,9 @@ func _update_level() -> void:
 
 
 func _complete_level() -> void:
+	# Bir bölüm bitiren oyuncu kontrolleri öğrenmiştir: ipuçları bir daha çıkmaz
+	if not progress.tutorial_done:
+		progress.tutorial_done = true
 	var mask := 1
 	if level_shards >= Levels.SHARDS:
 		mask |= 2
