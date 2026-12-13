@@ -14,7 +14,7 @@ const RULES := {
 	"Bozkır": "Dünya kuralı: esintiler daha sık",
 	"Çöl": "Dünya kuralı: sıcak hava dalgaları seni ısıtır",
 	"Bataklık": "Dünya kuralı: sis ve gaz kabarcıkları",
-	"Karlı Dağ": "Dünya kuralı: ateş daha hızlı soğur",
+	"Karlı Dağ": "Dünya kuralı: ateş hızlı soğur, sıcak kaynakları bul",
 	"Harabe": "Dünya kuralı: taşlar düşüyor",
 	"Güneş Ocağı": "Dünya kuralı: nadir yakıtlar bol",
 }

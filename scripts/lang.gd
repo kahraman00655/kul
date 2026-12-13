@@ -479,7 +479,7 @@ const EN := {
 	"Dünya kuralı: esintiler daha sık": "World rule: gusts come more often",
 	"Dünya kuralı: sıcak hava dalgaları seni ısıtır": "World rule: heat waves keep you warm",
 	"Dünya kuralı: sis ve gaz kabarcıkları": "World rule: fog and gas bubbles",
-	"Dünya kuralı: ateş daha hızlı soğur": "World rule: your fire cools faster",
+	"Dünya kuralı: ateş hızlı soğur, sıcak kaynakları bul": "World rule: you cool fast, find the hot springs",
 	"Dünya kuralı: taşlar düşüyor": "World rule: falling stones",
 	"Dünya kuralı: nadir yakıtlar bol": "World rule: rare fuel is plentiful",
 	"Düşen taş! İşaretin altından çekil": "Falling stone! Move away from the mark",
@@ -766,6 +766,14 @@ const EN := {
 	"Hasar: %d (en fazla 1)": "Hits: %d (max 1)",
 	"Açıldı: Bölüm %s": "Unlocked: Level %s",
 	"Yeni dünya açıldı: %s": "New world unlocked: %s",
+	"Hedef: sona ulaş · 3 güneş parçası · %s": "Goal: reach the end · 3 sun shards · %s",
+	"%d kor tozu topla": "Collect %d embers",
+	"%d'lik akış zinciri yap": "Make a %d ember chain",
+	"Hiç hasar alma": "Take no damage",
+	"Kor tozu %d/%d": "Embers %d/%d",
+	"En uzun akış %d/%d": "Longest chain %d/%d",
+	"Bütün parçalar!": "All shards!",
+	"Sıcak su kaynağı! Buharın içinden geç, ısın": "Hot spring! Fly through the steam to warm up",
 }
 
 

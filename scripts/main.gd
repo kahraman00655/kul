@@ -170,6 +170,7 @@ var combo_timer := 0.0   # seri bu süre dolmadan sürdürülmeli
 var best_combo := 0
 var icicle_announced := false
 var thermal_announced := false
+var spring_announced := false
 var gas_announced := false
 var lantern_announced := false
 var dash_announced := false
@@ -305,6 +306,9 @@ var level_len := 500.0
 var level_info: Dictionary = {}
 var level_seg_i := 0
 var level_hits := 0
+var level_embers := 0       # bölümde toplanan kor tozu
+var level_chain := 0        # bölümdeki en uzun kor tozu zinciri
+var level_goal3 := {}
 var level_shards := 0
 var level_shard_next := 0
 var level_end_ui: Control = null
@@ -2962,6 +2966,9 @@ func _update_embers(delta: float) -> void:
 			embers.burst(op, ORB_EMBERS)
 			ember_chain += ORB_EMBERS
 			ember_chain_t = 1.6
+			if level_mode:
+				level_embers += ORB_EMBERS
+				level_chain = maxi(level_chain, ember_chain)
 			temp = minf(temp_max, temp + EMBER_HEAT * ORB_EMBERS)
 			bonus += EMBER_SCORE * ORB_EMBERS * 2 * combo_mult()
 			shake = maxf(shake, 0.25)
@@ -2985,6 +2992,9 @@ func _update_embers(delta: float) -> void:
 			got += 1
 	if got > 0:
 		ember_chain += got
+		if level_mode:
+			level_embers += got
+			level_chain = maxi(level_chain, ember_chain)
 		ember_chain_t = 1.1
 		temp = minf(temp_max, temp + EMBER_HEAT * got)
 		bonus += EMBER_SCORE * got * combo_mult()
@@ -3275,6 +3285,12 @@ func _spawn_hazard(delta: float) -> void:
 		if not thermal_announced:
 			thermal_announced = true
 			_show_banner(tr("Sıcak hava akımı! İçinden geç, ısın ve yüksel"))
+	elif th_name == "Karlı Dağ" and randf() < 0.2:
+		# Gizli sıcak kaynak: Karlı Dağ'ın hızlı soğumasına karşı tek kurtuluş
+		h.setup_band(HazardScript.Kind.THERMAL, randf_range(120.0, 160.0), 170.0, ground_y)
+		if not spring_announced:
+			spring_announced = true
+			_show_banner(tr("Sıcak su kaynağı! Buharın içinden geç, ısın"))
 	elif (th_name == "Karlı Dağ" or th_name == "Harabe" or th_name == "Güneş Ocağı") and randf() < 0.3:
 		# Buz sarkıtı: alevin bulunduğu sütuna yakın bir yere düşer
 		h.position.x = fire_home_x + speed * (HazardScript.ICICLE_WARN + 0.35) * randf_range(0.7, 1.3) + randf_range(-60.0, 60.0)
@@ -4049,7 +4065,15 @@ func _check_segment_hits() -> void:
 		if fire.position.distance_to(sh["pos"]) < 58.0 * progress.reach_mult():
 			sh["got"] = true
 			level_shards += 1
-			_popup(sh["pos"] + Vector2(-60, -80), tr("Güneş parçası %d/%d") % [level_shards, Levels.SHARDS], Color(0.75, 0.9, 1.0))
+			if level_shards >= Levels.SHARDS:
+				# Üçüncü parça: gerçek bir başarı anı
+				_popup(sh["pos"] + Vector2(-90, -90), tr("Bütün parçalar!"), Color(1.0, 0.88, 0.45))
+				_burst(sh["pos"], Color(1.0, 0.85, 0.4, 1.0), 40, 380.0)
+				fire.pulse_ring(Color(1.0, 0.85, 0.45))
+				juice.flash(Color(1.0, 0.85, 0.5), 0.25, 0.3)
+				sfx.play("star", 0.0, 0.0)
+			else:
+				_popup(sh["pos"] + Vector2(-60, -80), tr("Güneş parçası %d/%d") % [level_shards, Levels.SHARDS], Color(0.75, 0.9, 1.0))
 			_burst(sh["pos"], Color(0.7, 0.85, 1.0, 1.0), 22, 260.0)
 			sfx.play("chime", -2.0, 0.0)
 			_vibrate(25)
@@ -4161,6 +4185,9 @@ func _setup_level(g: int) -> void:
 	level_hits = 0
 	level_shards = 0
 	level_shard_next = 0
+	level_embers = 0
+	level_chain = 0
+	level_goal3 = Levels.goal3(g)
 	cur_world = level_w
 	start_m = Levels.base_m(g)
 	meters = start_m
@@ -4176,20 +4203,64 @@ func _setup_level(g: int) -> void:
 	spirit_at = -1.0
 	_world_card_args = []
 	var wname := tr(str(backdrop.current()["name"])).to_upper()
-	var goal := tr("Hedef: sona ulaş · 3 güneş parçası · hasarsız")
+	var goal := tr("Hedef: sona ulaş · 3 güneş parçası · %s") % _goal3_text().to_lower()
 	world_card.show_world(wname, tr("Bölüm %s") % Levels.title(g), goal, WORLD_COLS[clampi(level_w, 0, 6)], tr(str(level_info["intro"])))
 	crashlog.note("bölüm " + Levels.title(g))
+
+
+## Üçüncü yıldız hedefinin yazısı ve tutup tutmadığı
+func _goal3_text() -> String:
+	var n := int(level_goal3.get("n", 1))
+	match str(level_goal3.get("kind", "hits")):
+		"collect":
+			return tr("%d kor tozu topla") % n
+		"flow":
+			return tr("%d'lik akış zinciri yap") % n
+		"nohit":
+			return tr("Hiç hasar alma")
+	return tr("Hasarsız")
+
+
+func _goal3_done() -> bool:
+	var n := int(level_goal3.get("n", 1))
+	match str(level_goal3.get("kind", "hits")):
+		"collect":
+			return level_embers >= n
+		"flow":
+			return level_chain >= n
+		"nohit":
+			return level_hits == 0
+	return level_hits <= 1
+
+
+func _goal3_result() -> String:
+	var n := int(level_goal3.get("n", 1))
+	match str(level_goal3.get("kind", "hits")):
+		"collect":
+			return tr("Kor tozu %d/%d") % [mini(level_embers, n), n]
+		"flow":
+			return tr("En uzun akış %d/%d") % [mini(level_chain, n), n]
+		"nohit":
+			return tr("Hiç hasar alma") if level_hits == 0 else tr("Hasar: %d") % level_hits
+	return tr("Hasarsız") if level_hits <= 1 else tr("Hasar: %d (en fazla 1)") % level_hits
 
 
 func _update_level() -> void:
 	if state != State.PLAYING:
 		return
 	var done := meters - start_m
-	# Hatıralar: bölümün %25, %55 ve %85'inde riskli bir yerde belirir
+	# Güneş parçaları: 1. kolay (alevin hizasında), 2. beceri ister (tavana yakın),
+	# 3. gizli ve riskli (zemine çok yakın, soğuk toprağın hemen üstünde)
 	var marks := [0.25, 0.55, 0.85]
 	if level_shard_next < marks.size() and done >= level_len * float(marks[level_shard_next]) - 14.0:
-		var hi := level_shard_next % 2 == 0
-		var y := 230.0 if hi else ground_y - 110.0
+		var y := 0.0
+		match level_shard_next:
+			0:
+				y = clampf(fire.position.y, 320.0, ground_y - 220.0)
+			1:
+				y = 215.0
+			_:
+				y = ground_y - 70.0
 		if seg_kind == "gates":
 			y = seg_gap_y
 		segments.add_shard(Vector2(view.x + 60.0, y))
@@ -4207,7 +4278,7 @@ func _complete_level() -> void:
 	var mask := 1
 	if level_shards >= Levels.SHARDS:
 		mask |= 2
-	if level_hits <= 1:
+	if _goal3_done():
 		mask |= 4
 	var res: Array = progress.finish_level(level_g, mask)
 	crashlog.note("bölüm bitti %s maske=%d" % [Levels.title(level_g), mask])
@@ -4241,6 +4312,7 @@ func _complete_level() -> void:
 		else:
 			unlock = tr("Açıldı: Bölüm %s") % Levels.title(level_g + 1)
 	ui.set_result(lscore, prev_best, unlock)
+	ui.set_goal3(_goal3_result(), _goal3_done())
 	progress.save()
 	level_end_ui = ui
 	ui.next_pressed.connect(func() -> void:

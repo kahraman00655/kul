@@ -20,7 +20,14 @@ var _outro := ""
 var _score := 0
 var _prev_best := 0
 var _unlock := ""
+var _g3_text := ""
+var _g3_ok := false
 var _t := 0.0
+
+
+func set_goal3(text: String, ok: bool) -> void:
+	_g3_text = text
+	_g3_ok = ok
 
 
 func set_result(score: int, prev_best: int, unlock: String) -> void:
@@ -150,7 +157,7 @@ func _draw() -> void:
 	var goals := [
 		[tr("Sona ulaştın"), true],
 		[tr("Güneş parçası %d/3") % _shards, _shards >= 3],
-		[tr("Hasarsız") if _hits <= 1 else tr("Hasar: %d (en fazla 1)") % _hits, _hits <= 1],
+		[_g3_text, _g3_ok] if _g3_text != "" else [tr("Hasarsız") if _hits <= 1 else tr("Hasar: %d (en fazla 1)") % _hits, _hits <= 1],
 	]
 	for i in goals.size():
 		var ok: bool = goals[i][1]

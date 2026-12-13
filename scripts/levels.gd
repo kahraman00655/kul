@@ -105,5 +105,22 @@ static func base_m(g: int) -> float:
 	return float(world_of(g)) * 300.0 + float(index_in_world(g)) * 50.0
 
 
+## Üçüncü yıldızın hedefi bölümden bölüme değişir:
+##   hits    : en fazla 1 hasar (varsayılan)
+##   collect : n kor tozu topla (her dünyanın 2. bölümü)
+##   flow    : n'lik kor tozu zinciri yap (4. bölüm)
+##   nohit   : hiç hasar alma (4. dünyadan sonra 3. bölüm)
+static func goal3(g: int) -> Dictionary:
+	var w := world_of(g)
+	var i := index_in_world(g)
+	if i == 1:
+		return {"kind": "collect", "n": 90 + w * 20}
+	if i == 3:
+		return {"kind": "flow", "n": 25 + w * 5}
+	if i == 2 and w >= 3:
+		return {"kind": "nohit", "n": 0}
+	return {"kind": "hits", "n": 1}
+
+
 static func title(g: int) -> String:
 	return "%d-%d" % [world_of(g) + 1, index_in_world(g) + 1]
