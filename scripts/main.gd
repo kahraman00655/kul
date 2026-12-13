@@ -170,6 +170,7 @@ var combo_timer := 0.0   # seri bu süre dolmadan sürdürülmeli
 var best_combo := 0
 var icicle_announced := false
 var thermal_announced := false
+var gust_announced := false
 var spring_announced := false
 var gas_announced := false
 var lantern_announced := false
@@ -564,7 +565,7 @@ func _ready() -> void:
 	hint_label = _make_label(28, HORIZONTAL_ALIGNMENT_CENTER)
 	hint_label.modulate = Color(1, 1, 1, 0.78)
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	banner_label = _make_label(40, HORIZONTAL_ALIGNMENT_CENTER)
+	banner_label = _make_label(32, HORIZONTAL_ALIGNMENT_CENTER)
 	banner_label.add_theme_font_override("font", FontBold)
 	banner_label.modulate.a = 0.0
 	banner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # uzun duyurular ekrandan taşmasın
@@ -2154,6 +2155,9 @@ func _tutorial(key: String, text: String) -> void:
 	# İlk tur sade: yalnızca temel dört ipucu. Gerisi sonraki turlarda yeri gelince
 	if int(progress.life["runs"]) == 0 and not key in ["tap", "hold", "cold", "dry"]:
 		return
+	# Yazı alanı boş değilse bu ipucu sonraki karelerde yeniden denenir
+	if Time.get_ticks_msec() / 1000.0 < _banner_until + 4.0:
+		return
 	tut_seen[key] = true
 	_show_banner(text)
 
@@ -2165,6 +2169,9 @@ func _show_banner(text: String) -> void:
 	if world_card != null and world_card.visible:
 		var left: float = maxf(float(world_card._dur) - float(world_card._t), 0.0) + 0.1
 		_banner_until = maxf(_banner_until, now + left)
+	# Ekranda tek yazı: bir yazıdan sonra 4 sn boyunca yenisi gösterilmez (sıraya girmez, düşer)
+	if now < _banner_until + 4.0 and now >= _banner_until and banner_label.text != text:
+		return
 	if now < _banner_until and banner_label.text != text:
 		if _banner_next == "":
 			get_tree().create_timer(_banner_until - now + 0.05, true, false, true).timeout.connect(func() -> void:
@@ -2174,15 +2181,15 @@ func _show_banner(text: String) -> void:
 					_show_banner(nx))
 		_banner_next = text
 		return
-	_banner_until = now + 3.2
+	_banner_until = now + 2.6
 	banner_label.text = text
 	if _banner_tw != null and _banner_tw.is_valid():
 		_banner_tw.kill()
 	var tw := create_tween()
 	_banner_tw = tw
 	tw.tween_property(banner_label, "modulate:a", 1.0, 0.3)
-	tw.tween_interval(2.6)
-	tw.tween_property(banner_label, "modulate:a", 0.0, 0.6)
+	tw.tween_interval(2.0)
+	tw.tween_property(banner_label, "modulate:a", 0.0, 0.5)
 
 
 func _update_tutorial(delta: float) -> void:
@@ -3174,7 +3181,7 @@ func _update_landmarks() -> void:
 		if not flag.passed and meters > flag.meters:
 			flag.passed = true
 			stats["record"] = true
-			_show_banner(tr("Rekor mesafeyi geçtin!"))
+			_popup(Vector2(view.x * 0.5 - 120.0, 250.0), tr("Rekor mesafeyi geçtin!"), Color(1.0, 0.85, 0.45))
 			_record_moment()
 			sfx.play("record", -2.0, 0.0)
 			_burst(fire.position, Color(1.0, 0.9, 0.4, 1.0), 40, 320.0)
@@ -3213,7 +3220,10 @@ func _update_gust(delta: float) -> Vector2:
 			gust_time = gust_len
 			gust_dir = 1.0 if randf() < 0.6 else -1.0
 			gust_timer = randf_range(9.0, 16.0) * lerpf(1.0, 0.7, _diff()) * biome_rules.gust_interval_mult()
-			_show_banner(tr("Rüzgâr aşağı bastırıyor!") if gust_dir > 0.0 else tr("Rüzgâr yukarı itiyor!"))
+			# Rüzgâr çizgileri zaten görünüyor: yazı yalnızca ilk esintide
+			if not gust_announced:
+				gust_announced = true
+				_show_banner(tr("Rüzgâr aşağı bastırıyor!") if gust_dir > 0.0 else tr("Rüzgâr yukarı itiyor!"))
 			crashlog.note("esinti %d" % int(gust_dir))
 		return Vector2.ZERO
 	gust_time -= delta
@@ -3995,6 +4005,7 @@ func _begin_segment() -> void:
 		"lanterns":
 			seg_lit0 = int(stats["lit"])
 			_show_banner(tr("Fenerleri yak!\nDeğdiğin her şey tutuşur, art arda yakarsan zincir"))
+			lantern_announced = true
 	sfx.play("world", -10.0, 0.1)
 
 
