@@ -643,4 +643,8 @@ const DICT := {
 	"Rekor! Durma!": "Rekord! Weiter so!",
 	"Bir daha deneyelim!": "Versuchen wir es nochmal!",
 	"Ruhunu seç: odun getirir, tehlikeyi haber verir, tur sonunda Kor katar.": "Wähle deinen Geist: Er holt Holz, warnt vor Gefahr und bringt nach jedem Lauf Glut.",
+	"Akış x%d!": "Fluss x%d!",
+	"Kaynağa ulaşırsak gece biter.": "Erreichen wir die Quelle, endet die Nacht.",
+	"Ben Eski Ateş'in kıvılcımıyım.": "Ich bin ein Funke des Alten Feuers.",
+	"Sönme, seni bekliyorum.": "Erlösch nicht, ich warte auf dich.",
 }

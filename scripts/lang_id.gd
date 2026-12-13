@@ -643,4 +643,8 @@ const DICT := {
 	"Rekor! Durma!": "Rekor! Terus!",
 	"Bir daha deneyelim!": "Ayo coba lagi!",
 	"Ruhunu seç: odun getirir, tehlikeyi haber verir, tur sonunda Kor katar.": "Pilih rohmu: ia membawa kayu, memperingatkan bahaya, dan menambah Bara setelah tiap lari.",
+	"Akış x%d!": "Aliran x%d!",
+	"Kaynağa ulaşırsak gece biter.": "Jika mencapai Sumber, malam berakhir.",
+	"Ben Eski Ateş'in kıvılcımıyım.": "Aku percikan dari Api Purba.",
+	"Sönme, seni bekliyorum.": "Jangan padam, aku menunggumu.",
 }

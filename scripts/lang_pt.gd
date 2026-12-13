@@ -643,4 +643,8 @@ const DICT := {
 	"Rekor! Durma!": "Recorde! Continue!",
 	"Bir daha deneyelim!": "Vamos tentar de novo!",
 	"Ruhunu seç: odun getirir, tehlikeyi haber verir, tur sonunda Kor katar.": "Escolha seu espírito: ele traz lenha, avisa do perigo e soma Brasas após cada partida.",
+	"Akış x%d!": "Fluxo x%d!",
+	"Kaynağa ulaşırsak gece biter.": "Se chegarmos à Fonte, a noite acaba.",
+	"Ben Eski Ateş'in kıvılcımıyım.": "Sou uma faísca do Fogo Antigo.",
+	"Sönme, seni bekliyorum.": "Não se apague, estou te esperando.",
 }

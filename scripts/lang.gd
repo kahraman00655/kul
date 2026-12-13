@@ -645,6 +645,10 @@ const EN := {
 	"Rekor! Durma!": "Record! Keep going!",
 	"Bir daha deneyelim!": "Let's try again!",
 	"Ruhunu seç: odun getirir, tehlikeyi haber verir, tur sonunda Kor katar.": "Pick your spirit: it fetches wood, warns of danger and adds Embers after each run.",
+	"Akış x%d!": "Flow x%d!",
+	"Kaynağa ulaşırsak gece biter.": "Reach the Source and the night ends.",
+	"Ben Eski Ateş'in kıvılcımıyım.": "I'm a spark of the Old Fire.",
+	"Sönme, seni bekliyorum.": "Don't go out, I'm waiting for you.",
 }
 
 

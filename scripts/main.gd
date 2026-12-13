@@ -32,6 +32,14 @@ const PerfectTap := preload("res://scripts/perfect_tap.gd")
 const RandomEvents := preload("res://scripts/random_events.gd")
 const CompanionScript := preload("res://scripts/companion.gd")
 const TitleScript := preload("res://scripts/title.gd")
+const EmbersScript := preload("res://scripts/embers.gd")
+## Kor tozları: odunların arasında akan küçük ışıklar (sürekli küçük ödül, akış hissi)
+const EMBER_HEAT := 0.6
+const EMBER_SCORE := 2
+const EMBER_START_M := 6.0
+## Toz zinciri sürdükçe hız biraz artar (akış hissi); zincir kopunca yavaşça normale döner
+const RUSH_PER := 0.012
+const RUSH_MAX := 0.18
 const IntroScript := preload("res://scripts/intro.gd")
 ## OYNA'dan sonra kısa nefes: soğuma ve engel yok, ilk dokunuşla ya da süre dolunca başlar
 const INTRO_GRACE := 2.2
@@ -93,7 +101,7 @@ const DRY_SCORE := 10
 const WET_COLD := 14.0
 const WET_SCORE := 30
 
-const SPEED_START := 240.0
+const SPEED_START := 270.0
 const SPEED_MAX := 500.0
 const PX_PER_METER := 50.0
 const HIT_DIST := 52.0
@@ -249,10 +257,14 @@ var ready_t := 0.0
 var title_logo: Control
 var launching := false
 var run_intro_t := 0.0
-var comp_fetch_cd := 6.0
-var comp_warn_cd := 0.0
-var comp_cold_cd := 0.0
 var comp_talk_t := 3.0
+var embers: EmbersScript
+var ember_timer := 1.0
+var ember_chain := 0
+var ember_chain_t := 0.0
+var rush := 0.0
+var _banner_until := 0.0
+var _banner_next := ""
 var woods: Array[WoodScript] = []
 var hazards: Array[HazardScript] = []
 var hazard_timer := 4.0
@@ -403,6 +415,8 @@ func _ready() -> void:
 	world.add_child(fire)
 	companion = CompanionScript.new()
 	world.add_child(companion)
+	embers = EmbersScript.new()
+	world.add_child(embers)
 	trial = TrialScript.new()
 	world.add_child(trial)
 	boss_fx = BossFx.new()
@@ -786,6 +800,8 @@ func _enter_ready() -> void:
 	launching = false
 	run_intro_t = 0.0
 	companion.reset_run()
+	embers.clear()
+	rush = 0.0
 	comp_talk_t = 2.5
 	score_label.text = ""
 
@@ -901,44 +917,6 @@ func _boss_attacks(delta: float) -> void:
 
 
 ## Kıvılcım yoldaşı: belli aralıklarla yakındaki bir odunu alevin yanına getirir
-## Yanındaki ruh: odun getirir, tehlikeyi haber verir, soğuyunca uyarır
-func _update_companion(delta: float) -> void:
-	if state != State.PLAYING or run_intro_t > 0.0 or autoplay:
-		return
-	comp_fetch_cd -= delta
-	comp_warn_cd -= delta
-	comp_cold_cd -= delta
-	if comp_warn_cd <= 0.0:
-		for h in hazards:
-			if h.has_meta("warned") or h.position.x > view.x + 60.0 or h.position.x < fire.position.x + 60.0:
-				continue
-			h.set_meta("warned", true)
-			companion.warn(h.position)
-			companion.say(tr("Dikkat!"), true)
-			comp_warn_cd = 5.0
-			break
-	if comp_cold_cd <= 0.0 and temp < temp_max * 0.25:
-		comp_cold_cd = 10.0
-		companion.react(2, 1.6)
-		companion.say(tr("Soğuyoruz! Odun bul!"), true)
-	if comp_fetch_cd <= 0.0 and not companion.busy():
-		var best_w: Node2D = null
-		var best_d := 430.0
-		for w in woods:
-			if w.has_meta("buddy") or w.position.x < fire.position.x + 40.0 or w.position.x > view.x - 20.0:
-				continue
-			var d := w.position.distance_to(fire.position)
-			if d < best_d:
-				best_d = d
-				best_w = w
-		if best_w != null and companion.fetch(best_w):
-			comp_fetch_cd = randf_range(8.0, 11.0)
-			if randf() < 0.4:
-				companion.say(tr("Odun getiriyorum!"))
-		else:
-			comp_fetch_cd = 1.0
-
-
 func _update_buddy(delta: float) -> void:
 	if buddy == null or not buddy.visible:
 		return
@@ -1077,9 +1055,10 @@ func _start() -> void:
 	hint_label.hide()
 	title_logo.hide()
 	companion.reset_run()
-	comp_fetch_cd = 7.0
-	comp_warn_cd = 1.0
-	comp_cold_cd = 4.0
+	embers.clear()
+	ember_timer = 0.8
+	ember_chain = 0
+	rush = 0.0
 	picker.hide()
 	var tw_s := create_tween()
 	tw_s.tween_property(fire, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -1228,8 +1207,6 @@ func _start() -> void:
 
 
 func _die() -> void:
-	companion.react(3, 4.0)
-	companion.say(tr("Bir daha deneyelim!"), true)
 	# Sönüş anı ağır çekim
 	if not autoplay:
 		Engine.time_scale = 0.3
@@ -1981,11 +1958,26 @@ func _quit_run() -> void:
 func _tutorial(key: String, text: String) -> void:
 	if progress.tutorial_done or tut_seen.has(key):
 		return
+	# İlk tur sade: yalnızca temel dört ipucu. Gerisi sonraki turlarda yeri gelince
+	if int(progress.life["runs"]) == 0 and not key in ["tap", "hold", "cold", "dry"]:
+		return
 	tut_seen[key] = true
 	_show_banner(text)
 
 
 func _show_banner(text: String) -> void:
+	# Aynı anda tek yazı: biri ekrandayken yenisi sıraya girer (en yenisi kalır)
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _banner_until and banner_label.text != text:
+		if _banner_next == "":
+			get_tree().create_timer(_banner_until - now + 0.05, true, false, true).timeout.connect(func() -> void:
+				var nx := _banner_next
+				_banner_next = ""
+				if nx != "" and state == State.PLAYING:
+					_show_banner(nx))
+		_banner_next = text
+		return
+	_banner_until = now + 3.2
 	banner_label.text = text
 	var tw := create_tween()
 	tw.tween_property(banner_label, "modulate:a", 1.0, 0.3)
@@ -2315,7 +2307,8 @@ func _process(delta: float) -> void:
 			comp_talk_t -= delta
 			if comp_talk_t <= 0.0 and not menu.is_open() and not launching:
 				comp_talk_t = randf_range(6.0, 9.0)
-				var lines := [tr("Hazır mısın?"), tr("Hadi, uçalım!"), tr("Bugün rekor günü!"), tr("Karanlık bekliyor...")]
+				comp_talk_t = randf_range(10.0, 14.0)
+				var lines := [tr("Kaynağa ulaşırsak gece biter."), tr("Ben Eski Ateş'in kıvılcımıyım."), tr("Sönme, seni bekliyorum.")]
 				companion.say(lines[randi() % lines.size()])
 				companion.react(1, 0.8)
 		State.PLAYING:
@@ -2357,7 +2350,7 @@ func _process(delta: float) -> void:
 	hud.level = fire.level
 	companion.target = fire.position
 	companion.on_menu = state == State.READY
-	companion.visible = state != State.DEAD or awaiting_revive or dead_time < 2.5
+	companion.visible = state == State.READY  # ruh artık turda değil, ana ekranın maskotu
 	# Ana menüde ısı çubuğu ve derece görünmez; sadece oyunda
 	hud.visible = state != State.READY
 	temp_label.visible = false  # derece artık enerji çubuğunun içinde
@@ -2597,7 +2590,8 @@ func _update_play(delta: float) -> void:
 				sfx.play("hiss", 0.0)
 				temp = 0.0
 
-	_scroll(delta, speed)
+	_update_embers(delta)
+	_scroll(delta, speed * (1.0 + rush))
 	_spawn(delta)
 	_spawn_hazard(delta)
 	_update_powerups(delta)
@@ -2620,7 +2614,6 @@ func _update_play(delta: float) -> void:
 	_update_run_goal()
 	_update_boss(delta)
 	_update_buddy(delta)
-	_update_companion(delta)
 	trail.feed(delta, fire.position)
 	if meters >= FINAL_M and not endless:
 		_start_finale()
@@ -2643,6 +2636,41 @@ func _update_play(delta: float) -> void:
 		_die()
 
 
+## Kor tozları: üretim, toplama, zincir ve hız akışı
+func _update_embers(delta: float) -> void:
+	ember_chain_t -= delta
+	if ember_chain_t <= 0.0 and ember_chain > 0:
+		ember_chain = 0
+	var want := clampf(ember_chain * RUSH_PER, 0.0, RUSH_MAX)
+	rush = lerpf(rush, want, minf(1.0, delta * (2.0 if want > rush else 0.8)))
+	if meters - start_m >= EMBER_START_M and run_intro_t <= 0.0 and boss_t <= 0.0:
+		ember_timer -= delta
+		if ember_timer <= 0.0:
+			ember_timer = randf_range(1.5, 2.6)
+			var n := randi_range(6, 10)
+			var y := clampf(fire.position.y + randf_range(-170.0, 170.0), 260.0, ground_y - 150.0)
+			embers.add_line(Vector2(view.x + 40.0, y), n, 40.0, randi() % 4, randf_range(50.0, 110.0))
+	var reach := HIT_DIST * 0.85 * progress.reach_mult() * (1.8 if (pw_time["magnet"] > 0.0 or fever_t > 0.0) else 1.0)
+	var got := 0
+	for i in range(embers.dots.size() - 1, -1, -1):
+		var p: Vector2 = embers.dots[i][0]
+		if p.distance_to(fire.position) < reach:
+			embers.pop(p)
+			embers.dots.remove_at(i)
+			got += 1
+	if got > 0:
+		ember_chain += got
+		ember_chain_t = 1.1
+		temp = minf(temp_max, temp + EMBER_HEAT * got)
+		bonus += EMBER_SCORE * got * combo_mult()
+		if combo_timer > 0.0:
+			combo_timer = maxf(combo_timer, 0.9)  # tozlar seriyi canlı tutar ama büyütmez
+		sfx.play_combo(clampi(2 + ember_chain % 12, 2, 13), -16.0)
+		if ember_chain > 0 and ember_chain % 20 == 0:
+			_popup(fire.position + Vector2(-80, -130), tr("Akış x%d!") % ember_chain, Color(1.0, 0.88, 0.5))
+			fire.pulse_ring(Color(1.0, 0.9, 0.55))
+
+
 func _scroll(delta: float, spd: float) -> void:
 	if state == State.PLAYING:
 		meters += spd * delta / PX_PER_METER
@@ -2650,6 +2678,8 @@ func _scroll(delta: float, spd: float) -> void:
 		backdrop.update_meters(fmod(meters, FINAL_M - 300.0) if endless else meters)
 	backdrop.scroll(spd * delta)
 	fg.scroll(spd * delta)
+	if embers != null:
+		embers.scroll(spd * delta)
 	if trail != null:
 		trail.shift(spd * delta)
 	for i in range(woods.size() - 1, -1, -1):
@@ -2801,8 +2831,6 @@ func _update_landmarks() -> void:
 			flag.passed = true
 			stats["record"] = true
 			_show_banner(tr("Rekor mesafeyi geçtin!"))
-			companion.react(4, 1.6)
-			companion.say(tr("Rekor! Durma!"), true)
 			_record_moment()
 			sfx.play("record", -2.0, 0.0)
 			_burst(fire.position, Color(1.0, 0.9, 0.4, 1.0), 40, 320.0)
@@ -3021,8 +3049,6 @@ func _collide() -> void:
 			_start_fever()
 		elif combo >= 5 and combo % 5 == 0:
 			_popup(fire.position + Vector2(-70, -150), tr("Seri x%d!") % mult, Color(1.0, 0.8, 0.35))
-			companion.react(1, 1.0)
-			companion.say(tr("Süper seri!"))
 			sfx.play("flare", -2.0, 0.0)
 		stats["fuel"] = int(stats["fuel"]) + 1
 		if w.wet and not wet_taken:
@@ -3425,8 +3451,6 @@ func _start_fever() -> void:
 	resin_timer = maxf(resin_timer, FEVER_TIME)
 	stats["fever"] = int(stats.get("fever", 0)) + 1
 	_show_banner(tr("ALEV SELİ!"))
-	companion.react(4, 1.5)
-	companion.say(tr("Yanıyoruz!"), true)
 	sfx.play("fever", -2.0, 0.0)
 	_burst(fire.position, Color(1.0, 0.95, 0.6, 1.0), 50, 380.0)
 	fire.pulse_ring(Color(1.0, 0.9, 0.5))
