@@ -761,6 +761,7 @@ const EN := {
 	"Soğuk son kez karşına çıktı. Ondan kaç!": "The Cold comes at you one last time. Escape it!",
 	"Güneş Ocağı'na son birkaç adım kaldı. Sakın sönme.": "Only a few steps left to the Source. Don't go out.",
 	"Güneş parçası! Eski güneşten kopmuş bir parça.\nHer bölümde 3 tane var, topla.": "Sun shard! A piece broken off the old sun.\nThere are 3 in every level, collect them.",
+	"Patlama! +%d": "Burst! +%d",
 }
 
 

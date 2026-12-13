@@ -759,4 +759,5 @@ const DICT := {
 	"Soğuk son kez karşına çıktı. Ondan kaç!": "O Frio aparece na sua frente pela última vez. Fuja dele!",
 	"Güneş Ocağı'na son birkaç adım kaldı. Sakın sönme.": "Faltam poucos passos até a Fonte. Não se apague.",
 	"Güneş parçası! Eski güneşten kopmuş bir parça.\nHer bölümde 3 tane var, topla.": "Fragmento de sol! Um pedaço do velho sol.\nHá 3 em cada fase, pegue-os.",
+	"Patlama! +%d": "Explosão! +%d",
 }

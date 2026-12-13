@@ -57,7 +57,8 @@ const PACE_EMBER := [1.0, 0.65, 1.0]
 const GOLD_SCORE := 10
 const WORLD_COLS := [Color(1.0, 0.72, 0.35), Color(1.0, 0.55, 0.3), Color(1.0, 0.82, 0.4), Color(0.6, 0.95, 0.5), Color(0.65, 0.85, 1.0), Color(0.8, 0.65, 1.0), Color(1.0, 0.95, 0.75)]
 ## Kor tozları: odunların arasında akan küçük ışıklar (sürekli küçük ödül, akış hissi)
-const EMBER_HEAT := 0.6
+const EMBER_HEAT := 0.45
+const ORB_EMBERS := 14          # kor yumağı patlayınca alınan kıvılcım
 const EMBER_SCORE := 2
 const EMBER_START_M := 6.0
 ## Toz zinciri sürdükçe hız biraz artar (akış hissi); zincir kopunca yavaşça normale döner
@@ -326,6 +327,7 @@ var ember_timer := 1.0
 var ember_chain := 0
 var ember_chain_t := 0.0
 var rush := 0.0
+var orb_timer := 5.0
 var _banner_until := 0.0
 var _banner_next := ""
 var woods: Array[WoodScript] = []
@@ -2921,10 +2923,33 @@ func _update_embers(delta: float) -> void:
 	if meters - start_m >= EMBER_START_M and run_intro_t <= 0.0 and boss_t <= 0.0:
 		ember_timer -= delta * float(PACE_EMBER[pace_phase])
 		if ember_timer <= 0.0:
-			ember_timer = randf_range(1.5, 2.6)
-			var n := randi_range(6, 10)
+			ember_timer = randf_range(0.9, 1.5)
+			var n := randi_range(8, 13)
 			var y := clampf(fire.position.y + randf_range(-170.0, 170.0), 260.0, ground_y - 150.0)
 			embers.add_line(Vector2(view.x + 40.0, y), n, 40.0, randi() % 4, randf_range(50.0, 110.0))
+	embers.target = fire.position
+	embers.rush = rush
+	embers.view = view
+	# Kor yumağı: birkaç saniyede bir parlayan top; dokununca patlar, kıvılcımlar aleve akar
+	if meters - start_m >= 20.0 and run_intro_t <= 0.0 and boss_t <= 0.0 and not (seg_kind == "gates" and pace_phase == 1):
+		orb_timer -= delta
+		if orb_timer <= 0.0:
+			orb_timer = randf_range(5.5, 8.5)
+			var oy := clampf(fire.position.y + randf_range(-220.0, 220.0), 280.0, ground_y - 170.0)
+			embers.add_orb(Vector2(view.x + 60.0, oy))
+	for i in range(embers.orbs.size() - 1, -1, -1):
+		var op: Vector2 = embers.orbs[i][0]
+		if op.distance_to(fire.position) < HIT_DIST * 1.25 * progress.reach_mult():
+			embers.orbs.remove_at(i)
+			embers.burst(op, ORB_EMBERS)
+			ember_chain += ORB_EMBERS
+			ember_chain_t = 1.6
+			temp = minf(temp_max, temp + EMBER_HEAT * ORB_EMBERS)
+			bonus += EMBER_SCORE * ORB_EMBERS * 2 * combo_mult()
+			shake = maxf(shake, 0.25)
+			fire.pulse_ring(Color(1.0, 0.8, 0.4))
+			sfx.play("star", -4.0, 0.0)
+			_popup(op + Vector2(-70, -90), tr("Patlama! +%d") % ORB_EMBERS, Color(1.0, 0.85, 0.45))
 	var reach := HIT_DIST * 0.85 * progress.reach_mult() * (1.8 if (pw_time["magnet"] > 0.0 or fever_t > 0.0) else 1.0)
 	var got := 0
 	for i in range(embers.dots.size() - 1, -1, -1):
@@ -2948,8 +2973,8 @@ func _update_embers(delta: float) -> void:
 		if combo_timer > 0.0:
 			combo_timer = maxf(combo_timer, 0.9)  # tozlar seriyi canlı tutar ama büyütmez
 		sfx.play_combo(clampi(2 + ember_chain % 12, 2, 13), -16.0)
-		if ember_chain > 0 and ember_chain % 20 == 0:
-			_popup(fire.position + Vector2(-80, -130), tr("Akış x%d!") % ember_chain, Color(1.0, 0.88, 0.5))
+		if ember_chain >= 10 and (ember_chain - got) / 10 != ember_chain / 10:
+			_popup(fire.position + Vector2(-80, -130), tr("Akış x%d!") % ((ember_chain / 10) * 10), Color(1.0, 0.88, 0.5))
 			fire.pulse_ring(Color(1.0, 0.9, 0.55))
 
 
