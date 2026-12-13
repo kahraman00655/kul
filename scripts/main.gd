@@ -53,7 +53,7 @@ const GATE_HEAT := 3.0
 const GATE_HIT := 12.0
 const GATE_IFRAME := 0.6
 const DIVE_SPEED := 980.0
-const PACE_EMBER := [1.0, 0.65, 1.0]
+const PACE_EMBER := [1.0, 0.0, 0.7]      # bölüm (halka, geçit, fırtına...) sırasında kor tozu yok: tek olay
 const GOLD_SCORE := 10
 const WORLD_COLS := [Color(1.0, 0.72, 0.35), Color(1.0, 0.55, 0.3), Color(1.0, 0.82, 0.4), Color(0.6, 0.95, 0.5), Color(0.65, 0.85, 1.0), Color(0.8, 0.65, 1.0), Color(1.0, 0.95, 0.75)]
 ## Kor tozları: odunların arasında akan küçük ışıklar (sürekli küçük ödül, akış hissi)
@@ -2918,9 +2918,9 @@ func _pace_hazard() -> float:
 			"storm":
 				return 1.6
 			"chase":
-				return 0.3
+				return 0.0
 			"lanterns":
-				return 0.5
+				return 0.0
 	return float(PACE_HAZARD[pace_phase])
 
 
@@ -2945,18 +2945,18 @@ func _update_embers(delta: float) -> void:
 	if meters - start_m >= EMBER_START_M and run_intro_t <= 0.0 and boss_t <= 0.0:
 		ember_timer -= delta * float(PACE_EMBER[pace_phase])
 		if ember_timer <= 0.0:
-			ember_timer = randf_range(0.9, 1.5)
-			var n := randi_range(8, 13)
+			ember_timer = randf_range(1.8, 2.8)
+			var n := randi_range(6, 9)
 			var y := clampf(fire.position.y + randf_range(-170.0, 170.0), 260.0, ground_y - 150.0)
 			embers.add_line(Vector2(view.x + 40.0, y), n, 40.0, randi() % 4, randf_range(50.0, 110.0))
 	embers.target = fire.position
 	embers.rush = rush
 	embers.view = view
 	# Kor yumağı: birkaç saniyede bir parlayan top; dokununca patlar, kıvılcımlar aleve akar
-	if meters - start_m >= 20.0 and run_intro_t <= 0.0 and boss_t <= 0.0 and not (seg_kind == "gates" and pace_phase == 1):
+	if meters - start_m >= 20.0 and run_intro_t <= 0.0 and boss_t <= 0.0 and pace_phase != 1 and hazards.size() == 0:
 		orb_timer -= delta
 		if orb_timer <= 0.0:
-			orb_timer = randf_range(5.5, 8.5)
+			orb_timer = randf_range(11.0, 16.0)
 			var oy := clampf(fire.position.y + randf_range(-220.0, 220.0), 280.0, ground_y - 170.0)
 			embers.add_orb(Vector2(view.x + 60.0, oy))
 	for i in range(embers.orbs.size() - 1, -1, -1):
@@ -3427,7 +3427,7 @@ func _update_beacons(delta: float) -> void:
 	light_chain_t -= delta
 	if light_chain_t <= 0.0:
 		light_chain = 0
-	if meters > BEACON_START_M:
+	if meters > BEACON_START_M and pace_phase != 1 and boss_t <= 0.0:
 		beacon_timer -= delta
 		if beacon_timer <= 0.0:
 			beacon_timer = randf_range(9.0, 16.0)
@@ -3829,21 +3829,17 @@ func _suck_into_fire(w: Node2D) -> void:
 ## Toplama hissi: sarsıntı, kıvılcım patlaması, alevin şişmesi, katmanlı ses
 func _pickup_feedback(pos: Vector2, heat_gain: float, pts: int, col: Color, kind: int) -> void:
 	var big := kind == WoodScript.Fuel.COAL or kind == WoodScript.Fuel.RESIN
-	shake = maxf(shake, 0.55 if big else 0.3)
+	if big:
+		shake = maxf(shake, 0.45)
+		fire.pulse_ring(Color(col.lightened(0.3), 1.0))
 	fire.do_flare()
 	fire.swell(1.0 if big else 0.6)
-	fire.pulse_ring(Color(col.lightened(0.3), 1.0))
-	hud.flash = 1.0
 	if big:
 		_hitstop(0.035)
 		juice.flash(Color(1.0, 0.75, 0.4), 0.12, 0.2)
 	_bump(score_label, 1.12)
-	_burst(pos, Color(col, 1.0), 48 if big else 30, 340.0 if big else 260.0)
-	_burst(fire.position, Color(1.0, 0.85, 0.5, 1.0), 16, 200.0)
-	var txt := "+%d°" % int(heat_gain)
-	if pts >= 20:
-		txt += "  +%d" % pts
-	_popup(pos, txt, Color(col.lightened(0.25), 1.0))
+	_burst(pos, Color(col, 1.0), 36 if big else 14, 300.0 if big else 200.0)
+	_popup(pos, "+%d°" % int(heat_gain), Color(col.lightened(0.25), 1.0))
 	sfx.play("pickup", -1.0 if big else -3.0)
 	sfx.play("flare", -6.0, 0.2)
 	if kind == WoodScript.Fuel.WET:
@@ -3857,7 +3853,7 @@ func _update_powerups(delta: float) -> void:
 	for k: String in pw_time.keys():
 		if float(pw_time[k]) > 0.0:
 			active = true
-	if meters > 8.0 and not active and powerups.is_empty():
+	if meters > 8.0 and not active and powerups.is_empty() and pace_phase != 1 and boss_t <= 0.0:
 		powerup_timer -= delta
 	if powerup_timer <= 0.0:
 		powerup_timer = randf_range(30.0, 45.0)
@@ -3901,7 +3897,7 @@ func _update_powerups(delta: float) -> void:
 func _popup(pos: Vector2, text: String, col: Color) -> void:
 	# Yazı alevi ve önündeki engelleri kapatmasın: alevin üstüne, kenara itilir; en fazla 3 yazı
 	var live := get_tree().get_nodes_in_group("popup")
-	if live.size() >= 3:
+	if live.size() >= 2:
 		(live[0] as Node).queue_free()
 	if fire != null and absf(pos.y - fire.position.y) < 150.0 and absf(pos.x - fire.position.x) < 260.0:
 		pos.y = maxf(fire.position.y - 190.0 - 46.0 * live.size(), 230.0)

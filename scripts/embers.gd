@@ -84,7 +84,7 @@ func _process(delta: float) -> void:
 		f[0] += f[1] * delta
 	flyers = flyers.filter(func(f: Array) -> bool: return f[2] < 1.4 and f[0].distance_to(target) > 26.0)
 	# Hız çizgileri: akış hızlandıkça ekranda rüzgâr çizgileri
-	if rush > 0.06 and randf() < rush * 3.0:
+	if rush > 0.14 and randf() < rush * 1.2:
 		_lines.append([Vector2(view.x + 20.0, randf_range(120.0, view.y - 200.0)), randf_range(60.0, 160.0) * (0.6 + rush * 3.0)])
 	queue_redraw()
 
