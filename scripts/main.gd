@@ -4136,6 +4136,8 @@ func _update_level() -> void:
 		if seg_kind == "gates":
 			y = seg_gap_y
 		segments.add_shard(Vector2(view.x + 60.0, y))
+		if level_g == 0 and level_shard_next == 0:
+			_show_banner(tr("Güneş parçası! Eski güneşten kopmuş bir parça.\nHer bölümde 3 tane var, topla."))
 		level_shard_next += 1
 	if done >= level_len and boss_t <= 0.0:
 		_complete_level()
