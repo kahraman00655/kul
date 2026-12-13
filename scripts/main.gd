@@ -38,8 +38,19 @@ const GroundGlowScript := preload("res://scripts/groundglow.gd")
 const JourneyScript := preload("res://scripts/journey.gd")
 ## Tempo ritmi (1.36): sakin -> yoğun -> ödül döngüsü. Engel sıklığı ve kor tozu buna göre değişir.
 ## Oyuncu sürekli aynı yoğunlukta değil; nefes, gerilim ve ödül anları sırayla gelir.
-const PACE_LEN := [8.0, 13.0, 5.0]        # saniye: sakin, yoğun, ödül
+const PACE_LEN := [7.0, 18.0, 5.0]        # saniye: sakin, bölüm, ödül
 const PACE_HAZARD := [0.45, 1.3, 0.0]     # engel sayacının akış hızı
+## Bölümler (1.37): yoğun evre her seferinde başka bir oyun biçimi olur.
+## Halkalar (nişan al, geç), geçit (boşluktan geç, dal), fırtına (engel yağmuru), kovalamaca.
+const SegmentsScript := preload("res://scripts/segments.gd")
+const SEG_KINDS := ["rings", "gates", "storm", "chase"]
+const RING_HEAT := 6.0
+const RING_SCORE := 12
+const GATE_SCORE := 15
+const GATE_HEAT := 3.0
+const GATE_HIT := 12.0
+const GATE_IFRAME := 0.6
+const DIVE_SPEED := 980.0
 const PACE_EMBER := [1.0, 0.65, 1.0]
 const GOLD_SCORE := 10
 const WORLD_COLS := [Color(1.0, 0.72, 0.35), Color(1.0, 0.55, 0.3), Color(1.0, 0.82, 0.4), Color(0.6, 0.95, 0.5), Color(0.65, 0.85, 1.0), Color(0.8, 0.65, 1.0), Color(1.0, 0.95, 0.75)]
@@ -279,6 +290,19 @@ var journey: Control
 var _upg_snap := {}
 var low_fx := false
 var _world_card_args: Array = []
+var segments: SegmentsScript
+var seg_kind := ""
+var seg_last := ""
+var seg_spawn := 0.0
+var seg_ring_i := 0
+var seg_gap_y := 600.0
+var seg_seen := 0
+var seg_good := 0
+var seg_chain := 0
+var gate_iframe := 0.0
+var dive_cd := 0.0
+var dive_t := 0.0
+var dive_told := false
 var _banner_tw: Tween
 var pace_phase := 0
 var pace_t := 0.0
@@ -444,6 +468,8 @@ func _ready() -> void:
 	world.add_child(companion)
 	embers = EmbersScript.new()
 	world.add_child(embers)
+	segments = SegmentsScript.new()
+	world.add_child(segments)
 	ground_glow = GroundGlowScript.new()
 	world.add_child(ground_glow)
 	world.move_child(ground_glow, 0)  # arka planın önünde, her şeyin arkasında
@@ -744,8 +770,11 @@ func _on_theme_changed(theme_name: String) -> void:
 	# Kart seçimi açılacaksa dünya kartı seçimden sonra gelir; üst üste binmesin
 	if card_ui == null and not (backdrop.theme_index != backdrop.FINAL_THEME and not finale_test and meters - start_m > 50.0):
 		_flush_world_card()
+	if seg_kind != "":
+		_end_segment()
 	pace_phase = 0
 	pace_t = 0.0
+	segments.tint = WORLD_COLS[clampi(ti, 0, 6)].lerp(Color(0.32, 0.28, 0.3), 0.72)
 	if progress.unlock_page(ti):
 		_popup(fire.position + Vector2(-120, -150), tr("Yeni günlük sayfası  +%d Kor") % ProgressScript.JOURNAL_KOR, Color(1.0, 0.85, 0.5))
 
@@ -849,6 +878,8 @@ func _enter_ready() -> void:
 	run_intro_t = 0.0
 	companion.reset_run()
 	embers.clear()
+	segments.clear()
+	seg_kind = ""
 	rush = 0.0
 	comp_talk_t = 2.5
 	score_label.text = ""
@@ -1114,6 +1145,13 @@ func _start() -> void:
 	pace_phase = 0
 	pace_t = 0.0
 	gold_got = 0
+	segments.clear()
+	seg_kind = ""
+	seg_last = ""
+	gate_iframe = 0.0
+	dive_cd = 0.0
+	dive_t = 0.0
+	segments.ground_y = ground_y
 	picker.hide()
 	var tw_s := create_tween()
 	tw_s.tween_property(fire, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -1361,6 +1399,8 @@ func _cause_text() -> String:
 			return tr("Güve ateşini söndürdü. İpucu: güveler senin yüksekliğine gelir, son anda yer değiştir.")
 		"ledge":
 			return tr("Dikenli dala çarptın. İpucu: dalların arasındaki boşluğu hedefle.")
+		"rock":
+			return tr("Kaya sütununa çarptın. İpucu: parlayan boşluğu hedefle, aşağı hızlı kaydırırsan dalarsın.")
 		"rain":
 			return tr("Yağmur seni söndürdü. İpucu: yağmurun altında oyalanma, hızla geç.")
 		"cold":
@@ -2221,10 +2261,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mm.position.x - _press_pos.x > 80.0 and Time.get_ticks_msec() - _press_ms < 350:
 			_swiped = true
 			_dash()
+		elif mm.position.y - _press_pos.y > 80.0 and Time.get_ticks_msec() - _press_ms < 350:
+			_swiped = true
+			_dive()
 		return
 	var key := event as InputEventKey
 	if key != null and key.keycode == KEY_D and key.pressed and not key.echo and state == State.PLAYING:
 		_dash()
+		return
+	if key != null and key.keycode == KEY_S and key.pressed and not key.echo and state == State.PLAYING:
+		_dive()
 		return
 	if key != null and key.keycode == KEY_SPACE and not key.echo:
 		if key.pressed:
@@ -2349,7 +2395,12 @@ func _autoplay_step() -> void:
 		State.PLAYING:
 			if randf() < 0.01 or (chase_t > 0.0 and fire.position.x < chase.edge_x + 90.0):
 				_dash()
-			if fire.position.y > view.y * 0.55 and vel.y > 0.0:
+			var ty := segments.next_target_y(fire.position.x)
+			if ty > 0.0:
+				if fire.position.y > ty + 20.0 and vel.y > -60.0:
+					_on_press()
+					_on_release()
+			elif fire.position.y > view.y * 0.55 and vel.y > 0.0:
 				_on_press()
 				_on_release()
 			# 2. turdan sonra 1000 m'ye kadar sönmez: temaların hepsi denenmiş olur
@@ -2481,6 +2532,9 @@ func _update_play(delta: float) -> void:
 	perfect.tick(delta)
 	run_seconds += delta
 	dash_cd = maxf(0.0, dash_cd - delta)
+	dive_cd = maxf(0.0, dive_cd - delta)
+	dive_t = maxf(0.0, dive_t - delta)
+	gate_iframe = maxf(0.0, gate_iframe - delta)
 	if not dash_announced and meters > 70.0:
 		dash_announced = true
 		_show_banner(tr("Yeni hamle: sağa hızlı kaydır, atıl!\nIsı harcar, kısa süre buzdan etkilenmezsin"))
@@ -2697,6 +2751,7 @@ func _update_play(delta: float) -> void:
 			crashlog.note("zemine değdi -%d" % int(cost))
 
 	_update_pace(delta)
+	_update_segment(delta)
 	_update_embers(delta)
 	_scroll(delta, speed * (1.0 + rush))
 	_spawn(delta)
@@ -2771,8 +2826,12 @@ func _update_pace(delta: float) -> void:
 	if pace_t < float(PACE_LEN[pace_phase]):
 		return
 	pace_t = 0.0
+	if pace_phase == 1:
+		_end_segment()
 	pace_phase = (pace_phase + 1) % 3
-	if pace_phase == 2:
+	if pace_phase == 1:
+		_begin_segment()
+	elif pace_phase == 2:
 		_spawn_gold_route()
 
 
@@ -2781,6 +2840,14 @@ func _pace_hazard() -> float:
 		return 0.0
 	if boss_t > 0.0 or trial.active or meters - start_m < HAZARD_START_M + 10.0:
 		return 1.0
+	if pace_phase == 1:
+		match seg_kind:
+			"rings", "gates":
+				return 0.0
+			"storm":
+				return 1.6
+			"chase":
+				return 0.3
 	return float(PACE_HAZARD[pace_phase])
 
 
@@ -2846,6 +2913,8 @@ func _scroll(delta: float, spd: float) -> void:
 	fg.scroll(spd * delta)
 	if embers != null:
 		embers.scroll(spd * delta)
+	if segments != null:
+		segments.scroll(spd * delta)
 	if trail != null:
 		trail.shift(spd * delta)
 	for i in range(woods.size() - 1, -1, -1):
@@ -2879,6 +2948,10 @@ func _scroll(delta: float, spd: float) -> void:
 func _spawn(delta: float) -> void:
 	spawn_timer -= delta
 	if spawn_timer > 0.0:
+		return
+	# Halka ve geçit bölümünde ısı halkalardan ve boşluklardaki odunlardan gelir
+	if seg_kind == "rings" or seg_kind == "gates":
+		spawn_timer = 0.5
 		return
 	spawn_timer = randf_range(1.85, 3.1) * (1.0 + 0.15 * _diff())
 	# Başlangıçta odun biraz daha sık gelir
@@ -3753,3 +3826,166 @@ func _vibrate(ms: int) -> void:
 		Input.vibrate_handheld(ms, 0.6)
 
 
+## Bölüm başlar: son bölüm tekrar etmez. İlk turda yalnızca halkalar ve fırtına (kolay)
+func _begin_segment() -> void:
+	var pool: Array = []
+	for k in SEG_KINDS:
+		if k == seg_last:
+			continue
+		if k == "chase" and (meters < CHASE_START_M or chase_t > 0.0 or chase_warn > 0.0):
+			continue
+		if k == "gates" and first_run:
+			continue
+		pool.append(k)
+	if pool.is_empty():
+		pool = ["rings"]
+	seg_kind = str(pool[randi() % pool.size()])
+	# Henüz görmediği bölümü öne al: ilk turlarda çeşit hemen hissedilsin
+	if seg_last == "" and not first_run:
+		seg_kind = "gates" if randf() < 0.5 else "rings"
+	seg_last = seg_kind
+	seg_seen = 0
+	seg_good = 0
+	seg_chain = 0
+	seg_ring_i = 0
+	seg_spawn = 0.4
+	seg_gap_y = clampf(fire.position.y, 320.0, ground_y - 260.0)
+	stats["segments"] = int(stats.get("segments", 0)) + 1
+	crashlog.note("bölüm " + seg_kind)
+	match seg_kind:
+		"rings":
+			_show_banner(tr("Ateş halkaları!\nOrtasından geç, ısın"))
+		"gates":
+			if not dive_told:
+				dive_told = true
+				_show_banner(tr("Dar geçit!\nBoşluktan geç. Aşağı hızlı kaydır: dalış"))
+			else:
+				_show_banner(tr("Dar geçit!\nParlayan boşluktan geç"))
+		"storm":
+			_show_banner(tr("Fırtına!\nEngeller sıklaşıyor, dayan"))
+		"chase":
+			chase_timer = 0.0
+	sfx.play("world", -10.0, 0.1)
+
+
+func _end_segment() -> void:
+	match seg_kind:
+		"rings":
+			if seg_seen > 0:
+				var all_hit := seg_good == seg_seen
+				var kor := 3 if all_hit else 0
+				progress.kor += kor
+				progress.kor_lifetime += kor
+				_popup(fire.position + Vector2(-110, -160), (tr("Tüm halkalar! +%d Kor") % kor) if all_hit else (tr("Halkalar %d/%d") % [seg_good, seg_seen]), Color(1.0, 0.85, 0.45))
+		"gates":
+			if seg_seen > 0:
+				_popup(fire.position + Vector2(-110, -160), tr("Geçit: %d/%d temiz") % [seg_good, seg_seen], Color(0.9, 0.85, 1.0))
+		"storm":
+			bonus += 40
+			_popup(fire.position + Vector2(-90, -160), tr("Fırtınayı atlattın +%d") % 40, Color(0.8, 0.9, 1.0))
+	seg_kind = ""
+
+
+func _update_segment(delta: float) -> void:
+	if segments == null:
+		return
+	# Halka ve geçitte kor tozu dizisi yok: ekran sade, hedef net
+	if seg_kind == "rings" or seg_kind == "gates":
+		ember_timer = maxf(ember_timer, 0.5)
+	# Üretim: bölüm sürerken (son 1.5 sn hariç, ekran temiz kapansın)
+	if pace_phase == 1 and pace_t < float(PACE_LEN[1]) - 1.5 and state == State.PLAYING:
+		seg_spawn -= delta
+		if seg_spawn <= 0.0:
+			match seg_kind:
+				"rings":
+					var y := view.y * 0.46 + sin(seg_ring_i * 0.85) * minf(260.0, ground_y * 0.22)
+					segments.add_ring(Vector2(view.x + 60.0, y))
+					seg_ring_i += 1
+					seg_spawn = 220.0 / maxf(speed, 1.0)
+					ember_timer = maxf(ember_timer, 1.0)
+				"gates":
+					var gap := lerpf(380.0, 290.0, _diff())
+					var shift := randf_range(-230.0, 230.0)
+					seg_gap_y = clampf(seg_gap_y + shift, 300.0, ground_y - 240.0)
+					segments.add_pillar(view.x + 80.0, seg_gap_y, gap)
+					if randf() < 0.55:
+						_add_wood(view.x + 80.0 + randf_range(170.0, 230.0), seg_gap_y + randf_range(-60.0, 60.0), _pick_fuel(view.x + 300.0))
+					seg_spawn = (470.0 + speed * 0.35) / maxf(speed, 1.0)
+					ember_timer = maxf(ember_timer, 1.0)
+				_:
+					seg_spawn = 99.0
+	_check_segment_hits()
+
+
+func _check_segment_hits() -> void:
+	var fx := fire.position.x
+	var fy := fire.position.y
+	for r in segments.rings:
+		if r["done"]:
+			continue
+		var c: Vector2 = r["pos"]
+		if c.x <= fx:
+			r["done"] = true
+			seg_seen += 1
+			if absf(fy - c.y) < SegmentsScript.RING_RY - 4.0:
+				r["hit"] = true
+				seg_good += 1
+				seg_chain += 1
+				temp = minf(temp + RING_HEAT, temp_max)
+				bonus += RING_SCORE * mini(seg_chain, 5) * combo_mult()
+				fire.swell(0.4)
+				_burst(c, Color(1.0, 0.8, 0.35, 0.95), 10 if low_fx else 18, 200.0)
+				sfx.play("chime", -6.0, 0.0)
+				if seg_chain >= 3:
+					_popup(c + Vector2(-30, -90), "x%d" % mini(seg_chain, 5), Color(1.0, 0.9, 0.5))
+				_vibrate(12)
+			else:
+				seg_chain = 0
+	var hw := SegmentsScript.PILLAR_W * 0.5 + 14.0
+	for p in segments.pillars:
+		if p["done"]:
+			continue
+		var px: float = p["x"]
+		var top: float = p["gap_y"] - p["gap"] * 0.5
+		var bot: float = p["gap_y"] + p["gap"] * 0.5
+		if absf(fx - px) < hw and (fy < top + 14.0 or fy > bot - 14.0) and gate_iframe <= 0.0:
+			p["hit"] = true
+			gate_iframe = GATE_IFRAME
+			temp -= GATE_HIT
+			world_hit = true
+			_hurt("rock")
+			seg_chain = 0
+			# Kaya seni boşluğa doğru geri iter
+			vel.y = 520.0 if fy < top + 14.0 else -620.0
+			shake = maxf(shake, 0.5)
+			hud.flash = maxf(hud.flash, 0.7)
+			_popup(fire.position + Vector2(-60, -110), "-%d°" % int(GATE_HIT), Color(1.0, 0.6, 0.5))
+			_burst(fire.position, Color(0.6, 0.55, 0.55, 0.8), 14, 220.0)
+			sfx.play("hiss", -4.0)
+			_vibrate(45)
+		elif px < fx - hw:
+			p["done"] = true
+			seg_seen += 1
+			if not p["hit"]:
+				seg_good += 1
+				seg_chain += 1
+				temp = minf(temp + GATE_HEAT, temp_max)
+				bonus += GATE_SCORE * mini(seg_chain, 5) * combo_mult()
+				sfx.play("chime", -9.0, 0.0)
+				if seg_chain >= 2:
+					_popup(Vector2(px - 20.0, p["gap_y"] - 60.0), tr("Temiz x%d") % mini(seg_chain, 5), Color(0.95, 0.9, 1.0))
+
+
+## Dalış: aşağı hızlı kaydır. Alev hızla aşağı iner (geçitlerde ve alçak odunlarda işe yarar)
+func _dive() -> void:
+	if dive_cd > 0.0 or paused or state != State.PLAYING:
+		return
+	dive_cd = 0.5
+	dive_t = 0.25
+	pressing = false
+	vel.y = DIVE_SPEED
+	fire.do_flare()
+	_burst(fire.position + Vector2(0, -20), Color(1.0, 0.7, 0.3, 0.9), 10 if low_fx else 16, 180.0)
+	sfx.play("flare", -6.0, 0.1)
+	_vibrate(15)
+	stats["dive"] = int(stats.get("dive", 0)) + 1

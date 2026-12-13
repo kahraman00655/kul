@@ -661,6 +661,16 @@ const EN := {
 	"Az efekt (eski telefonlar)": "Fewer effects (older phones)",
 	"Kaynağa yolculuk": "Journey to the Source",
 	"Güçlendin: %s": "Powered up: %s",
+	"Kaya sütununa çarptın. İpucu: parlayan boşluğu hedefle, aşağı hızlı kaydırırsan dalarsın.": "You hit a rock pillar. Tip: aim for the glowing gap, swipe down fast to dive.",
+	"Ateş halkaları!\nOrtasından geç, ısın": "Fire rings!\nFly through the middle to warm up",
+	"Dar geçit!\nBoşluktan geç. Aşağı hızlı kaydır: dalış": "Narrow pass!\nGo through the gap. Swipe down fast: dive",
+	"Dar geçit!\nParlayan boşluktan geç": "Narrow pass!\nGo through the glowing gap",
+	"Fırtına!\nEngeller sıklaşıyor, dayan": "Storm!\nHazards are coming faster, hold on",
+	"Tüm halkalar! +%d Kor": "All rings! +%d Embers",
+	"Halkalar %d/%d": "Rings %d/%d",
+	"Geçit: %d/%d temiz": "Pass: %d/%d clean",
+	"Fırtınayı atlattın +%d": "You weathered the storm +%d",
+	"Temiz x%d": "Clean x%d",
 }
 
 
