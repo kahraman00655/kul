@@ -33,6 +33,16 @@ const RandomEvents := preload("res://scripts/random_events.gd")
 const CompanionScript := preload("res://scripts/companion.gd")
 const TitleScript := preload("res://scripts/title.gd")
 const EmbersScript := preload("res://scripts/embers.gd")
+const WorldCardScript := preload("res://scripts/worldcard.gd")
+const GroundGlowScript := preload("res://scripts/groundglow.gd")
+const JourneyScript := preload("res://scripts/journey.gd")
+## Tempo ritmi (1.36): sakin -> yoğun -> ödül döngüsü. Engel sıklığı ve kor tozu buna göre değişir.
+## Oyuncu sürekli aynı yoğunlukta değil; nefes, gerilim ve ödül anları sırayla gelir.
+const PACE_LEN := [8.0, 13.0, 5.0]        # saniye: sakin, yoğun, ödül
+const PACE_HAZARD := [0.45, 1.3, 0.0]     # engel sayacının akış hızı
+const PACE_EMBER := [1.0, 0.65, 1.0]
+const GOLD_SCORE := 10
+const WORLD_COLS := [Color(1.0, 0.72, 0.35), Color(1.0, 0.55, 0.3), Color(1.0, 0.82, 0.4), Color(0.6, 0.95, 0.5), Color(0.65, 0.85, 1.0), Color(0.8, 0.65, 1.0), Color(1.0, 0.95, 0.75)]
 ## Kor tozları: odunların arasında akan küçük ışıklar (sürekli küçük ödül, akış hissi)
 const EMBER_HEAT := 0.6
 const EMBER_SCORE := 2
@@ -263,6 +273,16 @@ var launching := false
 var run_intro_t := 0.0
 var comp_talk_t := 3.0
 var embers: EmbersScript
+var world_card: Control
+var ground_glow: Node2D
+var journey: Control
+var _upg_snap := {}
+var low_fx := false
+var _world_card_args: Array = []
+var _banner_tw: Tween
+var pace_phase := 0
+var pace_t := 0.0
+var gold_got := 0
 var ember_timer := 1.0
 var ember_chain := 0
 var ember_chain_t := 0.0
@@ -424,6 +444,9 @@ func _ready() -> void:
 	world.add_child(companion)
 	embers = EmbersScript.new()
 	world.add_child(embers)
+	ground_glow = GroundGlowScript.new()
+	world.add_child(ground_glow)
+	world.move_child(ground_glow, 0)  # arka planın önünde, her şeyin arkasında
 	trial = TrialScript.new()
 	world.add_child(trial)
 	boss_fx = BossFx.new()
@@ -481,6 +504,12 @@ func _ready() -> void:
 	title_logo = TitleScript.new()
 	title_logo.sub = tr("SON KIVILCIM")
 	ui_layer.add_child(title_logo)
+	world_card = WorldCardScript.new()
+	ui_layer.add_child(world_card)
+	world_card.hide()
+	journey = JourneyScript.new()
+	journey.title = tr("Kaynağa yolculuk")
+	ui_layer.add_child(journey)
 	hint_label = _make_label(28, HORIZONTAL_ALIGNMENT_CENTER)
 	hint_label.modulate = Color(1, 1, 1, 0.78)
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -654,6 +683,12 @@ func _on_resize() -> void:
 	score_label.position.y = 92.0 + top_inset
 	center_label.position.y = view.y * 0.2
 	hint_label.position.y = view.y * 0.2 + 150.0
+	if world_card != null:
+		world_card.position = Vector2.ZERO
+		world_card.size = view
+	if journey != null:
+		journey.position = Vector2(0, view.y - 420.0)
+		journey.size = Vector2(view.x, 60)
 	if title_logo != null:
 		title_logo.position = Vector2(0, view.y * 0.2 - 90.0)
 		title_logo.size = Vector2(view.x, 230)
@@ -699,18 +734,20 @@ func _on_theme_changed(theme_name: String) -> void:
 		cur_world = backdrop.theme_index
 	if backdrop.theme_index != backdrop.FINAL_THEME and not finale_test and meters - start_m > 50.0:
 		_offer_cards.call_deferred()
-	banner_label.text = tr(theme_name)
-	if backdrop.theme_index == backdrop.FINAL_THEME:
-		banner_label.text = tr("Son bölüm: Kaynak\nİlk ateşin doğduğu yer. Dayan!")
 	bev_at = floorf(meters / backdrop.THEME_LENGTH) * backdrop.THEME_LENGTH + randf_range(90.0, 200.0)
-	if biome_rules.rule_text() != "":
-		banner_label.text += "\n" + tr(biome_rules.rule_text())
-	if progress.unlock_page(backdrop.theme_index):
-		banner_label.text += "\n" + tr("Yeni günlük sayfası  +%d Kor") % ProgressScript.JOURNAL_KOR
-	var tw := create_tween()
-	tw.tween_property(banner_label, "modulate:a", 1.0, 0.4)
-	tw.tween_interval(1.4)
-	tw.tween_property(banner_label, "modulate:a", 0.0, 0.8)
+	# Dünya geçiş anı: büyük ad, "Dünya 3/7", kural. Yeni dünya sakin tempoyla başlar.
+	var ti: int = backdrop.theme_index
+	var rule := tr(biome_rules.rule_text()) if biome_rules.rule_text() != "" else ""
+	if ti == backdrop.FINAL_THEME:
+		rule = tr("İlk ateşin doğduğu yer. Dayan!")
+	_world_card_args = [tr(theme_name).to_upper(), tr("Dünya %d/%d") % [ti + 1, 7], rule, WORLD_COLS[clampi(ti, 0, 6)]]
+	# Kart seçimi açılacaksa dünya kartı seçimden sonra gelir; üst üste binmesin
+	if card_ui == null and not (backdrop.theme_index != backdrop.FINAL_THEME and not finale_test and meters - start_m > 50.0):
+		_flush_world_card()
+	pace_phase = 0
+	pace_t = 0.0
+	if progress.unlock_page(ti):
+		_popup(fire.position + Vector2(-120, -150), tr("Yeni günlük sayfası  +%d Kor") % ProgressScript.JOURNAL_KOR, Color(1.0, 0.85, 0.5))
 
 
 # ---------------------------------------------------------------- durumlar
@@ -800,6 +837,10 @@ func _enter_ready() -> void:
 	center_label.hide()
 	title_logo.modulate.a = 1.0
 	title_logo.show()
+	journey.best_m = progress.best_m
+	journey.done = progress.finale_done
+	journey.modulate.a = 1.0
+	journey.visible = int(progress.life["runs"]) > 0
 	title_logo.play_in()
 	hint_label.modulate.a = 0.78
 	_refresh_ready_text()
@@ -1028,6 +1069,7 @@ func _launch() -> void:
 	companion.react(4, 0.8)
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(title_logo, "modulate:a", 0.0, 0.35)
+	tw.tween_property(journey, "modulate:a", 0.0, 0.3)
 	tw.tween_property(hint_label, "modulate:a", 0.0, 0.3)
 	tw.tween_property(fire, "scale", Vector2.ONE * READY_FIRE_SCALE * 1.3, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	fire.pulse_ring(Color(1.0, 0.85, 0.5))
@@ -1046,6 +1088,7 @@ func _start() -> void:
 	Engine.time_scale = 1.0
 	next_mile = 100.0
 	cards = {}
+	_world_card_args = []
 	breath_used = false
 	pass_xp_start = progress.pass_xp
 	boss_fx.reset()
@@ -1061,11 +1104,16 @@ func _start() -> void:
 	center_label.hide()
 	hint_label.hide()
 	title_logo.hide()
+	journey.hide()
 	companion.reset_run()
+	_show_upgrade_gain()
 	embers.clear()
 	ember_timer = 0.8
 	ember_chain = 0
 	rush = 0.0
+	pace_phase = 0
+	pace_t = 0.0
+	gold_got = 0
 	picker.hide()
 	var tw_s := create_tween()
 	tw_s.tween_property(fire, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -1588,16 +1636,35 @@ func _on_friend_changed() -> void:
 
 
 ## Kor kartları: yeni dünyaya girince zaman durur, üç karttan biri seçilir
+func _flush_world_card() -> void:
+	if _world_card_args.is_empty() or state != State.PLAYING:
+		_world_card_args = []
+		return
+	var a := _world_card_args
+	_world_card_args = []
+	world_card.show_world(a[0], a[1], a[2], a[3])
+	# Kart ekrandayken başka yazı çıkmasın: eldeki yazıyı söndür, yenileri sıraya girsin
+	if _banner_tw != null and _banner_tw.is_valid():
+		_banner_tw.kill()
+	banner_label.modulate.a = 0.0
+	_banner_until = Time.get_ticks_msec() / 1000.0 + 2.9
+
+
 func _offer_cards() -> void:
 	if state != State.PLAYING or card_ui != null or spirit != null:
+		_flush_world_card()
 		return
 	var ui := RunCards.new()
 	ui.view = view
 	if not ui.build(cards):
 		ui.free()
+		_flush_world_card()
 		return
 	card_ui = ui
 	pressing = false
+	if _banner_tw != null and _banner_tw.is_valid():
+		_banner_tw.kill()
+	banner_label.modulate.a = 0.0
 	pause_btn.hide()
 	ui_layer.add_child(ui)
 	ui.chosen.connect(_on_card_chosen)
@@ -1614,6 +1681,7 @@ func _offer_cards() -> void:
 
 func _on_card_chosen(id: String) -> void:
 	card_ui = null
+	_flush_world_card.call_deferred()
 	cards[id] = true
 	stats["cards"] = cards.size()
 	if state == State.PLAYING:
@@ -1840,6 +1908,7 @@ func _apply_settings() -> void:
 	fg.low_power = bool(progress.settings["battery"])
 	juice.soft = not bool(progress.settings["shake"])
 	WoodScript.contrast = bool(progress.settings["contrast"])
+	low_fx = bool(progress.settings.get("lowfx", false))
 	hazard_layer.modulate = Color(1.3, 1.3, 1.3) if WoodScript.contrast else Color.WHITE
 	_place_pause()
 	if ProgressScript.xmas_on() and snow == null:
@@ -2006,7 +2075,10 @@ func _show_banner(text: String) -> void:
 		return
 	_banner_until = now + 3.2
 	banner_label.text = text
+	if _banner_tw != null and _banner_tw.is_valid():
+		_banner_tw.kill()
 	var tw := create_tween()
+	_banner_tw = tw
 	tw.tween_property(banner_label, "modulate:a", 1.0, 0.3)
 	tw.tween_interval(2.6)
 	tw.tween_property(banner_label, "modulate:a", 0.0, 0.6)
@@ -2376,6 +2448,10 @@ func _process(delta: float) -> void:
 	hud.playing = state == State.PLAYING
 	hud.level = fire.level
 	companion.target = fire.position
+	ground_glow.active = state == State.PLAYING
+	ground_glow.fire_pos = fire.position
+	ground_glow.ground_y = ground_y
+	ground_glow.heat = fire.heat
 	companion.on_menu = state == State.READY
 	companion.visible = state == State.READY  # ruh artık turda değil, ana ekranın maskotu
 	# Ana menüde ısı çubuğu ve derece görünmez; sadece oyunda
@@ -2620,6 +2696,7 @@ func _update_play(delta: float) -> void:
 			_vibrate(60)
 			crashlog.note("zemine değdi -%d" % int(cost))
 
+	_update_pace(delta)
 	_update_embers(delta)
 	_scroll(delta, speed * (1.0 + rush))
 	_spawn(delta)
@@ -2666,6 +2743,58 @@ func _update_play(delta: float) -> void:
 		_die()
 
 
+## Yükseltme hissi: son turdan beri seviye atlayan yükseltmeleri tur başında göster
+func _show_upgrade_gain() -> void:
+	var gained := PackedStringArray()
+	for u: Dictionary in ProgressScript.UPGRADES:
+		var id: String = u["id"]
+		var lv := progress.level(id)
+		if _upg_snap.has(id) and lv > int(_upg_snap[id]):
+			gained.append("%s %d" % [tr(u["name"]), lv])
+		_upg_snap[id] = lv
+	if gained.is_empty() or autoplay:
+		return
+	get_tree().create_timer(0.6).timeout.connect(func() -> void:
+		if state != State.PLAYING:
+			return
+		_popup(fire.position + Vector2(-140, -170), tr("Güçlendin: %s") % ", ".join(gained), Color(0.75, 1.0, 0.6))
+		fire.pulse_ring(Color(0.75, 1.0, 0.6))
+		_burst(fire.position, Color(0.75, 1.0, 0.6, 1.0), 24, 240.0)
+		sfx.play("star", -6.0, 0.0))
+
+
+## Tempo: sakin (az engel) -> yoğun (sık engel) -> ödül (engel yok, altın rota)
+func _update_pace(delta: float) -> void:
+	if meters - start_m < HAZARD_START_M + 10.0 or boss_t > 0.0 or trial.active or chase_t > 0.0 or finale_test:
+		return
+	pace_t += delta
+	if pace_t < float(PACE_LEN[pace_phase]):
+		return
+	pace_t = 0.0
+	pace_phase = (pace_phase + 1) % 3
+	if pace_phase == 2:
+		_spawn_gold_route()
+
+
+func _pace_hazard() -> float:
+	if run_intro_t > 0.0:
+		return 0.0
+	if boss_t > 0.0 or trial.active or meters - start_m < HAZARD_START_M + 10.0:
+		return 1.0
+	return float(PACE_HAZARD[pace_phase])
+
+
+## Altın rota: ekranın riskli bir kenarında (çok yüksekte ya da zemine yakın) parlayan uzun dizi
+func _spawn_gold_route() -> void:
+	var low := randf() < 0.5
+	var y := (ground_y - 105.0) if low else 250.0
+	var shape := 3 if randf() < 0.5 else (1 if low else 0)
+	embers.add_line(Vector2(view.x + 40.0, y), 12, 42.0, shape, 40.0 if shape != 3 else 0.0, true)
+	ember_timer = maxf(ember_timer, 2.2)
+	_popup(Vector2(view.x - 260.0, y - 70.0 if low else y + 40.0), tr("Altın rota!"), Color(1.0, 0.88, 0.4))
+	sfx.play("chime", -6.0, 0.0)
+
+
 ## Kor tozları: üretim, toplama, zincir ve hız akışı
 func _update_embers(delta: float) -> void:
 	ember_chain_t -= delta
@@ -2674,7 +2803,7 @@ func _update_embers(delta: float) -> void:
 	var want := clampf(ember_chain * RUSH_PER, 0.0, RUSH_MAX)
 	rush = lerpf(rush, want, minf(1.0, delta * (2.0 if want > rush else 0.8)))
 	if meters - start_m >= EMBER_START_M and run_intro_t <= 0.0 and boss_t <= 0.0:
-		ember_timer -= delta
+		ember_timer -= delta * float(PACE_EMBER[pace_phase])
 		if ember_timer <= 0.0:
 			ember_timer = randf_range(1.5, 2.6)
 			var n := randi_range(6, 10)
@@ -2685,6 +2814,13 @@ func _update_embers(delta: float) -> void:
 	for i in range(embers.dots.size() - 1, -1, -1):
 		var p: Vector2 = embers.dots[i][0]
 		if p.distance_to(fire.position) < reach:
+			if embers.dots[i][2]:
+				gold_got += 1
+				bonus += GOLD_SCORE * combo_mult()
+				if gold_got % 4 == 0:
+					progress.kor += 1
+					progress.kor_lifetime += 1
+				sfx.play("star", -10.0, 0.05)
 			embers.pop(p)
 			embers.dots.remove_at(i)
 			got += 1
@@ -2949,7 +3085,7 @@ func _pick_fuel(x: float) -> WoodScript.Fuel:
 func _spawn_hazard(delta: float) -> void:
 	if meters < HAZARD_START_M:
 		return
-	hazard_timer -= delta
+	hazard_timer -= delta * _pace_hazard()
 	if hazard_timer > 0.0:
 		return
 	var prog := _diff()
@@ -3590,6 +3726,8 @@ func _popup(pos: Vector2, text: String, col: Color) -> void:
 
 
 func _burst(pos: Vector2, col: Color, amount: int = 18, vmax: float = 220.0) -> void:
+	if low_fx:
+		amount = maxi(4, amount / 2)
 	var p := CPUParticles2D.new()
 	p.one_shot = true
 	p.explosiveness = 0.95

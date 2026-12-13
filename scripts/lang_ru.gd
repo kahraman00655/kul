@@ -653,4 +653,10 @@ const DICT := {
 	"Güve ateşini söndürdü. İpucu: güveler senin yüksekliğine gelir, son anda yer değiştir.": "Мотылёк потушил твой огонь. Совет: мотыльки следуют за твоей высотой, меняй её в последний момент.",
 	"Dikenli dala çarptın. İpucu: dalların arasındaki boşluğu hedefle.": "Ты врезался в колючую ветку. Совет: целься в просвет между ветками.",
 	"Yağmur seni söndürdü. İpucu: yağmurun altında oyalanma, hızla geç.": "Дождь потушил тебя. Совет: не задерживайся под дождём, проходи быстро.",
+	"Altın rota!": "Золотой путь!",
+	"Dünya %d/%d": "Мир %d/%d",
+	"İlk ateşin doğduğu yer. Dayan!": "Здесь родился первый огонь. Держись!",
+	"Az efekt (eski telefonlar)": "Меньше эффектов (старые телефоны)",
+	"Kaynağa yolculuk": "Путь к Истоку",
+	"Güçlendin: %s": "Сильнее: %s",
 }

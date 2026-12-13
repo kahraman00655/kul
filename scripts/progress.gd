@@ -165,7 +165,7 @@ var pass_premium := false
 var pass_claimed_free: Array = []
 var pass_claimed_prem: Array = []
 var ad_day := ""
-var settings := {"sound": true, "music": true, "vibration": true, "shake": true, "battery": false, "contrast": false, "left": false}
+var settings := {"sound": true, "music": true, "vibration": true, "shake": true, "battery": false, "contrast": false, "left": false, "lowfx": false}
 ## Ses seviyeleri (0..1): müzik ve efektler ayrı
 var vol_music := 0.8
 var vol_sfx := 1.0

@@ -655,6 +655,12 @@ const EN := {
 	"Güve ateşini söndürdü. İpucu: güveler senin yüksekliğine gelir, son anda yer değiştir.": "A moth put out your fire. Tip: moths follow your height, switch at the last moment.",
 	"Dikenli dala çarptın. İpucu: dalların arasındaki boşluğu hedefle.": "You hit a thorny branch. Tip: aim for the gap between branches.",
 	"Yağmur seni söndürdü. İpucu: yağmurun altında oyalanma, hızla geç.": "The rain put you out. Tip: don't linger in the rain, pass through fast.",
+	"Altın rota!": "Golden route!",
+	"Dünya %d/%d": "World %d/%d",
+	"İlk ateşin doğduğu yer. Dayan!": "Where the first fire was born. Hold on!",
+	"Az efekt (eski telefonlar)": "Fewer effects (older phones)",
+	"Kaynağa yolculuk": "Journey to the Source",
+	"Güçlendin: %s": "Powered up: %s",
 }
 
 

@@ -790,7 +790,7 @@ func _build_pass() -> void:
 
 func _build_settings() -> void:
 	_box.add_child(_label(tr("Ayarlar"), 52, INK, true))
-	var names := {"sound": tr("Ses efektleri"), "music": tr("Müzik"), "vibration": tr("Titreşim"), "shake": tr("Ekran sallantısı"), "battery": tr("Pil tasarrufu (30 FPS)"), "contrast": tr("Yüksek kontrast"), "left": tr("Sol el modu")}
+	var names := {"sound": tr("Ses efektleri"), "music": tr("Müzik"), "vibration": tr("Titreşim"), "shake": tr("Ekran sallantısı"), "battery": tr("Pil tasarrufu (30 FPS)"), "contrast": tr("Yüksek kontrast"), "left": tr("Sol el modu"), "lowfx": tr("Az efekt (eski telefonlar)")}
 	for k: String in names.keys():
 		var row := _row()
 		var h: HBoxContainer = row.get_child(0)
