@@ -647,4 +647,10 @@ const DICT := {
 	"Kaynağa ulaşırsak gece biter.": "Доберёмся до Истока, и ночь закончится.",
 	"Ben Eski Ateş'in kıvılcımıyım.": "Я искра Древнего Огня.",
 	"Sönme, seni bekliyorum.": "Не гасни, я жду тебя.",
+	"Soğuk toprak! -%d°": "Холодная земля! -%d°",
+	"Soğuk toprak ısını bitirdi. İpucu: alçalınca kısa dokunuşlarla havada kal.": "Холодная земля забрала твоё тепло. Совет: когда низко, держись в воздухе короткими касаниями.",
+	"Buz son ısını aldı. İpucu: hızlı sağa kaydırınca kısa süre buzdan etkilenmezsin.": "Лёд забрал последнее тепло. Совет: быстрый свайп вправо ненадолго защищает от льда.",
+	"Güve ateşini söndürdü. İpucu: güveler senin yüksekliğine gelir, son anda yer değiştir.": "Мотылёк потушил твой огонь. Совет: мотыльки следуют за твоей высотой, меняй её в последний момент.",
+	"Dikenli dala çarptın. İpucu: dalların arasındaki boşluğu hedefle.": "Ты врезался в колючую ветку. Совет: целься в просвет между ветками.",
+	"Yağmur seni söndürdü. İpucu: yağmurun altında oyalanma, hızla geç.": "Дождь потушил тебя. Совет: не задерживайся под дождём, проходи быстро.",
 }

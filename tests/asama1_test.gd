@@ -64,30 +64,31 @@ func _process(delta: float) -> bool:
 			phase = 2
 			t = 0.0
 		2:
-			# Zemine değ, tolerans içinde dokun: kurtulmalı
+			# Zemine değ (1.35 kuralı): alev sekmeli, ısı kaybetmeli, sönmemeli
 			m.temp = 80.0
-			m.ground_t = -1.0
+			m.ground_iframe = 0.0
+			m.newbie_bounce = 0
 			m.fire.position.y = m.ground_y - 31.0
 			m.vel = Vector2(0, 300)
-			temp_before = 0.0
+			m.pressing = false
+			temp_before = 80.0
 			phase = 3
 			t = 0.0
 		3:
-			if m.ground_t >= 0.0 and t > 0.05 and temp_before == 0.0:
-				temp_before = m.temp
-				m._tap()
-				m._on_release()
-			if t > 0.5:
-				print("ASAMA1 ground save state=%d temp %.1f -> %.1f" % [m.state, temp_before, m.temp])
-				if temp_before == 0.0:
-					_fail("zemine değince tolerans başlamadı")
-				elif m.state != m.State.PLAYING:
-					_fail("tolerans içinde dokununca söndü")
+			if t > 0.3:
+				print("ASAMA1 ground bounce state=%d temp %.1f -> %.1f" % [m.state, temp_before, m.temp])
+				if m.state != m.State.PLAYING:
+					_fail("zemine değince hemen söndü")
+				elif m.temp > temp_before - 10.0:
+					_fail("zemine değmenin ısı bedeli yok")
+				elif m.fire.position.y > m.ground_y - 60.0:
+					_fail("alev zeminden sekmedi")
 				phase = 4
 				t = 0.0
 		4:
-			# Zemine değ, dokunma: tolerans bitince sönmeli
-			m.temp = 80.0
+			# Isı azken zemine değ: sönmeli ve sebep "ground" olmalı
+			m.temp = 5.0
+			m.ground_iframe = 0.0
 			m.fire.position.y = m.ground_y - 31.0
 			m.vel = Vector2(0, 300)
 			m.pressing = false
@@ -96,12 +97,12 @@ func _process(delta: float) -> bool:
 		5:
 			if m.state == m.State.DEAD:
 				print("ASAMA1 ground death after %.2f s cause=%s" % [t, m.death_cause])
-				if t < 0.1 or t > 0.4:
-					_fail("tolerans süresi yanlış")
+				if m.death_cause != "ground":
+					_fail("ölüm sebebi zemin değil: " + m.death_cause)
 				phase = 6
 				t = 0.0
 			elif t > 2.0:
-				_fail("zemine değip dokunmayınca sönmedi")
+				_fail("ısı bitince zeminde sönmedi")
 				phase = 7
 		6:
 			if m.awaiting_revive:

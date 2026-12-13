@@ -82,10 +82,14 @@ const HOLD_WOBBLE := 1100.0       # basılı tutarken yana savrulma (kontrol zor
 const MAX_RISE := 840.0
 const CENTER_PULL := 3.0          # ateşi yatayda merkeze çeken yay
 const X_DAMP := 1.6
-const HOLD_SWAY := 0.35           # basılı tutma salınımının gücü (eski rastgele savrulmaya yakın)
+const HOLD_SWAY := 0.12           # basılı tutma salınımının gücü (eski rastgele savrulmaya yakın)
 const PHYS_STEP := 1.0 / 120.0    # hareket fiziği en fazla bu kadarlık adımlarla
-const GROUND_GRACE := 0.15        # zemine değince dokunup kurtulma süresi (sn)
-const GROUND_SAVE_COST := 8.0     # zeminden kurtulmanın ısı bedeli
+## Zemin (1.35): soğuk toprak ateşi anında söndürmez. Değince alev seker, ısı kaybeder,
+## kısa süre korunur. Yalnızca ısı biterse söner: ölüm her zaman görünür bir sebebe bağlı.
+const GROUND_HIT := 16.0          # zemine değmenin ısı bedeli (başta)
+const GROUND_HIT_RANGE := 10.0    # zorluk eğrisi sonunda eklenen bedel
+const GROUND_BOUNCE := 700.0      # zeminden sekme hızı
+const GROUND_IFRAME := 0.7        # sekmeden sonra zemin bedeli alınmayan süre
 
 const TEMP_START := 100.0
 const START_TEMP_RATIO := 0.7     # tur, en yüksek sıcaklığın %60'ıyla başlar
@@ -311,6 +315,9 @@ var first_run := false
 var welcome_line_done := false
 ## Zemin toleransı: zemine değeli kaç sn oldu (-1 = değmiyor)
 var ground_t := -1.0
+var ground_iframe := 0.0
+var last_hit := ""                 # son hasarın kaynağı (ölüm ekranında sebep)
+var last_hit_t := 0.0
 var perfect := PerfectTap.new()
 var revents := RandomEvents.new()
 var companion: CompanionScript
@@ -1134,6 +1141,9 @@ func _start() -> void:
 	first_run = (int(progress.life["runs"]) == 0 and not daily_run and not autoplay and start_m <= 0.0) or force_first_run
 	welcome_line_done = false
 	ground_t = -1.0
+	ground_iframe = 0.0
+	last_hit = ""
+	last_hit_t = 99.0
 	perfect.reset()
 	revents.reset()
 	trial.reset()
@@ -1206,19 +1216,28 @@ func _start() -> void:
 			_show_banner(tr(backdrop.current_name()) + "\n" + tr("Dokun ve uç!"))
 
 
+## Hasarın kaynağını kaydet: ısı biterse ölüm ekranı neden söndüğünü söyler
+func _hurt(src: String) -> void:
+	last_hit = src
+	last_hit_t = 0.0
+
+
 func _die() -> void:
 	# Sönüş anı ağır çekim
 	if not autoplay:
 		Engine.time_scale = 0.3
 		get_tree().create_timer(0.45, true, false, true).timeout.connect(_end_slowmo)
 	if death_cause == "":
-		death_cause = "cold"
+		death_cause = last_hit if (last_hit != "" and last_hit_t < 2.5) else ("rain" if in_rain else "cold")
 	crashlog.note("söndü %d sıcaklık=%d y=%d" % [_score(), int(temp), int(fire.position.y)])
 	state = State.DEAD
 	pause_btn.hide()
 	dead_time = 0.0
 	pressing = false
 	ground_t = -1.0
+	ground_iframe = 0.0
+	last_hit = ""
+	last_hit_t = 99.0
 	temp = 0.0
 	combo_label.text = ""
 	fire.extinguish()
@@ -1287,7 +1306,15 @@ func _end_slowmo() -> void:
 func _cause_text() -> String:
 	match death_cause:
 		"ground":
-			return tr("Yere düştün. İpucu: yere değdiğin an dokunursan kurtulursun.")
+			return tr("Soğuk toprak ısını bitirdi. İpucu: alçalınca kısa dokunuşlarla havada kal.")
+		"ice":
+			return tr("Buz son ısını aldı. İpucu: hızlı sağa kaydırınca kısa süre buzdan etkilenmezsin.")
+		"moth":
+			return tr("Güve ateşini söndürdü. İpucu: güveler senin yüksekliğine gelir, son anda yer değiştir.")
+		"ledge":
+			return tr("Dikenli dala çarptın. İpucu: dalların arasındaki boşluğu hedefle.")
+		"rain":
+			return tr("Yağmur seni söndürdü. İpucu: yağmurun altında oyalanma, hızla geç.")
 		"cold":
 			return tr("Soğudun. İpucu: kuru odun ve kömür daha çok ısıtır.")
 		"finale":
@@ -2416,6 +2443,8 @@ func _update_play(delta: float) -> void:
 		match h.kind:
 			HazardScript.Kind.RAIN:
 				in_rain = true
+				if last_hit_t > 1.0:
+					_hurt("rain")
 			HazardScript.Kind.LEDGE:
 				# Dikenli dala çarpınca geri seker
 				if h.used:
@@ -2423,6 +2452,7 @@ func _update_play(delta: float) -> void:
 				h.used = true
 				temp -= LEDGE_HIT
 				world_hit = true
+				_hurt("ledge")
 				vel.y = -420.0 if fire.position.y < h.position.y else 380.0
 				shake = 0.6
 				hud.flash = 1.0
@@ -2453,6 +2483,7 @@ func _update_play(delta: float) -> void:
 					continue
 				temp -= COLD_HIT * _cold_mult()
 				world_hit = true
+				_hurt("ice")
 				shake = 0.8
 				juice.flash(Color(0.6, 0.85, 1.0), 0.3, 0.25)
 				_hitstop(0.07)
@@ -2468,6 +2499,7 @@ func _update_play(delta: float) -> void:
 					continue
 				temp -= ICICLE_HIT * _cold_mult()
 				world_hit = true
+				_hurt("ice")
 				vel.y += 320.0
 				shake = 0.8
 				juice.flash(Color(0.75, 0.9, 1.0), 0.3, 0.25)
@@ -2489,6 +2521,7 @@ func _update_play(delta: float) -> void:
 					continue
 				temp -= MOTH_HIT * _cold_mult()
 				world_hit = true
+				_hurt("moth")
 				vel.y += 260.0
 				shake = 0.6
 				juice.flash(Color(0.8, 0.65, 0.5), 0.2, 0.2)
@@ -2549,46 +2582,43 @@ func _update_play(delta: float) -> void:
 			impact_vy = maxf(impact_vy, vel.y)
 			vel.y = minf(vel.y, 0.0)
 
-	if not touched_ground and ground_t >= 0.0:
-		# Zemin toleransı içinde dokundu: kurtuldu, bedeli biraz ısı
-		ground_t = -1.0
-		temp -= GROUND_SAVE_COST
-		_popup(fire.position + Vector2(-80, -110), tr("Kıl payı! -%d°") % int(GROUND_SAVE_COST), Color(1.0, 0.85, 0.5))
-		_burst(fire.position + Vector2(0, 20), Color(1.0, 0.75, 0.35, 0.9), 16, 200.0)
-		sfx.play("flare", -6.0, 0.0)
+	ground_iframe = maxf(0.0, ground_iframe - delta)
+	last_hit_t += delta
 	if touched_ground:
 		if pw_time["shield"] > 0.0:
 			# Koruma açıkken yerden seker
 			vel.y = -absf(impact_vy) * 0.6 - 300.0
-			temp -= GROUND_DRAIN * 0.1
 		elif newbie_bounce > 0:
-			# Acemi koruması: ilk turlarda bir kez affeder
+			# Acemi koruması: ilk turlarda bir kez bedelsiz seker
 			newbie_bounce -= 1
 			vel.y = -760.0
+			ground_iframe = GROUND_IFRAME
 			world_hit = true
 			_popup(fire.position + Vector2(-120, -110), tr("Acemi koruması: bir kez sektin!\nBir daha yere değme"), Color(1.0, 0.85, 0.5))
 			_burst(fire.position + Vector2(0, 20), Color(1.0, 0.8, 0.4, 0.9), 26, 260.0)
 			sfx.play("flare", -4.0, 0.0)
 			shake = maxf(shake, 0.4)
 			_vibrate(40)
-		elif ground_t < 0.0:
-			# Zemine değdi: çok kısa bir tolerans, o an dokunursan kurtulursun
-			ground_t = 0.0
-			world_hit = true
-			_burst(fire.position + Vector2(0, 20), Color(0.75, 0.75, 0.8, 0.5), 10, 160.0)
-			sfx.play("hiss", -6.0)
-			_vibrate(30)
+		elif ground_iframe > 0.0:
+			vel.y = -GROUND_BOUNCE * 0.7
 		else:
-			ground_t += delta
-			if ground_t >= GROUND_GRACE:
-				# Yere değen ateş söner
-				ground_t = -1.0
-				crashlog.note("yere düştü")
-				death_cause = "ground"
-				_popup(fire.position + Vector2(-70, -90), tr("Yere düştün!"), Color(1.0, 0.6, 0.4))
-				_burst(fire.position + Vector2(0, 20), Color(0.6, 0.5, 0.45, 0.9), 30, 220.0)
-				sfx.play("hiss", 0.0)
-				temp = 0.0
+			# Soğuk toprak: alev seker, ısı kaybeder; ısı biterse söner
+			var cost := GROUND_HIT + GROUND_HIT_RANGE * _diff()
+			temp -= cost
+			vel.y = -GROUND_BOUNCE
+			ground_iframe = GROUND_IFRAME
+			world_hit = true
+			_hurt("ground")
+			shake = maxf(shake, 0.7)
+			hud.flash = 1.0
+			juice.flash(Color(0.55, 0.45, 0.4), 0.25, 0.22)
+			_hitstop(0.06)
+			_popup(fire.position + Vector2(-90, -110), tr("Soğuk toprak! -%d°") % int(cost), Color(1.0, 0.6, 0.45))
+			_burst(fire.position + Vector2(0, 24), Color(0.7, 0.68, 0.7, 0.7), 22, 200.0)
+			_burst(fire.position + Vector2(0, 24), Color(1.0, 0.6, 0.25, 0.95), 14, 260.0)
+			sfx.play("hiss", 0.0)
+			_vibrate(60)
+			crashlog.note("zemine değdi -%d" % int(cost))
 
 	_update_embers(delta)
 	_scroll(delta, speed * (1.0 + rush))

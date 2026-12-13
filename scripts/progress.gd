@@ -2,6 +2,7 @@ extends RefCounted
 ## Kalıcı ilerleme: Kor Puanı, yükseltmeler, anılar, görevler ve kayıt.
 
 const SAVE_PATH := "user://kul_save.cfg"
+const BACKUP_PATH := "user://kul_save.bak"
 const TrailScript := preload("res://scripts/trail.gd")
 
 ## Yükseltmeler: her biri 5 seviye
@@ -197,7 +198,7 @@ var chest_runs := 0        # son sandıktan bu yana biten tur
 
 func load_data() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) != OK:
+	if cfg.load(SAVE_PATH) != OK and cfg.load(BACKUP_PATH) != OK:
 		_refresh_challenges()
 		return
 	best = int(cfg.get_value("score", "best", 0))
@@ -322,7 +323,21 @@ func save() -> void:
 	cfg.set_value("pass", "premium", pass_premium)
 	cfg.set_value("pass", "free", pass_claimed_free)
 	cfg.set_value("pass", "prem", pass_claimed_prem)
-	cfg.save(SAVE_PATH)
+	# Güvenli kayıt: önce geçici dosyaya yaz, sonra eskisini yedekle ve yerine koy.
+	# Uygulama yazma sırasında kapanırsa kayıt bozulmaz (yedekten açılır).
+	var tmp := SAVE_PATH + ".tmp"
+	if cfg.save(tmp) != OK:
+		cfg.save(SAVE_PATH)
+		return
+	var d := DirAccess.open("user://")
+	if d == null:
+		cfg.save(SAVE_PATH)
+		return
+	if d.file_exists(SAVE_PATH.get_file()):
+		d.remove(BACKUP_PATH.get_file())
+		d.rename(SAVE_PATH.get_file(), BACKUP_PATH.get_file())
+	if d.rename(tmp.get_file(), SAVE_PATH.get_file()) != OK:
+		cfg.save(SAVE_PATH)
 
 
 # ------------------------------------------------------------ Kor ve seviye

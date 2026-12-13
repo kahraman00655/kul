@@ -647,4 +647,10 @@ const DICT := {
 	"Kaynağa ulaşırsak gece biter.": "Si llegamos a la Fuente, la noche termina.",
 	"Ben Eski Ateş'in kıvılcımıyım.": "Soy una chispa del Fuego Antiguo.",
 	"Sönme, seni bekliyorum.": "No te apagues, te espero.",
+	"Soğuk toprak! -%d°": "¡Tierra fría! -%d°",
+	"Soğuk toprak ısını bitirdi. İpucu: alçalınca kısa dokunuşlarla havada kal.": "La tierra fría agotó tu calor. Consejo: cuando estés bajo, mantente en el aire con toques cortos.",
+	"Buz son ısını aldı. İpucu: hızlı sağa kaydırınca kısa süre buzdan etkilenmezsin.": "El hielo se llevó tu último calor. Consejo: desliza rápido a la derecha para ser inmune al hielo un momento.",
+	"Güve ateşini söndürdü. İpucu: güveler senin yüksekliğine gelir, son anda yer değiştir.": "Una polilla apagó tu fuego. Consejo: las polillas siguen tu altura, cámbiala en el último momento.",
+	"Dikenli dala çarptın. İpucu: dalların arasındaki boşluğu hedefle.": "Chocaste con una rama espinosa. Consejo: apunta al hueco entre las ramas.",
+	"Yağmur seni söndürdü. İpucu: yağmurun altında oyalanma, hızla geç.": "La lluvia te apagó. Consejo: no te quedes bajo la lluvia, pasa rápido.",
 }

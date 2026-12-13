@@ -647,4 +647,10 @@ const DICT := {
 	"Kaynağa ulaşırsak gece biter.": "Jika mencapai Sumber, malam berakhir.",
 	"Ben Eski Ateş'in kıvılcımıyım.": "Aku percikan dari Api Purba.",
 	"Sönme, seni bekliyorum.": "Jangan padam, aku menunggumu.",
+	"Soğuk toprak! -%d°": "Tanah dingin! -%d°",
+	"Soğuk toprak ısını bitirdi. İpucu: alçalınca kısa dokunuşlarla havada kal.": "Tanah dingin menguras panasmu. Tips: saat rendah, tetap di udara dengan ketukan pendek.",
+	"Buz son ısını aldı. İpucu: hızlı sağa kaydırınca kısa süre buzdan etkilenmezsin.": "Es mengambil panas terakhirmu. Tips: geser cepat ke kanan agar kebal es sebentar.",
+	"Güve ateşini söndürdü. İpucu: güveler senin yüksekliğine gelir, son anda yer değiştir.": "Ngengat memadamkan apimu. Tips: ngengat mengikuti ketinggianmu, pindah di saat terakhir.",
+	"Dikenli dala çarptın. İpucu: dalların arasındaki boşluğu hedefle.": "Kamu menabrak dahan berduri. Tips: arahkan ke celah di antara dahan.",
+	"Yağmur seni söndürdü. İpucu: yağmurun altında oyalanma, hızla geç.": "Hujan memadamkanmu. Tips: jangan berlama-lama di hujan, lewati dengan cepat.",
 }

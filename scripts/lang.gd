@@ -649,6 +649,12 @@ const EN := {
 	"Kaynağa ulaşırsak gece biter.": "Reach the Source and the night ends.",
 	"Ben Eski Ateş'in kıvılcımıyım.": "I'm a spark of the Old Fire.",
 	"Sönme, seni bekliyorum.": "Don't go out, I'm waiting for you.",
+	"Soğuk toprak! -%d°": "Cold earth! -%d°",
+	"Soğuk toprak ısını bitirdi. İpucu: alçalınca kısa dokunuşlarla havada kal.": "The cold earth drained your heat. Tip: when low, stay airborne with short taps.",
+	"Buz son ısını aldı. İpucu: hızlı sağa kaydırınca kısa süre buzdan etkilenmezsin.": "Ice took your last heat. Tip: a fast swipe right makes you briefly immune to ice.",
+	"Güve ateşini söndürdü. İpucu: güveler senin yüksekliğine gelir, son anda yer değiştir.": "A moth put out your fire. Tip: moths follow your height, switch at the last moment.",
+	"Dikenli dala çarptın. İpucu: dalların arasındaki boşluğu hedefle.": "You hit a thorny branch. Tip: aim for the gap between branches.",
+	"Yağmur seni söndürdü. İpucu: yağmurun altında oyalanma, hızla geç.": "The rain put you out. Tip: don't linger in the rain, pass through fast.",
 }
 
 
