@@ -3057,6 +3057,23 @@ func _scroll(delta: float, spd: float) -> void:
 			hazards.remove_at(i)
 
 
+## Ekrandaki etkileşimli nesne sayısı (odun, engel, fener, güçlendirici, kor yumağı).
+## Ekran boğulmasın diye yeni nesneler bu sayıya bakarak bekler.
+func _screen_busy() -> int:
+	var n := 0
+	for w in woods:
+		if w.position.x < view.x + 40.0:
+			n += 1
+	for h in hazards:
+		if h.position.x < view.x + 40.0 and h.kind != HazardScript.Kind.RAIN and h.kind != HazardScript.Kind.WIND and h.kind != HazardScript.Kind.THERMAL:
+			n += 1
+	for b in beacons:
+		if is_instance_valid(b) and b.position.x < view.x + 40.0 and b.position.x > 0.0:
+			n += 1
+	n += powerups.size() + embers.orbs.size()
+	return n
+
+
 func _spawn(delta: float) -> void:
 	spawn_timer -= delta
 	if spawn_timer > 0.0:
@@ -3064,6 +3081,14 @@ func _spawn(delta: float) -> void:
 	# Halka ve geçit bölümünde ısı halkalardan ve boşluklardaki odunlardan gelir
 	if seg_kind == "rings" or seg_kind == "gates":
 		spawn_timer = 0.5
+		return
+	# Ekranda zaten 2 odun ya da toplam 3 nesne varsa yeni odun biraz bekler
+	var wood_on := 0
+	for w in woods:
+		if w.position.x > 0.0:
+			wood_on += 1
+	if wood_on >= 2 or _screen_busy() >= 3:
+		spawn_timer = 0.4
 		return
 	spawn_timer = randf_range(1.85, 3.1) * (1.0 + 0.15 * _diff())
 	# Başlangıçta odun biraz daha sık gelir
@@ -3073,7 +3098,7 @@ func _spawn(delta: float) -> void:
 		welcome_line_done = true
 		_spawn_welcome_line()
 		return
-	if meters > 60.0 and randf() < 0.08:
+	if meters > 60.0 and randf() < 0.05 and wood_on == 0:
 		_spawn_formation()
 		return
 	# Hareketli yakıtlar: ateş böceği sürüsü, yuvarlanan kozalak, savrulan yapraklar
@@ -3276,6 +3301,9 @@ func _spawn_hazard(delta: float) -> void:
 	hazard_timer -= delta * _pace_hazard()
 	if hazard_timer > 0.0:
 		return
+	if _screen_busy() >= 3 and boss_t <= 0.0:
+		hazard_timer = 0.5
+		return
 	var prog := _diff()
 	var th := backdrop.current()
 	var wts: Array = th["hazards"]
@@ -3439,8 +3467,10 @@ func _update_beacons(delta: float) -> void:
 		light_chain = 0
 	if meters > BEACON_START_M and pace_phase != 1 and boss_t <= 0.0:
 		beacon_timer -= delta
-		if beacon_timer <= 0.0:
-			beacon_timer = randf_range(9.0, 16.0)
+		if beacon_timer <= 0.0 and _screen_busy() >= 2:
+			beacon_timer = 1.0
+		elif beacon_timer <= 0.0:
+			beacon_timer = randf_range(12.0, 20.0)
 			_spawn_beacons()
 	var reach := 52.0 * progress.reach_mult()
 	for b in beacons:
@@ -3720,7 +3750,10 @@ func _update_split(delta: float) -> void:
 	split_timer -= delta
 	if split_timer > 0.0:
 		return
-	split_timer = randf_range(40.0, 65.0)
+	if pace_phase == 1 or boss_t > 0.0 or _screen_busy() > 0:
+		split_timer = 1.0
+		return
+	split_timer = randf_range(50.0, 80.0)
 	var w := 640.0
 	var y := randf_range(view.y * 0.42, view.y * 0.55)
 	var x := view.x + 60.0
@@ -3730,16 +3763,13 @@ func _update_split(delta: float) -> void:
 	h.setup_ledge(y, w)
 	hazards.append(h)
 	# Üst: kömür ve kuru odun, ama buz kristali; alt: sıradan odun, güvenli
-	_add_wood(x + 120.0, y - 140.0, WoodScript.Fuel.DRY)
-	_add_wood(x + 340.0, y - 170.0, WoodScript.Fuel.COAL)
-	_add_wood(x + 560.0, y - 140.0, WoodScript.Fuel.DRY)
+	_add_wood(x + 300.0, y - 160.0, WoodScript.Fuel.COAL)
 	var c: HazardScript = HazardScript.new()
 	hazard_layer.add_child(c)
 	c.position.x = x + 450.0
 	c.setup_cold(y - 230.0)
 	hazards.append(c)
-	_add_wood(x + 160.0, y + 160.0, WoodScript.Fuel.NORMAL)
-	_add_wood(x + 460.0, y + 170.0, WoodScript.Fuel.NORMAL)
+	_add_wood(x + 300.0, y + 165.0, WoodScript.Fuel.NORMAL)
 	spawn_timer = maxf(spawn_timer, w / maxf(speed, 1.0))
 	hazard_timer = maxf(hazard_timer, w / maxf(speed, 1.0))
 	if not split_announced:
