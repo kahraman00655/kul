@@ -18,7 +18,7 @@ const WORLDS := [
 		"Soğuk seni fark etti ve arkandan geliyor. Durma, ileri kaç!",
 		"Ormanın bekçisi Kara Baykuş yolunu kesiyor. 12 saniye dayan.",
 	], "outro": "Ormanı geçtin. Bir ağacın kabuğunda yanık bir iz gördün: senden önce de bir kıvılcım buradan geçmiş.",
-	"segs": [["lanterns"], ["lanterns", "rings"], ["rings", "lanterns"], ["chase", "rings"], ["rings", "lanterns"]],
+	"segs": [["lanterns"], ["lanterns", "gates"], ["rings", "gates"], ["chase", "gates"], ["gates", "lanterns"]],
 	"len": [420, 480, 520, 560, 520]},
 	{"intro": [
 		"Orman bitti, açık bozkır başladı. Rüzgâr seni savurur, dikkat et.",
@@ -27,7 +27,7 @@ const WORLDS := [
 		"Fırtına geliyor. Engeller sıklaşacak, dayan.",
 		"Bozkırın bekçisi Toz Hortumu yolu kapattı. 12 saniye dayan.",
 	], "outro": "Hanın duvarında küçük bir alev resmi vardı. Senden önceki kıvılcım burada da durmuş.",
-	"segs": [["rings"], ["rings", "lanterns"], ["lanterns", "storm"], ["storm", "rings"], ["storm", "lanterns"]],
+	"segs": [["gates", "rings"], ["rings", "gates"], ["lanterns", "gates"], ["storm", "gates"], ["gates", "storm"]],
 	"len": [480, 520, 560, 600, 540]},
 	{"intro": [
 		"Çöle girdin. Burada odun az, bulduğun her parçayı yak.",
@@ -45,7 +45,7 @@ const WORLDS := [
 		"Sisin içinde halkalar parlıyor. Hepsinden geçmeye çalış.",
 		"Bataklığın bekçisi Güve Kraliçesi ışığa aç. 12 saniye dayan.",
 	], "outro": "Halkaların her biri sönmüş bir evin son sıcaklığıymış. Hepsi Güneş Ocağı'na doğru akıyor.",
-	"segs": [["rings", "storm"], ["lanterns", "rings"], ["lanterns", "gates"], ["rings", "chase"], ["storm", "rings"]],
+	"segs": [["rings", "gates"], ["gates", "lanterns"], ["lanterns", "gates"], ["rings", "gates"], ["storm", "gates"]],
 	"len": [520, 560, 600, 640, 580]},
 	{"intro": [
 		"Karlı dağlara çıktın. Burada çok daha hızlı soğursun.",
