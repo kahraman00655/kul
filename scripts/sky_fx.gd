@@ -22,7 +22,7 @@ static func draw_sky(ci: CanvasItem, theme: String, view: Vector2, gy: float, t:
 			_aurora(ci, view, gy, t, a)
 		"Harabe":
 			_lightning(ci, view, gy, t, a)
-		"Kaynak":
+		"Güneş Ocağı":
 			_volcano(ci, view, gy, t, scroll, a)
 
 
@@ -74,7 +74,7 @@ static func draw_ground(ci: CanvasItem, theme: String, view: Vector2, gy: float,
 				ci.draw_rect(Rect2(x + 4.0, gy + 6.0, w, 24.0), Color(0.16, 0.09, 0.07, 0.5 * a), false, 2.0)
 				x += 96.0
 				k += 1
-		"Kaynak":
+		"Güneş Ocağı":
 			# Çatlaklarda nefes alan lav
 			var off := fposmod(scroll, 150.0)
 			var x := -off

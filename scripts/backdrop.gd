@@ -59,7 +59,7 @@ const THEMES := [
 	},
 	{
 		# Son bölüm: ilk ateşin doğduğu yer. En zor kısım.
-		"name": "Kaynak",
+		"name": "Güneş Ocağı",
 		"sky_top": Color(0.02, 0.005, 0.01), "sky_bot": Color(0.22, 0.04, 0.02),
 		"layers": [Color(0.16, 0.04, 0.03), Color(0.09, 0.025, 0.02), Color(0.03, 0.01, 0.01)],
 		"fog": Color(1.0, 0.35, 0.1, 0.06), "ground": Color(0.05, 0.015, 0.01),

@@ -48,7 +48,7 @@ func _process(delta: float) -> bool:
 			var r = m.biome_rules
 			r.set_theme("Karlı Dağ")
 			_check(is_equal_approx(r.decay_mult(), r.SNOW_DECAY), "Karlı Dağ hızlı soğumuyor")
-			r.set_theme("Kaynak")
+			r.set_theme("Güneş Ocağı")
 			_check(r.rare_mult() > 1.0, "Kaynak nadir yakıt çarpanı yok")
 			r.set_theme("Bozkır")
 			_check(r.gust_interval_mult() < 1.0, "Bozkır esinti çarpanı yok")

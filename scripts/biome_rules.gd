@@ -16,7 +16,7 @@ const RULES := {
 	"Bataklık": "Dünya kuralı: sis ve gaz kabarcıkları",
 	"Karlı Dağ": "Dünya kuralı: ateş daha hızlı soğur",
 	"Harabe": "Dünya kuralı: taşlar düşüyor",
-	"Kaynak": "Dünya kuralı: nadir yakıtlar bol",
+	"Güneş Ocağı": "Dünya kuralı: nadir yakıtlar bol",
 }
 const SNOW_DECAY := 1.25          # Karlı Dağ soğuma çarpanı
 const HEATWAVE_DECAY := 0.3       # Çöl: dalga sırasında soğuma çarpanı
@@ -70,7 +70,7 @@ func decay_mult() -> float:
 
 
 func rare_mult() -> float:
-	return SOURCE_RARE if theme_name == "Kaynak" else 1.0
+	return SOURCE_RARE if theme_name == "Güneş Ocağı" else 1.0
 
 
 func gust_interval_mult() -> float:

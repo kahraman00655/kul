@@ -77,7 +77,7 @@ const ACHIEVEMENTS := [
 	{"id": "lit15", "name": "Fenerci", "desc": "Bir turda 15 şey tutuştur", "kor": 80},
 	{"id": "fever2", "name": "Sel", "desc": "Bir turda 2 kez Alev seli başlat", "kor": 100},
 	{"id": "record", "name": "Kendini geç", "desc": "Rekor bayrağını geç", "kor": 40},
-	{"id": "source", "name": "Güneşin dönüşü", "desc": "Kaynak'a ulaş (2400 m)", "kor": 500},
+	{"id": "source", "name": "Güneşin dönüşü", "desc": "Güneş Ocağı'na ulaş (2400 m)", "kor": 500},
 ]
 
 const DAILY_REWARD := 60
@@ -96,11 +96,11 @@ const JOURNAL_KOR := 30
 const JOURNAL := [
 	"Donmuş ağaçlarda hâlâ biraz sıcaklık var. Onları yakarak ilerliyorum. Nine'nin sözü aklımda: sönersen gece hiç bitmez.",
 	"Rüzgâr bir ses taşıdı: Senden önce de biri geçti buradan. Kimdi o?",
-	"Kumun altında taşa oyulmuş bir resim buldum: bir kıvılcım Kaynak'a giriyor. Altında yalnızca bir güneş var.",
+	"Taşa oyulmuş bir resim buldum: bir kıvılcım büyük bir ocağa giriyor, gökte güneş doğuyor.",
 	"Halkalar sönmüş ocakların son nefesi. Her birinde bir evin sıcaklığı var. Beni bekliyorlar.",
-	"Soğuk peşimde. Yaklaştığında bir fısıltı duydum: Ben de bir zamanlar senin gibiydim.",
-	"Harabede bir duvar: yüzlerce küçük alev çizilmiş. Her biri bir Uzun Gece. Hepsinin sonu aynı: Kaynak.",
-	"Kırmızı ışık bir kalp gibi atıyor. Ama çok zayıf. Neden bu kadar zayıf?",
+	"Soğuk peşimde. Durursam beni yakalar.",
+	"Harabede bir duvar: yüzlerce küçük alev çizilmiş. Her biri bir Uzun Gece. Hepsinin sonu aynı: Güneş Ocağı.",
+	"Güneş Ocağı'nın içinde zayıf bir ışık var. Daha sönmemiş!",
 ]
 ## Unvanlar: en uzun mesafeye göre. Yeni unvan bir kez Kor verir.
 const RANKS := [
@@ -111,7 +111,7 @@ const RANKS := [
 	{"m": 1000, "name": "Meşale", "kor": 120},
 	{"m": 1500, "name": "Yangın", "kor": 160},
 	{"m": 2000, "name": "Orman yakan", "kor": 200},
-	{"m": 2400, "name": "Kaynak bekçisi", "kor": 300},
+	{"m": 2400, "name": "Güneş Ocağı bekçisi", "kor": 300},
 ]
 ## 7 günlük giriş serisi: 7. gün yeni alev "Şafak"
 const STREAK_KOR := [20, 30, 40, 60, 80, 100, 150]

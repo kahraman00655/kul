@@ -287,12 +287,12 @@ func _build_more() -> void:
 	_box.add_child(d)
 	var et := tr("Sonsuz gece") + ("  ·  " + tr("bu hafta %d m") % progress.endless_week_value() if progress.endless_week_value() > 0 else "")
 	if not progress.finale_done:
-		et = tr("Sonsuz gece  (Kaynak'ı bitirince açılır)")
+		et = tr("Sonsuz gece  (Güneş Ocağı'na ulaşınca açılır)")
 	var eb := _btn(et, func() -> void: endless_pressed.emit(), Vector2(0, 84))
 	eb.disabled = not progress.finale_done
 	eb.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0))
 	_box.add_child(eb)
-	var fr := _btn(tr("Serbest uçuş  ·  Kaynak'a tek seferde"), func() -> void:
+	var fr := _btn(tr("Serbest uçuş  ·  Güneş Ocağı'na tek seferde"), func() -> void:
 		close()
 		free_pressed.emit(), Vector2(0, 84))
 	fr.add_theme_color_override("font_color", Color(1.0, 0.75, 0.5))
@@ -931,10 +931,10 @@ func _build_help() -> void:
 		[tr("Güve"), tr("150 m'den sonra gelir, alevinin yüksekliğine doğru süzülür. Çarparsa -14° ve aşağı iter.")],
 		[tr("Bataklık gazı"), tr("Bataklık'ta yerden yeşil kabarcıklar yükselir. Değersen patlar: +14° ve +20 puan, ama seni yukarı ve yana savurur.")],
 		[tr("Sıcak hava akımı"), tr("Bozkır ve Çöl'de turuncu titreşen sütunlar. İçinden geçerken ısınır ve yukarı itilirsin.")],
-		[tr("Buz sarkıtı"), tr("Karlı Dağ, Harabe ve Kaynak'ta üstte yanıp sönen işaret çıkar, ardından buz düşer. Altından çekil: -16° ve aşağı iter.")],
+		[tr("Buz sarkıtı"), tr("Karlı Dağ, Harabe ve Güneş Ocağı'nda üstte yanıp sönen işaret çıkar, ardından buz düşer. Altından çekil: -16° ve aşağı iter.")],
 		[tr("Anılar"), tr("Belirli skorlarda parlayan kristal düşer. Topla, yeni alev aç.")],
-		[tr("Biyomlar"), tr("Her 300 m'de dünya değişir: Orman, Bozkır, Çöl (rüzgârlı, ılık), Bataklık (yağmurlu, karanlık), Karlı Dağ (buz), Harabe (hepsi), Kaynak (en zor).")],
-		[tr("Kaynak"), tr("1800 m'den sonra son dünya: en zor kısım. 2400 m'ye ulaşırsan hikâyenin sonunu görürsün.")],
+		[tr("Biyomlar"), tr("Her 300 m'de dünya değişir: Orman, Bozkır, Çöl (rüzgârlı, ılık), Bataklık (yağmurlu, karanlık), Karlı Dağ (buz), Harabe (hepsi), Güneş Ocağı (en zor).")],
+		[tr("Güneş Ocağı"), tr("1800 m'den sonra son dünya: en zor kısım. 2400 m'ye ulaşırsan hikâyenin sonunu görürsün.")],
 		[tr("Karanlık"), tr("İlerledikçe çevren kararır. Karanlıkta görüş yükseltmesi bunu azaltır.")],
 	]
 	for pair: Array in lines:
@@ -1096,7 +1096,7 @@ func _make_theme() -> Theme:
 func _build_levels() -> void:
 	_box.add_child(_label(tr("Bölümler"), 52, INK, true))
 	_box.add_child(_label(tr("Yıldız: %d / %d") % [progress.level_total_stars(), LevelsRef.COUNT * 3], 28, EMBER))
-	var info := _label(tr("Her bölümde 3 yıldız: sona ulaş, 3 hatırayı topla, hasar alma."), 21, Color(INK, 0.75))
+	var info := _label(tr("Her bölümde 3 yıldız var: sona ulaş, 3 güneş parçasını topla, hasar alma."), 21, Color(INK, 0.75))
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_box.add_child(info)
 	for w in 7:

@@ -21,11 +21,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_texts = [
-		tr("Bir zamanlar her evde bir ocak yanardı.\nGüneş de hepsinin en büyüğüydü."),
-		tr("Bir gün güneş titredi ve söndü.\nUzun Gece başladı."),
-		tr("Köyde tek bir ocak kaldı.\nNine son közü avuçlarına aldı."),
-		tr("\"Kaynak'a git\" dedi. \"Güneşi yeniden yak.\nDonmuş ormanların odunları seni besler.\""),
-		tr("Sönersen, gece hiç bitmez."),
+		tr("Eskiden dünya sıcacıktı.\nGökte güneş, evlerde ocaklar yanardı."),
+		tr("Bir gün güneş söndü.\nDünya karanlığa gömüldü: Uzun Gece başladı."),
+		tr("Ocaklar birer birer söndü.\nKöyde tek bir köz kaldı."),
+		tr("Yaşlı nine közü avucuna alıp fısıldadı:\n\"Dağların ardında Güneş Ocağı var.\nGüneş orada yanardı. Git, onu yeniden yak.\""),
+		tr("Sen o son kıvılcımsın.\nYolda odun yakıp sıcak kal, sakın sönme."),
 	]
 
 

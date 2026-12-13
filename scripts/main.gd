@@ -549,7 +549,7 @@ func _ready() -> void:
 	ui_layer.add_child(world_card)
 	world_card.hide()
 	journey = JourneyScript.new()
-	journey.title = tr("Kaynak'a yolculuk")
+	journey.title = tr("Güneş Ocağı'na yolculuk")
 	ui_layer.add_child(journey)
 	hint_label = _make_label(28, HORIZONTAL_ALIGNMENT_CENTER)
 	hint_label.modulate = Color(1, 1, 1, 0.78)
@@ -773,7 +773,7 @@ func _on_theme_changed(theme_name: String) -> void:
 	var ti: int = backdrop.theme_index
 	var rule := tr(biome_rules.rule_text()) if biome_rules.rule_text() != "" else ""
 	if ti == backdrop.FINAL_THEME:
-		rule = tr("Kaynak çok yakın. Dayan!")
+		rule = tr("Güneş Ocağı çok yakın. Dayan!")
 	# Bu dünyaya ilk varış: hikâyenin bir parçası kartta okunur (+Kor)
 	var story := ""
 	if progress.unlock_page(ti):
@@ -911,7 +911,7 @@ func _refresh_ready_text() -> void:
 	if progress.best_m > 0:
 		top_line += "\n" + tr("En iyi: %d m") % progress.best_m + "  ·  " + progress.rank_name()
 	# Hikâye: Uzun Gece sürüyor, hedef Kaynak. Final görüldüyse sır açık, gece yine gelebilir
-	var slogan := tr("Güneş söndü. Kaynak'a ulaş, sakın sönme!")
+	var slogan := tr("Güneş söndü. Güneş Ocağı'na ulaş, sakın sönme!")
 	if progress.finale_done:
 		slogan = tr("Güneşi yaktın. Ama Uzun Gece yine gelebilir...")
 	elif progress.level_stars.size() > 0 and int(progress.level_stars[0]) > 0:
@@ -1443,7 +1443,7 @@ func _cause_text() -> String:
 		"cold":
 			return tr("Soğudun. İpucu: kuru odun ve kömür daha çok ısıtır.")
 		"finale":
-			return tr("Kaynak'a ulaştın! Güneş yeniden doğdu.")
+			return tr("Güneş Ocağı'na ulaştın! Güneş yeniden doğdu.")
 	return ""
 
 
@@ -1960,7 +1960,7 @@ func _update_atmosphere(delta: float) -> void:
 		if float(pw_time[k]) > 0.0 and state == State.PLAYING:
 			parts.append("%s %d" % [{"shield": tr("Koruma"), "magnet": tr("Mıknatıs"), "slow": tr("Yavaş")}[k], int(ceilf(pw_time[k]))])
 	if meters >= FINAL_M - 600.0 and state == State.PLAYING:
-		parts.append(tr("Kaynak'a %d m") % int(FINAL_M - meters))
+		parts.append(tr("Güneş Ocağı'na %d m") % int(FINAL_M - meters))
 	if night_event != "" and state == State.PLAYING:
 		parts.append(tr(NIGHT_EVENTS[night_event]["name"]))
 	if state == State.PLAYING and not run_goal_done and not run_goal.is_empty():
@@ -2499,7 +2499,7 @@ func _process(delta: float) -> void:
 			if comp_talk_t <= 0.0 and not menu.is_open() and not launching:
 				comp_talk_t = randf_range(6.0, 9.0)
 				comp_talk_t = randf_range(10.0, 14.0)
-				var lines := [tr("Kaynak'a ulaşırsak gece biter."), tr("Nine'nin ocağı bizi bekliyor."), tr("Sönme, seni bekliyorum.")]
+				var lines := [tr("Güneş Ocağı'na ulaşırsak gece biter."), tr("Nine'nin ocağı bizi bekliyor."), tr("Sönme, seni bekliyorum.")]
 				companion.say(lines[randi() % lines.size()])
 				companion.react(1, 0.8)
 		State.PLAYING:
@@ -3228,7 +3228,7 @@ func _spawn_hazard(delta: float) -> void:
 		if not thermal_announced:
 			thermal_announced = true
 			_show_banner(tr("Sıcak hava akımı! İçinden geç, ısın ve yüksel"))
-	elif (th_name == "Karlı Dağ" or th_name == "Harabe" or th_name == "Kaynak") and randf() < 0.3:
+	elif (th_name == "Karlı Dağ" or th_name == "Harabe" or th_name == "Güneş Ocağı") and randf() < 0.3:
 		# Buz sarkıtı: alevin bulunduğu sütuna yakın bir yere düşer
 		h.position.x = fire_home_x + speed * (HazardScript.ICICLE_WARN + 0.35) * randf_range(0.7, 1.3) + randf_range(-60.0, 60.0)
 		h.setup_icicle(150.0, ground_y)
@@ -3992,7 +3992,7 @@ func _check_segment_hits() -> void:
 		if fire.position.distance_to(sh["pos"]) < 58.0 * progress.reach_mult():
 			sh["got"] = true
 			level_shards += 1
-			_popup(sh["pos"] + Vector2(-60, -80), tr("Hatıra %d/%d") % [level_shards, Levels.SHARDS], Color(0.75, 0.9, 1.0))
+			_popup(sh["pos"] + Vector2(-60, -80), tr("Güneş parçası %d/%d") % [level_shards, Levels.SHARDS], Color(0.75, 0.9, 1.0))
 			_burst(sh["pos"], Color(0.7, 0.85, 1.0, 1.0), 22, 260.0)
 			sfx.play("chime", -2.0, 0.0)
 			_vibrate(25)
@@ -4119,7 +4119,7 @@ func _setup_level(g: int) -> void:
 	spirit_at = -1.0
 	_world_card_args = []
 	var wname := tr(str(backdrop.current()["name"])).to_upper()
-	var goal := tr("Hedef: sona ulaş · 3 hatıra · hasarsız")
+	var goal := tr("Hedef: sona ulaş · 3 güneş parçası · hasarsız")
 	world_card.show_world(wname, tr("Bölüm %s") % Levels.title(g), goal, WORLD_COLS[clampi(level_w, 0, 6)], tr(str(level_info["intro"])))
 	crashlog.note("bölüm " + Levels.title(g))
 

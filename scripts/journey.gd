@@ -1,5 +1,5 @@
 extends Control
-## Ana ekran: "Kaynak'a yolculuk" çubuğu. 7 dünya noktası, en iyi mesafeye kadar dolu.
+## Ana ekran: "Güneş Ocağı'na yolculuk" çubuğu. 7 dünya noktası, en iyi mesafeye kadar dolu.
 ## Oyuncuya tek, net uzun vadeli hedef gösterir.
 
 const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")

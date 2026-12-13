@@ -113,7 +113,7 @@ func _draw() -> void:
 	_center(Font600, tr("Bölüm %s") % _title, y, 30, Color(1, 1, 1, 0.7))
 	_center(FontBold, tr("Tamamlandı!"), y + 74.0, 68, Color(1.0, 0.85, 0.5))
 	# Yıldızlar: sırayla belirir
-	var names := [tr("Sona ulaştın"), tr("Hatıralar %d/3") % _shards, tr("Hasarsız") if _hits <= 1 else tr("Hasar: %d") % _hits]
+	var names := [tr("Sona ulaştın"), tr("Güneş parçası %d/3") % _shards, tr("Hasarsız") if _hits <= 1 else tr("Hasar: %d") % _hits]
 	for i in 3:
 		var bit := 1 << i
 		var k := clampf((_t - 0.3 - i * 0.25) / 0.25, 0.0, 1.0)

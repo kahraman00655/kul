@@ -133,7 +133,7 @@ static func need_text(i: int) -> String:
 		"coal":
 			return TranslationServer.translate("%d kömür topla") % int(need[1])
 		"finale":
-			return TranslationServer.translate("Kaynak'a ulaş")
+			return TranslationServer.translate("Güneş Ocağı'na ulaş")
 	return ""
 
 

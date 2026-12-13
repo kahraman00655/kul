@@ -9,12 +9,12 @@ const Cine := preload("res://scripts/cine.gd")
 
 ## [başlangıç saniyesi, metin]
 const SCENES := [
-	[0.0, "Kaynak'a ulaştın.\nAma Kaynak bir ateş değildi."],
-	[6.0, "Kaynak, eski güneşin soğumuş kalbiydi.\nSon kıvılcımı çoktan tükenmişti."],
-	[12.0, "Harabe'deki duvarı hatırladın:\nher Uzun Gece'de bir kıvılcım yola çıkar..."],
-	[18.0, "...ve güneş olur."],
+	[0.0, "Güneş Ocağı'na ulaştın.\nKocaman ama buz gibi, içi kapkaranlık."],
+	[6.0, "İçinde tek bir kıvılcım bile kalmamıştı.\nGüneş bu yüzden sönmüştü."],
+	[12.0, "Taşlarında yüzlerce alev resmi vardı:\nher Uzun Gece'de bir kıvılcım gelip onu yakmıştı."],
+	[18.0, "Şimdi sıra sendeydi. Ocağa atladın...\n...ve güneş yeniden yandı!"],
 	[24.5, "Köyde ocaklar birer birer yandı.\nNine gökyüzüne baktı ve gülümsedi."],
-	[31.0, "Soğuk eriyip gitti. O da bir zamanlar yola çıkmış,\nama korkup geri dönmüş bir kıvılcımdı."],
+	[31.0, "Buzlar eridi, Soğuk geri çekildi.\nDünya yeniden ısındı."],
 	[37.5, ""],
 ]
 const END_T := 37.5
@@ -242,7 +242,7 @@ func _end(w: float, h: float, lt: float) -> void:
 	var tp := Vector2((w - tw) * 0.5, h * 0.22)
 	draw_string_outline(Cine.FontBold, tp, "ASHBOUND", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 12, Color(0, 0, 0, 0.35 * a))
 	draw_string(Cine.FontBold, tp, "ASHBOUND", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.95, 0.85, a))
-	Cine.story_text(self, tr("Güneş sensin."), w, h * 0.22 + 70.0, 40, clampf((lt - 0.8) / 1.0, 0.0, 1.0), Color(1.0, 0.92, 0.75))
+	Cine.story_text(self, tr("Güneşi sen yaktın."), w, h * 0.22 + 70.0, 40, clampf((lt - 0.8) / 1.0, 0.0, 1.0), Color(1.0, 0.92, 0.75))
 	Cine.story_text(self, tr("Ama bir gün Uzun Gece yine gelecek..."), w, h * 0.22 + 140.0, 26, clampf((lt - 2.2) / 1.0, 0.0, 1.0), Color(0.35, 0.12, 0.12))
 	if lt > 1.0:
 		draw_string(Cine.Font600, Vector2(0, h * 0.92), tr("Devam etmek için dokun"), HORIZONTAL_ALIGNMENT_CENTER, w, 28, Color(1, 1, 1, 0.55 + 0.3 * sin(_t * 3.0)))
