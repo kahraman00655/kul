@@ -11,7 +11,7 @@ const Cine := preload("res://scripts/cine.gd")
 const SCENES := [
 	[0.0, "Kaynak'a ulaştın.\nAma Kaynak bir ateş değildi."],
 	[6.0, "Kaynak, eski güneşin soğumuş kalbiydi.\nSon kıvılcımı çoktan tükenmişti."],
-	[12.0, "Harabedeki duvarı hatırladın:\nher Uzun Gece'de bir kıvılcım yola çıkar..."],
+	[12.0, "Harabe'deki duvarı hatırladın:\nher Uzun Gece'de bir kıvılcım yola çıkar..."],
 	[18.0, "...ve güneş olur."],
 	[24.5, "Köyde ocaklar birer birer yandı.\nNine gökyüzüne baktı ve gülümsedi."],
 	[31.0, "Soğuk eriyip gitti. O da bir zamanlar yola çıkmış,\nama korkup geri dönmüş bir kıvılcımdı."],

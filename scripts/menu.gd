@@ -12,6 +12,8 @@ signal companion_changed(i: int)
 signal rate_pressed  # Daha fazla > Oyunu puanla
 signal endless_pressed  # Daha fazla > Sonsuz gece
 signal story_pressed  # Daha fazla > Hikâyeyi izle
+signal level_pressed(g: int)  # Bölümler haritası
+signal free_pressed  # Daha fazla > Serbest uçuş
 signal skin_pressed(i: int)  # Koleksiyon panelinde alev seçimi
 signal friend_changed  # Arkadaşla yarış: kod yüklendi ya da silindi
 
@@ -21,6 +23,7 @@ const LangScript := preload("res://scripts/lang.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
 const TrailScript := preload("res://scripts/trail.gd")
 const BackdropScript := preload("res://scripts/backdrop.gd")
+const LevelsRef := preload("res://scripts/levels.gd")
 const PickerScript := preload("res://scripts/picker.gd")
 const FireScriptRef := preload("res://scripts/fire.gd")
 const FriendCode := preload("res://scripts/friend_code.gd")
@@ -62,7 +65,7 @@ func _ready() -> void:
 	_buttons.add_theme_constant_override("v_separation", 16)
 	add_child(_buttons)
 	# Ana ekran: büyük OYNA, altında 6 düğme. İkincil menüler "Daha fazla" panelinde.
-	_worlds_btn = _btn(tr("Dünyalar"), func() -> void: open_panel("worlds"), Vector2(200, 72))
+	_worlds_btn = _btn(tr("Bölümler"), func() -> void: open_panel("levels"), Vector2(200, 72))
 	_worlds_btn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45))
 	_buttons.add_child(_worlds_btn)
 	_upg_btn = _btn(tr("Geliştir"), func() -> void: open_panel("upgrades"), Vector2(200, 72))
@@ -203,6 +206,8 @@ func _rebuild() -> void:
 			_build_streak()
 		"worlds":
 			_build_worlds()
+		"levels":
+			_build_levels()
 		"collection":
 			_build_collection()
 		"more":
@@ -287,6 +292,12 @@ func _build_more() -> void:
 	eb.disabled = not progress.finale_done
 	eb.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0))
 	_box.add_child(eb)
+	var fr := _btn(tr("Serbest uçuş  ·  Kaynak'a tek seferde"), func() -> void:
+		close()
+		free_pressed.emit(), Vector2(0, 84))
+	fr.add_theme_color_override("font_color", Color(1.0, 0.75, 0.5))
+	_box.add_child(fr)
+	_box.add_child(_btn(tr("Dünyalar (serbest uçuş)"), func() -> void: open_panel("worlds"), Vector2(0, 84)))
 	var fb := _btn(tr("Arkadaşla yarış"), func() -> void:
 		_friend_msg = ""
 		open_panel("friend"), Vector2(0, 84))
@@ -488,7 +499,7 @@ func _build_tasks() -> void:
 	var wl := _label("%s\n%s" % [tr(we["name"]), tr(we["desc"])], 24, EMBER)
 	wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_box.add_child(wl)
-	_box.add_child(_label(tr("Kül'ün günlüğü  %d / %d") % [progress.journal.size(), ProgressScript.JOURNAL.size()], 34, INK, true))
+	_box.add_child(_label(tr("Yolculuk günlüğü  %d / %d") % [progress.journal.size(), ProgressScript.JOURNAL.size()], 34, INK, true))
 	for i in ProgressScript.JOURNAL.size():
 		var jl: Label
 		var biome := tr(BackdropScript.THEMES[i]["name"])
@@ -887,15 +898,15 @@ func _build_help() -> void:
 	var lines := [
 		[tr("Dokun"), tr("Küçük bir sıçrama. Kısa ve sık dokunuşlarla dengede kal.")],
 		[tr("Basılı tut"), tr("Güçlü yükseliş, ama alev yana savrulur.")],
-		[tr("Atılma"), tr("Sağa hızlı kaydır: ileri doğru atılırsın. 5° ısı harcar, 0.3 saniye buz, güve ve sarkıttan etkilenmezsin. Saniyede bir kullanılabilir.")],
+		[tr("Atılma"), tr("Sağa hızlı kaydır: ileri doğru atılırsın. 5° ısı harcar, 0,3 saniye buz, güve ve sarkıttan etkilenmezsin. Saniyede bir kullanılabilir.")],
 		[tr("Sıcaklık"), tr("Sürekli düşer. 0 olursa sönersin.")],
-		[tr("Yer"), tr("Yere değersen sönersin. Sadece Koruma açıkken yerden sekersin.")],
+		[tr("Yer"), tr("Yere değersen seker ve ısı kaybedersin. Isın biterse sönersin.")],
 		[tr("Kamp ateşi"), tr("300 m'de, sonra her 400 m'de yerde bir kamp ateşi var. Üstünden alçaktan geçersen tam ısınırsın. Ama yere değme!")],
 		[tr("Kıl payı"), tr("Buz kristali ya da güveyi çok yakından atlatırsan bonus puan alırsın, serin de sürer.")],
 		[tr("Rekor bayrağı"), tr("En uzun mesafen yerde bayrakla işaretli. Onu geçmeye çalış.")],
 		[tr("Gece olayları"), tr("Bazı turlar özel bir gece olur: Dolunay, Fırtına, Kıvılcım gecesi, Ayaz.")],
 		[tr("Haftanın olayı"), tr("Her hafta herkese aynı bir olay: sert rüzgâr, bol kömür, ayaz ya da güve akını. Olay haftasında turlar daha çok Kor verir.")],
-		[tr("Kül'ün günlüğü"), tr("Her dünyaya ilk varışında Kül'ün günlüğüne bir sayfa eklenir (+30 Kor). Görevler ekranından oku.")],
+		[tr("Yolculuk günlüğü"), tr("Her dünyaya ilk varışında yolculuk günlüğüne bir sayfa eklenir (+30 Kor). Görevler ekranından oku.")],
 		[tr("Unvanlar"), tr("En uzun mesafen arttıkça unvanın yükselir: Köz, Alev, Ocak, Meşale… Her yeni unvan Kor verir.")],
 		[tr("Ateş serisi"), tr("Her gün oyunu aç, ödülü al. 7. gün yeni alev Şafak açılır. Bir gün kaçırırsan seri baştan başlar.")],
 		[tr("Günün turu"), tr("Her gün herkese aynı gece. Günün ilk turu +50 Kor verir, en iyi skorun düğmede yazar.")],
@@ -903,14 +914,14 @@ func _build_help() -> void:
 		[tr("Kuru odun"), tr("Açık renkli, çatlak. +27° ve +15 puan.")],
 		[tr("Islak odun"), tr("Yağmurda çıkar. Sadece +9° ama +20 puan.")],
 		[tr("Kömür"), tr("Nadir. +45° ve +25 puan.")],
-		[tr("Reçine"), tr("Nadir kehribar damla. +35° ve 2.5 saniye hiç soğumazsın.")],
+		[tr("Reçine"), tr("Nadir kehribar damla. +35° ve 2,5 saniye hiç soğumazsın.")],
 		[tr("Güçlendiriciler"), tr("Seyrek gelir, aynı anda tek biri. Koruma (soğuğa bağışıklık), Mıknatıs (yakıtı çeker), Yavaşlatma, Anlık ısı (+40°).")],
-		[tr("Seri"), tr("Yakıtları 2.4 saniye içinde art arda topla. Her 5 toplamada puan çarpanı artar (en çok x4).")],
+		[tr("Seri"), tr("Yakıtları 2,4 saniye içinde art arda topla. Her 5 toplamada puan çarpanı artar (en çok x4).")],
 		[tr("Hareketli yakıtlar"), tr("Ateş böceği sürüleri döner (+5° her biri, seriyi büyütür), kozalak yerde yuvarlanır (+24°, ama yere yakın), kuru yapraklar savrularak düşer (+9°).")],
 		[tr("Biyom olayları"), tr("Her dünyada bir kez büyük bir an yaşanır: Orman'da kıvılcım yağmuru, Bozkır'da hortum, Çöl'de kum fırtınası, Bataklık'ta sis, Karlı Dağ'da çığ, Harabe'de çöküş. Atlatırsan +40 puan.")],
 		[tr("Yol seçimi"), tr("Ara sıra dikenli bir dal yolu ikiye böler. Üstte kömür ve kuru odun ama buz kristali var, altta sıradan odun. Dala değersen -10° ve seker.")],
 		[tr("Karanlık cephesi"), tr("250 m'den sonra ara sıra soldan kara bir duvar gelir. İçinde kalırsan hızla soğursun. Sağa atılarak önünde kal; hiç değmeden kaçarsan +80 puan.")],
-		[tr("Tutuştur"), tr("Yolda asılı fenerler, meşaleler ve kuru çalılar çıkar. Değince tutuşur: +5° ve puan. 3.5 saniye içinde art arda yakarsan zincir büyür.")],
+		[tr("Tutuştur"), tr("Yolda asılı fenerler, meşaleler ve kuru çalılar çıkar. Değince tutuşur: +5° ve puan. 3,5 saniye içinde art arda yakarsan zincir büyür.")],
 		[tr("Tur görevi"), tr("Her turun başında küçük bir görev gelir (yakıt, kömür, seri, mesafe…). Tamamlarsan +25 Kor.")],
 		[tr("Alev seli"), tr("10'luk seride 5 saniye boyunca soğumazsın, yakıtlar sana çekilir ve puan iki kat olur.")],
 		[tr("Dizilimler"), tr("Bazen odunlar yay, merdiven ya da sıra halinde gelir. Sonundaki kuru odun ya da kömür ödüldür.")],
@@ -922,8 +933,8 @@ func _build_help() -> void:
 		[tr("Sıcak hava akımı"), tr("Bozkır ve Çöl'de turuncu titreşen sütunlar. İçinden geçerken ısınır ve yukarı itilirsin.")],
 		[tr("Buz sarkıtı"), tr("Karlı Dağ, Harabe ve Kaynak'ta üstte yanıp sönen işaret çıkar, ardından buz düşer. Altından çekil: -16° ve aşağı iter.")],
 		[tr("Anılar"), tr("Belirli skorlarda parlayan kristal düşer. Topla, yeni alev aç.")],
-		[tr("Biyomlar"), tr("Her 300 m'de dünya değişir: Orman, Bozkır, Çöl (rüzgârlı, ılık), Bataklık (yağmurlu, karanlık), Karlı Dağ (buz), Harabe (hepsi).")],
-		[tr("Kaynak"), tr("1800 m'den sonra son bölüm: en zor kısım. 2400 m'ye ulaşırsan ateşin hikâyesini görürsün.")],
+		[tr("Biyomlar"), tr("Her 300 m'de dünya değişir: Orman, Bozkır, Çöl (rüzgârlı, ılık), Bataklık (yağmurlu, karanlık), Karlı Dağ (buz), Harabe (hepsi), Kaynak (en zor).")],
+		[tr("Kaynak"), tr("1800 m'den sonra son dünya: en zor kısım. 2400 m'ye ulaşırsan hikâyenin sonunu görürsün.")],
 		[tr("Karanlık"), tr("İlerledikçe çevren kararır. Karanlıkta görüş yükseltmesi bunu azaltır.")],
 	]
 	for pair: Array in lines:
@@ -1079,3 +1090,42 @@ func _make_theme() -> Theme:
 	th.set_font_size("font_size", "Button", 30)
 	th.set_font("font", "Button", FontBold)
 	return th
+
+
+## Bölümler haritası: 7 dünya x 5 bölüm, yıldızlar, kilitli bölümler soluk
+func _build_levels() -> void:
+	_box.add_child(_label(tr("Bölümler"), 52, INK, true))
+	_box.add_child(_label(tr("Yıldız: %d / %d") % [progress.level_total_stars(), LevelsRef.COUNT * 3], 28, EMBER))
+	var info := _label(tr("Her bölümde 3 yıldız: sona ulaş, 3 hatırayı topla, hasar alma."), 21, Color(INK, 0.75))
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_box.add_child(info)
+	for w in 7:
+		var row := _row()
+		var h: HBoxContainer = row.get_child(0)
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(v)
+		var wname := tr(str(BackdropScript.THEMES[w]["name"]))
+		var ws := 0
+		for i in LevelsRef.PER_WORLD:
+			ws += ProgressScript.star_bits(int(progress.level_stars[w * LevelsRef.PER_WORLD + i]))
+		var head := _label("%d. %s   ·   %s" % [w + 1, wname, tr("Yıldız: %d / %d") % [ws, LevelsRef.PER_WORLD * 3]], 26, INK, true, HORIZONTAL_ALIGNMENT_LEFT)
+		v.add_child(head)
+		var grid := HBoxContainer.new()
+		grid.add_theme_constant_override("separation", 10)
+		v.add_child(grid)
+		for i in LevelsRef.PER_WORLD:
+			var g := w * LevelsRef.PER_WORLD + i
+			var open := progress.level_unlocked(g)
+			var stars := ProgressScript.star_bits(int(progress.level_stars[g]))
+			var top := tr("Bekçi") if (i == LevelsRef.PER_WORLD - 1 and w < 6) else "%d-%d" % [w + 1, i + 1]
+			var txt := "%s\n%s" % [top, ("%d/3" % stars) if open else "—"]
+			var b := _btn(txt, func() -> void:
+				close()
+				level_pressed.emit(g), Vector2(106, 96))
+			b.add_theme_font_size_override("font_size", 22)
+			b.disabled = not open
+			if g == progress.level_next() and open:
+				b.add_theme_color_override("font_color", EMBER)
+			grid.add_child(b)
+		_box.add_child(row)

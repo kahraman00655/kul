@@ -77,7 +77,7 @@ const ACHIEVEMENTS := [
 	{"id": "lit15", "name": "Fenerci", "desc": "Bir turda 15 şey tutuştur", "kor": 80},
 	{"id": "fever2", "name": "Sel", "desc": "Bir turda 2 kez Alev seli başlat", "kor": 100},
 	{"id": "record", "name": "Kendini geç", "desc": "Rekor bayrağını geç", "kor": 40},
-	{"id": "source", "name": "Eve dönüş", "desc": "Kaynağa ulaş (2400 m)", "kor": 500},
+	{"id": "source", "name": "Güneşin dönüşü", "desc": "Kaynak'a ulaş (2400 m)", "kor": 500},
 ]
 
 const DAILY_REWARD := 60
@@ -132,7 +132,7 @@ const PERKS := [
 	"Turdan %10 fazla Kor",
 	"Yağmurda %30 daha az söner",
 	"Atılma 2° daha ucuz",
-	"Seri süresi 0.4 sn daha uzun",
+	"Seri süresi 0,4 sn daha uzun",
 	"Güçlendiriciler %25 daha uzun sürer",
 	"Tura %10 daha sıcak başlar",
 	"Yakıtlar %8 daha fazla ısıtır",
@@ -170,6 +170,7 @@ var settings := {"sound": true, "music": true, "vibration": true, "shake": true,
 var vol_music := 0.8
 var vol_sfx := 1.0
 var lang := "auto"
+var level_stars: Array = []   # macera: bölüm başına yıldız bit maskesi (1 bitir, 2 hatıralar, 4 hasarsız)
 var finale_done := false   # Kaynağa en az bir kez ulaşıldı   # "auto", "tr" ya da "en"
 var tutorial_done := false
 var journal: Array = []   # açılan günlük sayfaları (dünya sırası)
@@ -198,6 +199,9 @@ var chest_runs := 0        # son sandıktan bu yana biten tur
 
 func load_data() -> void:
 	var cfg := ConfigFile.new()
+	level_stars = []
+	for i in 35:
+		level_stars.append(0)
 	if cfg.load(SAVE_PATH) != OK and cfg.load(BACKUP_PATH) != OK:
 		_refresh_challenges()
 		return
@@ -255,6 +259,9 @@ func load_data() -> void:
 	stars = cfg.get_value("stats", "stars", [])
 	rate_state = int(cfg.get_value("stats", "rate", 0))
 	welcome_done = bool(cfg.get_value("stats", "welcome", false))
+	level_stars = (cfg.get_value("stats", "levels", []) as Array).duplicate()
+	while level_stars.size() < 35:
+		level_stars.append(0)
 	intro_seen = bool(cfg.get_value("stats", "intro2", false))  # 1.38: yeni hikâye herkese bir kez
 	rate_later_run = int(cfg.get_value("stats", "rate_later", 0))
 	xmas_gifts = int(cfg.get_value("event", "xmas_gifts", 0))
@@ -305,6 +312,7 @@ func save() -> void:
 	cfg.set_value("stats", "stars", stars)
 	cfg.set_value("stats", "rate", rate_state)
 	cfg.set_value("stats", "welcome", welcome_done)
+	cfg.set_value("stats", "levels", level_stars)
 	cfg.set_value("stats", "intro2", intro_seen)
 	cfg.set_value("stats", "rate_later", rate_later_run)
 	cfg.set_value("event", "xmas_gifts", xmas_gifts)
@@ -1039,3 +1047,40 @@ func finish_endless(m: int) -> String:
 	save()
 	return line
 
+
+## --- Macera bölümleri ---
+func level_unlocked(g: int) -> bool:
+	return g == 0 or (g > 0 and g < level_stars.size() and int(level_stars[g - 1]) > 0)
+
+
+## Sıradaki oynanacak bölüm: ilk bitirilmemiş bölüm (hepsi bittiyse sonuncusu)
+func level_next() -> int:
+	for g in level_stars.size():
+		if int(level_stars[g]) == 0:
+			return g
+	return maxi(0, level_stars.size() - 1)
+
+
+static func star_bits(mask: int) -> int:
+	return (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1)
+
+
+func level_total_stars() -> int:
+	var n := 0
+	for m in level_stars:
+		n += star_bits(int(m))
+	return n
+
+
+## Bölüm bitti: yeni yıldızları kaydet, Kor ver. Dönüş: [yeni yıldız sayısı, kazanılan Kor, ilk kez mi]
+func finish_level(g: int, mask: int) -> Array:
+	var old := int(level_stars[g])
+	var first := old == 0
+	var merged := old | mask
+	var new_stars := star_bits(merged) - star_bits(old)
+	level_stars[g] = merged
+	var gain := (30 if first else 0) + 10 * new_stars
+	kor += gain
+	kor_lifetime += gain
+	save()
+	return [new_stars, gain, first]

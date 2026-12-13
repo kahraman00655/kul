@@ -15,7 +15,7 @@ const GAP := 16.0
 const CARDS := [
 	{"id": "yagmur", "name": "Yağmur pelerini", "desc": "Yağmurda yarı yarıya soğursun", "col": Color(0.45, 0.75, 1.0), "key": "rain", "v": 0.5},
 	{"id": "kuru", "name": "Kuru dal", "desc": "Yakıtlar %25 daha çok ısıtır", "col": Color(1.0, 0.7, 0.3), "key": "heat", "v": 1.25},
-	{"id": "atilim", "name": "Çifte atılım", "desc": "Atılım iki kat sık dolar", "col": Color(1.0, 0.5, 0.3), "key": "dash_cd", "v": 0.5},
+	{"id": "atilim", "name": "Çifte atılma", "desc": "Atılma iki kat hızlı dolar", "col": Color(1.0, 0.5, 0.3), "key": "dash_cd", "v": 0.5},
 	{"id": "cekim", "name": "Kor çekimi", "desc": "Yakıt toplama alanı %40 geniş", "col": Color(1.0, 0.85, 0.4), "key": "reach", "v": 1.4},
 	{"id": "buz", "name": "Buz zırhı", "desc": "Soğuk engeller %40 az yakar", "col": Color(0.65, 0.9, 1.0), "key": "cold", "v": 0.6},
 	{"id": "kese", "name": "Kor kesesi", "desc": "Tur sonunda +%30 Kor", "col": Color(1.0, 0.6, 0.85), "key": "kor", "v": 1.3},

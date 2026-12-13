@@ -10,6 +10,7 @@ const PILLAR_W := 74.0
 
 var rings: Array = []    # {pos: Vector2, done: bool, hit: bool, t: float}
 var pillars: Array = []  # {x: float, gap_y: float, gap: float, done: bool, hit: bool}
+var shards: Array = []   # macera hatıraları: {pos: Vector2, got: bool, t: float}
 var tint := Color(0.36, 0.3, 0.3)
 var ground_y := 1100.0
 var _t := 0.0
@@ -18,6 +19,11 @@ var _t := 0.0
 func clear() -> void:
 	rings.clear()
 	pillars.clear()
+	shards.clear()
+
+
+func add_shard(p: Vector2) -> void:
+	shards.append({"pos": p, "got": false, "t": 0.0})
 
 
 func add_ring(p: Vector2) -> void:
@@ -33,6 +39,9 @@ func scroll(dx: float) -> void:
 		r["pos"].x -= dx
 	for p in pillars:
 		p["x"] -= dx
+	for sh in shards:
+		sh["pos"].x -= dx
+	shards = shards.filter(func(d: Dictionary) -> bool: return d["pos"].x > -120.0 and not (d["got"] and d["t"] > 0.6))
 	rings = rings.filter(func(r: Dictionary) -> bool: return r["pos"].x > -120.0)
 	pillars = pillars.filter(func(p: Dictionary) -> bool: return p["x"] > -120.0)
 
@@ -53,6 +62,10 @@ func next_target_y(from_x: float) -> float:
 		if not p["done"] and p["x"] > from_x - PILLAR_W and p["x"] < best_x:
 			best_x = p["x"]
 			y = p["gap_y"]
+	for sh in shards:
+		if not sh["got"] and sh["pos"].x > from_x - 20.0 and sh["pos"].x < best_x:
+			best_x = sh["pos"].x
+			y = sh["pos"].y
 	return y
 
 
@@ -61,6 +74,9 @@ func _process(delta: float) -> void:
 	for r in rings:
 		if r["done"]:
 			r["t"] += delta
+	for sh in shards:
+		if sh["got"]:
+			sh["t"] += delta
 	queue_redraw()
 
 
@@ -69,6 +85,27 @@ func _draw() -> void:
 		_draw_pillar(p)
 	for r in rings:
 		_draw_ring(r)
+	for sh in shards:
+		_draw_shard(sh)
+
+
+## Hatıra: mavi-beyaz parlayan kristal (Nine'nin ocağından kalma bir anı)
+func _draw_shard(sh: Dictionary) -> void:
+	var p: Vector2 = sh["pos"] + Vector2(0, sin(_t * 3.0 + sh["pos"].x * 0.01) * 6.0)
+	var a := 1.0
+	var sc := 1.0
+	if sh["got"]:
+		a = clampf(1.0 - sh["t"] / 0.6, 0.0, 1.0)
+		sc = 1.0 + sh["t"] * 2.0
+	for i in 6:
+		draw_circle(p, (46.0 - i * 6.0) * sc, Color(0.6, 0.8, 1.0, 0.05 * a))
+	var r := 18.0 * sc
+	var pts := PackedVector2Array([p + Vector2(0, -r * 1.4), p + Vector2(r, 0), p + Vector2(0, r * 1.4), p + Vector2(-r, 0)])
+	draw_colored_polygon(pts, Color(0.62, 0.82, 1.0, 0.95 * a))
+	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r * 1.4), p + Vector2(r * 0.4, 0), p + Vector2(0, r * 0.5), p + Vector2(-r * 0.4, 0)]), Color(0.95, 0.98, 1.0, a))
+	var k := 0.6 + 0.4 * sin(_t * 5.0)
+	draw_line(p + Vector2(-r * 1.6, 0), p + Vector2(r * 1.6, 0), Color(1, 1, 1, 0.5 * k * a), 2.0)
+	draw_line(p + Vector2(0, -r * 2.0), p + Vector2(0, r * 2.0), Color(1, 1, 1, 0.4 * k * a), 2.0)
 
 
 func _ellipse(c: Vector2, rx: float, ry: float, a0: float, a1: float, col: Color, w: float) -> void:
