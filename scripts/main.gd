@@ -595,17 +595,8 @@ func _ready() -> void:
 	menu.play_pressed.connect(_on_play_pressed)
 	# İlk açılış: kısa giriş sahnesi (dokununca geçilir)
 	if not progress.intro_seen and not autoplay and not OS.get_cmdline_user_args().has("--no-intro"):
-		var il := CanvasLayer.new()
-		il.layer = 100
-		add_child(il)
-		var intro := IntroScript.new()
-		intro.sfx = sfx
-		il.add_child(intro)
-		intro.finished.connect(func() -> void:
-			progress.intro_seen = true
-			progress.save()
-			title_logo.play_in()
-			il.queue_free())
+		_play_intro()
+	menu.story_pressed.connect(_play_intro)
 	menu.companion_changed.connect(func(i: int) -> void: companion.kind = i)
 	menu.skin_pressed.connect(_pick_skin)
 	menu.changed.connect(_apply_settings)
@@ -3997,3 +3988,20 @@ func _dive() -> void:
 	sfx.play("flare", -6.0, 0.1)
 	_vibrate(15)
 	stats["dive"] = int(stats.get("dive", 0)) + 1
+
+
+## Giriş hikâyesi: ilk açılışta bir kez, sonra Daha fazla > Hikâyeyi izle
+func _play_intro() -> void:
+	if state != State.READY:
+		return
+	var il := CanvasLayer.new()
+	il.layer = 100
+	add_child(il)
+	var intro := IntroScript.new()
+	intro.sfx = sfx
+	il.add_child(intro)
+	intro.finished.connect(func() -> void:
+		progress.intro_seen = true
+		progress.save()
+		title_logo.play_in()
+		il.queue_free())

@@ -255,7 +255,7 @@ func load_data() -> void:
 	stars = cfg.get_value("stats", "stars", [])
 	rate_state = int(cfg.get_value("stats", "rate", 0))
 	welcome_done = bool(cfg.get_value("stats", "welcome", false))
-	intro_seen = bool(cfg.get_value("stats", "intro", false))
+	intro_seen = bool(cfg.get_value("stats", "intro2", false))  # 1.38: yeni hikâye herkese bir kez
 	rate_later_run = int(cfg.get_value("stats", "rate_later", 0))
 	xmas_gifts = int(cfg.get_value("event", "xmas_gifts", 0))
 	endless_best = int(cfg.get_value("endless", "best", 0))
@@ -305,7 +305,7 @@ func save() -> void:
 	cfg.set_value("stats", "stars", stars)
 	cfg.set_value("stats", "rate", rate_state)
 	cfg.set_value("stats", "welcome", welcome_done)
-	cfg.set_value("stats", "intro", intro_seen)
+	cfg.set_value("stats", "intro2", intro_seen)
 	cfg.set_value("stats", "rate_later", rate_later_run)
 	cfg.set_value("event", "xmas_gifts", xmas_gifts)
 	cfg.set_value("endless", "best", endless_best)

@@ -700,6 +700,7 @@ const EN := {
 	"Dokun: sıçra · Basılı tut: yüksel\nDonmuş odunları yak, sönme!\n\nBaşlamak için dokun": "Tap: hop · Hold: rise\nBurn the frozen wood, don't go out!\n\nTap to start",
 	"Soğuk geliyor!\nAlevin ortada kalsın, sola kayma. Hızlı sağa kaydırırsan atılırsın": "The Cold is coming!\nStay in the middle, don't drift left. Swipe right fast to dash",
 	"Sönmüş ocakların sıcaklığı!\nHalkaların ortasından geç, ısın": "Warmth of dead hearths!\nFly through the middle of the rings to warm up",
+	"Hikâyeyi izle": "Watch the story",
 }
 
 

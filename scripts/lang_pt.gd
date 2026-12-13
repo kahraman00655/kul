@@ -698,4 +698,5 @@ const DICT := {
 	"Dokun: sıçra · Basılı tut: yüksel\nDonmuş odunları yak, sönme!\n\nBaşlamak için dokun": "Toque: pule · Segure: suba\nQueime a madeira congelada, não se apague!\n\nToque para começar",
 	"Soğuk geliyor!\nAlevin ortada kalsın, sola kayma. Hızlı sağa kaydırırsan atılırsın": "O Frio está chegando!\nFique no meio, não vá para a esquerda. Deslize rápido para a direita para avançar",
 	"Sönmüş ocakların sıcaklığı!\nHalkaların ortasından geç, ısın": "Calor de lareiras apagadas!\nPasse pelo meio dos anéis e se aqueça",
+	"Hikâyeyi izle": "Ver a história",
 }

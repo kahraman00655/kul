@@ -698,4 +698,5 @@ const DICT := {
 	"Dokun: sıçra · Basılı tut: yüksel\nDonmuş odunları yak, sönme!\n\nBaşlamak için dokun": "Нажми: прыжок · Удерживай: подъём\nСжигай замёрзшие дрова, не погасни!\n\nНажми, чтобы начать",
 	"Soğuk geliyor!\nAlevin ortada kalsın, sola kayma. Hızlı sağa kaydırırsan atılırsın": "Идёт Холод!\nДержись в центре, не сносись влево. Быстро смахни вправо — рывок",
 	"Sönmüş ocakların sıcaklığı!\nHalkaların ortasından geç, ısın": "Тепло погасших очагов!\nЛети через центр колец и согревайся",
+	"Hikâyeyi izle": "Смотреть историю",
 }
