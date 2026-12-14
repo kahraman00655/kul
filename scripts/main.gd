@@ -1020,7 +1020,7 @@ func _boss_attacks(delta: float) -> void:
 		return
 	temp -= dmg * _cold_mult()
 	world_hit = true
-	shake = 0.7
+	shake = 0.4
 	hud.flash = 1.0
 	juice.flash(boss_fx.BOSSES[boss_fx.kind]["col"], 0.28, 0.25)
 	_hitstop(0.07)
@@ -1674,6 +1674,8 @@ func _update_ghosts(delta: float) -> void:
 
 ## Vuruş anı donması: çok kısa bir an zaman neredeyse durur, darbe hissedilir
 func _hitstop(sec: float) -> void:
+	# Kapalı: kısa donma dokunmatik gecikme gibi hissediliyordu. Darbeyi ses, ışık ve titreşim anlatır.
+	return
 	if Engine.time_scale < 0.99 or autoplay:
 		return  # ağır çekim ya da test sırasında dokunma
 	Engine.time_scale = 0.05
@@ -2573,6 +2575,11 @@ func _process(delta: float) -> void:
 	hud.temp = temp
 	hud.playing = state == State.PLAYING
 	hud.level = fire.level
+	if level_mode and state == State.PLAYING and level_len > 0.0:
+		hud.prog = (meters - start_m) / level_len
+		hud.marks = [[0.25, level_shards >= 1], [0.55, level_shards >= 2], [0.85, level_shards >= 3]]
+	else:
+		hud.prog = -1.0
 	companion.target = fire.position
 	ground_glow.active = state == State.PLAYING
 	ground_glow.fire_pos = fire.position
@@ -2659,7 +2666,7 @@ func _update_play(delta: float) -> void:
 				world_hit = true
 				_hurt("ledge")
 				vel.y = -420.0 if fire.position.y < h.position.y else 380.0
-				shake = 0.6
+				shake = 0.35
 				hud.flash = 1.0
 				_popup(fire.position, "-%d°" % int(LEDGE_HIT), Color(1.0, 0.6, 0.5))
 				_burst(fire.position, Color(0.6, 0.4, 0.3, 0.9), 18, 200.0)
@@ -2670,7 +2677,7 @@ func _update_play(delta: float) -> void:
 				temp = minf(temp_max, temp + GAS_HEAT)
 				bonus += 20
 				vel = Vector2(randf_range(-260.0, 260.0), -GAS_KICK)
-				shake = 0.7
+				shake = 0.4
 				fire.do_flare()
 				fire.pulse_ring(Color(0.6, 1.0, 0.45))
 				_popup(fire.position, "+%d°" % int(GAS_HEAT), Color(0.7, 1.0, 0.55))
@@ -2689,7 +2696,7 @@ func _update_play(delta: float) -> void:
 				temp -= COLD_HIT * _cold_mult()
 				world_hit = true
 				_hurt("ice")
-				shake = 0.8
+				shake = 0.45
 				juice.flash(Color(0.6, 0.85, 1.0), 0.3, 0.25)
 				_hitstop(0.07)
 				fire.chill()
@@ -2706,7 +2713,7 @@ func _update_play(delta: float) -> void:
 				world_hit = true
 				_hurt("ice")
 				vel.y += 320.0
-				shake = 0.8
+				shake = 0.45
 				juice.flash(Color(0.75, 0.9, 1.0), 0.3, 0.25)
 				_hitstop(0.08)
 				hud.flash = 1.0
@@ -2728,7 +2735,7 @@ func _update_play(delta: float) -> void:
 				world_hit = true
 				_hurt("moth")
 				vel.y += 260.0
-				shake = 0.6
+				shake = 0.35
 				juice.flash(Color(0.8, 0.65, 0.5), 0.2, 0.2)
 				_hitstop(0.05)
 				hud.flash = 1.0
@@ -2815,7 +2822,7 @@ func _update_play(delta: float) -> void:
 			ground_iframe = GROUND_IFRAME
 			world_hit = true
 			_hurt("ground")
-			shake = maxf(shake, 0.7)
+			shake = maxf(shake, 0.4)
 			hud.flash = 1.0
 			juice.flash(Color(0.55, 0.45, 0.4), 0.25, 0.22)
 			_hitstop(0.06)
@@ -4354,6 +4361,9 @@ func _complete_level() -> void:
 			unlock = tr("Açıldı: Bölüm %s") % Levels.title(level_g + 1)
 	ui.set_result(lscore, prev_best, unlock)
 	ui.set_goal3(_goal3_result(), _goal3_done())
+	ui.star_pop.connect(func(i: int) -> void:
+		sfx.play("star", -4.0 + i * 1.5, 0.0)
+		_vibrate(20 + i * 10))
 	progress.save()
 	level_end_ui = ui
 	ui.next_pressed.connect(func() -> void:

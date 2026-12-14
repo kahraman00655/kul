@@ -126,12 +126,13 @@ func _draw() -> void:
 	var pulse := 0.6 + 0.4 * sin(_bob_phase * 2.0)
 	var gr := 0.45 if fuel == Fuel.FIREFLY else 1.0
 	var ca := 1.8 if contrast else 1.0
-	for i in 4:
-		draw_circle(Vector2.ZERO, (30.0 + i * 9.0) * gr, Color(g, (0.11 - i * 0.02) * (0.7 + pulse * 0.5) * ca))
+	for i in 3:
+		draw_circle(Vector2.ZERO, (26.0 + i * 9.0) * gr, Color(g, (0.10 - i * 0.025) * (0.7 + pulse * 0.5) * ca))
 	if contrast:
 		draw_arc(Vector2.ZERO, 46.0 * gr, 0.0, TAU, 36, Color(1, 1, 1, 0.75), 3.0)
 	# Yağmur ve rüzgârda da seçilsin diye ince, nabız gibi atan halka
-	draw_arc(Vector2.ZERO, (40.0 + pulse * 4.0) * gr, 0.0, TAU, 36, Color(g, 0.22 + 0.2 * pulse), 2.0)
+	if ca > 1.0:
+		draw_arc(Vector2.ZERO, (40.0 + pulse * 4.0) * gr, 0.0, TAU, 36, Color(g, 0.22 + 0.2 * pulse), 2.0)
 	# Işıltı: arada bir parlayan dört köşeli yıldız (yakıt uzaktan "al beni" desin)
 	var gl := fmod(_bob_phase * 0.55, 2.6)
 	if gl < 0.5 and fuel != Fuel.FIREFLY:

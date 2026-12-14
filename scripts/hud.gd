@@ -9,6 +9,9 @@ var max_temp: float = 100.0
 var playing: bool = false
 ## Ateş seviyesi rozeti (0 = gizli)
 var level: int = 0
+var prog: float = -1.0          # bölüm ilerlemesi 0..1 (-1: gizli)
+var marks: Array = []           # güneş parçası noktaları: [oran, alındı mı]
+var bottom_inset: float = 0.0
 var _font: Font = preload("res://fonts/Outfit_800ExtraBold.ttf")
 
 
@@ -48,6 +51,18 @@ func _draw() -> void:
 		var pr := Rect2(r.end.x - tw - 24, r.end.y + 8, tw + 24, 28)  # sağda: solda duraklat düğmesi var
 		_box(pr, Color(0.35, 0.12, 0.05, 0.75), 14)
 		_text(pr.position + Vector2(12, 20), txt, 16, Color(1.0, 0.62, 0.3), HORIZONTAL_ALIGNMENT_LEFT, -1)
+	# Bölüm ilerlemesi: ekranın en altında ince çizgi, güneş parçalarının yerleri küçük noktalar
+	if prog >= 0.0:
+		var by := size.y - 26.0 - bottom_inset
+		var bx := 60.0
+		var bw := size.x - 120.0
+		draw_line(Vector2(bx, by), Vector2(bx + bw, by), Color(1, 1, 1, 0.16), 4.0, true)
+		draw_line(Vector2(bx, by), Vector2(bx + bw * clampf(prog, 0.0, 1.0), by), Color(1.0, 0.7, 0.35, 0.85), 4.0, true)
+		for m in marks:
+			var mx: float = bx + bw * float(m[0])
+			draw_circle(Vector2(mx, by), 7.0, Color(1.0, 0.85, 0.4, 0.95) if bool(m[1]) else Color(0.2, 0.18, 0.2, 0.9))
+			draw_arc(Vector2(mx, by), 7.0, 0.0, TAU, 16, Color(1.0, 0.85, 0.4, 0.8), 1.5)
+		draw_circle(Vector2(bx + bw, by), 5.0, Color(1, 1, 1, 0.5))
 	if playing and f < 0.25:
 		var warn := tr("Soğuyorsun! Yakıt topla")
 		var a := 0.55 + 0.45 * absf(sin(Time.get_ticks_msec() * 0.008))

@@ -75,7 +75,10 @@ func _draw_lantern() -> void:
 	# Yukarıdan sarkan ip
 	var swing := sin(_t * 1.6) * 0.08
 	var c := Vector2(sin(swing) * 20.0, 0)
-	draw_line(Vector2(0, -position.y), c + Vector2(0, -26), Color(0.35, 0.3, 0.25, 0.8), 2.0)
+	# İp yalnızca fenerin hemen üstünde görünür, yukarı doğru kaybolur (ekranı dikey çizgilerle bölmesin)
+	for k in 4:
+		var y0 := -26.0 - k * 30.0
+		draw_line(c + Vector2(0, y0), c + Vector2(0, y0 - 30.0), Color(0.35, 0.3, 0.25, 0.7 - k * 0.17), 2.0)
 	if lit:
 		_glow(c, 50.0)
 	else:

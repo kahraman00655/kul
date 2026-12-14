@@ -5,6 +5,9 @@ extends Control
 signal next_pressed
 signal retry_pressed
 signal menu_pressed
+signal star_pop(index: int)
+
+const SHEET_Y := 560.0   # alt panelin üst kenarı: üst yarıda oyun görünür kalır
 
 const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
 const Font600 := preload("res://fonts/Outfit_600SemiBold.ttf")
@@ -23,6 +26,7 @@ var _unlock := ""
 var _g3_text := ""
 var _g3_ok := false
 var _t := 0.0
+var _popped := [false, false, false]
 
 
 func set_goal3(text: String, ok: bool) -> void:
@@ -48,8 +52,8 @@ func setup(title: String, best_mask: int, run_mask: int, kor: int, shards: int, 
 	position = Vector2.ZERO
 	size = view
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 18)
-	box.position = Vector2(view.x * 0.5 - 220.0, view.y - 330.0)
+	box.add_theme_constant_override("separation", 14)
+	box.position = Vector2(view.x * 0.5 - 220.0, SHEET_Y + 500.0)
 	box.custom_minimum_size = Vector2(440, 0)
 	add_child(box)
 	if has_next:
@@ -71,7 +75,7 @@ func _button(t: String, main: bool, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = t
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 96 if main else 80)
+	b.custom_minimum_size = Vector2(0, 86 if main else 72)
 	b.add_theme_font_override("font", FontBold)
 	b.add_theme_font_size_override("font_size", 36 if main else 28)
 	b.add_theme_color_override("font_color", Color(1.0, 0.95, 0.85))
@@ -93,6 +97,12 @@ func _button(t: String, main: bool, cb: Callable) -> Button:
 
 func _process(delta: float) -> void:
 	_t += delta
+	# Yıldızlar tek tek: kazanılan her yıldız kendi anında patlar ve ses verir
+	for i in 3:
+		if not _popped[i] and _t >= 0.45 + i * 0.4:
+			_popped[i] = true
+			if (_best_mask & (1 << i)) != 0:
+				star_pop.emit(i)
 	queue_redraw()
 
 
@@ -124,36 +134,50 @@ func _star(c: Vector2, r: float, on: bool, fresh: bool) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, view), Color(0.02, 0.015, 0.03, 0.82))
+	var y0 := SHEET_Y
 	var cx := view.x * 0.5
-	# 1) Başarı animasyonu: dönen ışık huzmeleri ve büyüyen halka
-	var ia := clampf(_t / 0.4, 0.0, 1.0)
-	for i in 12:
-		var a := _t * 0.35 + TAU * i / 12.0
-		var tip := Vector2(cx, 215.0) + Vector2.from_angle(a) * 330.0 * ia
-		var l := Vector2.from_angle(a + 0.07) * 330.0 * ia
-		var r := Vector2.from_angle(a - 0.07) * 330.0 * ia
-		draw_colored_polygon(PackedVector2Array([Vector2(cx, 215.0), Vector2(cx, 215.0) + l, tip, Vector2(cx, 215.0) + r]), Color(1.0, 0.7, 0.3, 0.045))
-	if _t < 0.9:
-		draw_arc(Vector2(cx, 215.0), 40.0 + _t * 380.0, 0.0, TAU, 48, Color(1.0, 0.85, 0.5, 0.9 - _t), 4.0, true)
-	_center(Font600, tr("Bölüm %s") % _title, 150.0, 26, Color(1, 1, 1, 0.7))
-	var ts := 0.8 + 0.2 * clampf(_t / 0.3, 0.0, 1.0)
-	_center(FontBold, tr("Tamamlandı!"), 225.0, int(64 * ts), Color(1.0, 0.85, 0.5))
-	# 2) Yıldızlar: sırayla belirir
+	# Üst kısım hafif karartılır: oyun görünür kalır
+	draw_rect(Rect2(Vector2.ZERO, Vector2(view.x, y0)), Color(0.02, 0.015, 0.03, 0.35 * clampf(_t / 0.3, 0.0, 1.0)))
+	# Alt panel: aşağıdan kayarak gelir
+	var slide := (1.0 - clampf(_t / 0.35, 0.0, 1.0))
+	slide = slide * slide * 260.0
+	draw_set_transform(Vector2(0, slide))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.045, 0.05, 0.94)
+	sb.border_color = Color(1.0, 0.7, 0.4, 0.55)
+	sb.border_width_top = 2
+	sb.corner_radius_top_left = 36
+	sb.corner_radius_top_right = 36
+	draw_style_box(sb, Rect2(0, y0, view.x, view.y - y0 + 40.0))
+	# Başlık ve kısa ışık patlaması
+	if _t < 0.8:
+		draw_arc(Vector2(cx, y0 + 70.0), 30.0 + _t * 260.0, 0.0, TAU, 48, Color(1.0, 0.85, 0.5, 0.8 - _t), 3.0, true)
+	_center(Font600, tr("Bölüm %s") % _title, y0 + 40.0, 22, Color(1, 1, 1, 0.6))
+	_center(FontBold, tr("Tamamlandı!"), y0 + 92.0, 46, Color(1.0, 0.85, 0.5))
+	# Yıldızlar: tek tek, kazanılan büyüyerek gelir
 	for i in 3:
 		var bit := 1 << i
-		var k := clampf((_t - 0.3 - i * 0.25) / 0.25, 0.0, 1.0)
-		var c := Vector2(cx + (i - 1) * 140.0, 330.0)
-		_star(c, 44.0 * (0.6 + 0.4 * k), (_best_mask & bit) != 0 and k > 0.5, (_run_mask & bit) != 0)
-	# 3) Skor ve rekor
-	var sa := clampf((_t - 1.0) / 0.3, 0.0, 1.0)
-	_center(FontBold, tr("Skor %d") % _score, 440.0, 40, Color(1.0, 0.95, 0.85, sa))
+		var st := 0.45 + i * 0.4
+		var k := clampf((_t - st) / 0.25, 0.0, 1.0)
+		var on := (_best_mask & bit) != 0 and k > 0.0
+		var pop := 1.0 + 0.35 * sin(clampf((_t - st) / 0.3, 0.0, 1.0) * PI) if on else 1.0
+		var c := Vector2(cx + (i - 1) * 120.0, y0 + 170.0 - (8.0 if i == 1 else 0.0))
+		_star(c, 36.0 * pop * (0.55 + 0.45 * k if on else 1.0), on, (_run_mask & bit) != 0)
+		if on and _t - st < 0.5:
+			var e := (_t - st) / 0.5
+			for j in 8:
+				var a := TAU * j / 8.0
+				draw_line(c + Vector2.from_angle(a) * (40.0 + e * 30.0), c + Vector2.from_angle(a) * (48.0 + e * 46.0), Color(1.0, 0.9, 0.55, 1.0 - e), 3.0, true)
+	# Skor ve rekor tek satır
+	var sa := clampf((_t - 1.6) / 0.3, 0.0, 1.0)
+	var sline := tr("Skor %d") % _score
 	if _score > _prev_best and _prev_best > 0:
-		_center(FontBold, tr("Yeni rekor!"), 482.0, 26, Color(1.0, 0.82, 0.35, sa * (0.75 + 0.25 * sin(_t * 6.0))))
+		sline += "  ·  " + tr("Yeni rekor!")
 	elif _prev_best > 0:
-		_center(Font600, tr("En iyi: %d") % _prev_best, 482.0, 22, Color(1, 1, 1, 0.55 * sa))
-	# 4-5) Hedefler: tamamlanan parlak, eksik olan soluk ve neden eksik olduğu yazılı
-	var ga := clampf((_t - 1.2) / 0.3, 0.0, 1.0)
+		sline += "  ·  " + tr("En iyi: %d") % _prev_best
+	_center(FontBold, sline, y0 + 252.0, 28, Color(1.0, 0.95, 0.85, sa))
+	# Yıldız hedefleri: tamamlanan parlak, eksik olan soluk (tekrar oynama sebebi)
+	var ga := clampf((_t - 1.8) / 0.3, 0.0, 1.0)
 	var goals := [
 		[tr("Sona ulaştın"), true],
 		[tr("Güneş parçası %d/3") % _shards, _shards >= 3],
@@ -162,25 +186,21 @@ func _draw() -> void:
 	for i in goals.size():
 		var ok: bool = goals[i][1]
 		var line: String = ("✓  " if ok else "•  ") + str(goals[i][0])
-		_center(Font600, line, 548.0 + i * 38.0, 24, Color(1.0, 0.92, 0.75, ga) if ok else Color(1, 1, 1, 0.42 * ga))
-	# Güneş parçaları: üç küçük güneş
-	for i in 3:
-		var sc := Vector2(cx + (i - 1) * 44.0, 680.0)
-		var on := i < _shards
-		if on:
-			draw_circle(sc, 17.0, Color(1.0, 0.8, 0.35, 0.18 * ga))
-		draw_circle(sc, 10.0, Color(1.0, 0.85, 0.4, ga) if on else Color(1, 1, 1, 0.15 * ga))
-	# 6) Ödül ve açılan içerik
-	var ra := clampf((_t - 1.5) / 0.3, 0.0, 1.0)
-	var ry := 740.0
+		_center(Font600, line, y0 + 300.0 + i * 32.0, 22, Color(1.0, 0.92, 0.75, ga) if ok else Color(1, 1, 1, 0.42 * ga))
+	# Ödül ve açılan içerik tek satır
+	var ra := clampf((_t - 2.0) / 0.3, 0.0, 1.0)
+	var rparts := PackedStringArray()
 	if _kor > 0:
-		_center(FontBold, tr("+%d Kor") % _kor, ry, 34, Color(1.0, 0.8, 0.45, ra))
-		ry += 40.0
+		rparts.append(tr("+%d Kor") % _kor)
 	if _unlock != "":
-		_center(Font600, _unlock, ry, 24, Color(0.75, 0.95, 1.0, ra))
-		ry += 36.0
+		rparts.append(_unlock)
+	if not rparts.is_empty():
+		_center(FontBold, "  ·  ".join(rparts), y0 + 416.0, 24, Color(1.0, 0.8, 0.45, ra))
+	draw_set_transform(Vector2.ZERO)
+	# Dünya sonu hikâyesi: panelin üstündeki boş alanda, kesilmeden
 	if _outro != "":
-		var a := clampf((_t - 1.8) / 0.8, 0.0, 1.0)
+		var a := clampf((_t - 2.2) / 0.6, 0.0, 1.0)
 		var txt := "“" + _outro + "”"
-		draw_multiline_string_outline(Font600, Vector2(60, ry + 20.0), txt, HORIZONTAL_ALIGNMENT_CENTER, view.x - 120.0, 22, 4, 6, Color(0, 0, 0, 0.6 * a))
-		draw_multiline_string(Font600, Vector2(60, ry + 20.0), txt, HORIZONTAL_ALIGNMENT_CENTER, view.x - 120.0, 22, 4, Color(1.0, 0.85, 0.62, a))
+		draw_rect(Rect2(0, 250.0, view.x, 280.0), Color(0, 0, 0, 0.35 * a))
+		draw_multiline_string_outline(Font600, Vector2(50, 310.0), txt, HORIZONTAL_ALIGNMENT_CENTER, view.x - 100.0, 24, 6, 6, Color(0, 0, 0, 0.6 * a))
+		draw_multiline_string(Font600, Vector2(50, 310.0), txt, HORIZONTAL_ALIGNMENT_CENTER, view.x - 100.0, 24, 6, Color(1.0, 0.85, 0.62, a))
