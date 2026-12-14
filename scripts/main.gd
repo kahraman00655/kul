@@ -1674,8 +1674,8 @@ func _update_ghosts(delta: float) -> void:
 
 ## Vuruş anı donması: çok kısa bir an zaman neredeyse durur, darbe hissedilir
 func _hitstop(sec: float) -> void:
-	# Kapalı: kısa donma dokunmatik gecikme gibi hissediliyordu. Darbeyi ses, ışık ve titreşim anlatır.
-	return
+	# Çok kısa tutulur (en fazla 0,03 sn): uzun donma dokunmatik gecikme gibi hissediliyordu
+	sec = minf(sec, 0.03)
 	if Engine.time_scale < 0.99 or autoplay:
 		return  # ağır çekim ya da test sırasında dokunma
 	Engine.time_scale = 0.05

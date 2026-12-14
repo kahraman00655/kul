@@ -46,6 +46,7 @@ func _process(delta: float) -> bool:
 			m._start()
 			m.newbie_bounce = 0
 			m.temp = 80.0
+			m.cards = {}  # "Kart haftası" haftalık etkinliği tura bir kartla başlatabilir
 			m._offer_cards()
 			_check(m.card_ui != null, "kart ekranı açılmadı")
 			m0 = m.meters
