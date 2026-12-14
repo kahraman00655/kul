@@ -4334,6 +4334,10 @@ func _complete_level() -> void:
 	sfx.play("record", -3.0, 0.0)
 	fire.do_flare()
 	_burst(fire.position, Color(1.0, 0.85, 0.4, 1.0), 40, 320.0)
+	# Bölüm sonu ekranının arkasında eski ipucu yazısı kalmasın
+	if _banner_tw != null and _banner_tw.is_valid():
+		_banner_tw.kill()
+	banner_label.modulate.a = 0.0
 	var ui := LevelEndScript.new()
 	ui.view = view
 	ui_layer.add_child(ui)
