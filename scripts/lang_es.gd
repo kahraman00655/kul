@@ -773,4 +773,7 @@ const DICT := {
 	"Bütün parçalar!": "¡Todos los fragmentos!",
 	"Sıcak su kaynağı! Buharın içinden geç, ısın": "¡Fuente termal! Pasa por el vapor y caliéntate",
 	"Gizli rota! Sıcak havaya gir, seni tepeye taşısın": "¡Ruta secreta! Entra en el aire cálido y te subirá arriba",
+	"Dünya kuralı: odun az, sıcak hava dalgaları seni ısıtır": "Regla del mundo: poca madera, las olas de calor te mantienen caliente",
+	"Dünya kuralı: ateş böceklerinin yolunu izle": "Regla del mundo: sigue el camino de las luciérnagas",
+	"Ateş böcekleri! Yollarını izle, ısın": "¡Luciérnagas! Sigue su camino y caliéntate",
 }

@@ -195,6 +195,7 @@ var event_overlay: ColorRect
 var bev_name := ""
 var bev_t := 0.0
 var bev_at := -1.0
+var firefly_announced := false
 var bev_tick := 0.0
 var bev_wind := Vector2.ZERO
 const BEV_LEN := {"sand": 7.0, "avalanche": 6.0, "fog": 8.0, "sparkfall": 6.0, "twister": 6.0, "rubble": 6.0}
@@ -3100,7 +3101,11 @@ func _spawn(delta: float) -> void:
 	if wood_on >= 2 or _screen_busy() >= 3:
 		spawn_timer = 0.4
 		return
-	spawn_timer = randf_range(1.85, 3.1) * (1.0 + 0.15 * _diff())
+	spawn_timer = randf_range(1.85, 3.1) * (1.0 + 0.15 * _diff()) * biome_rules.wood_interval_mult()
+	if biome_rules.take_fireflies() and boss_t <= 0.0:
+		_spawn_firefly_path()
+		spawn_timer += 1.5
+		return
 	# Başlangıçta odun biraz daha sık gelir
 	spawn_timer *= lerpf(0.88, 1.0, clampf((meters - 200.0) / 100.0, 0.0, 1.0))
 	# Ara sıra odunlar dizilim halinde gelir: yay, merdiven ya da düz sıra
@@ -3724,6 +3729,18 @@ func _biome_rule_tick(delta: float) -> void:
 			h.position.x = view.x + randf_range(40.0, 160.0)
 			h.setup_gas(ground_y)
 			hazards.append(h)
+
+
+## Orman kuralı: arada bir normal odun yerine 5 ateş böceği alevin hizasından dalgalı bir yol çizer.
+## Odunla aynı sırayı bekler, bu yüzden ekranı kalabalıklaştırmaz.
+func _spawn_firefly_path() -> void:
+	var y0 := clampf(fire.position.y, 300.0, ground_y - 260.0)
+	var dir := -1.0 if y0 > ground_y * 0.55 else 1.0
+	for i in 5:
+		_add_wood(view.x + 60.0 + i * 80.0, y0 + dir * sin(i * 0.8) * 120.0, WoodScript.Fuel.FIREFLY)
+	if not firefly_announced:
+		firefly_announced = true
+		_show_banner(tr("Ateş böcekleri! Yollarını izle, ısın"))
 
 
 func _start_biome_event() -> void:

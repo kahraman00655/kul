@@ -1,7 +1,7 @@
 extends Node
 ## Biyom kuralları: her dünyanın tur boyunca süren kendine özgü bir kuralı var.
 ## main.gd yalnızca birkaç çarpanı buradan okur; tehlikeler mevcut hazard.gd ile üretilir.
-##   Orman      : kural yok (öğrenme dünyası)
+##   Orman      : ateş böcekleri sakin anlarda dalgalı bir yol çizer (öğrenme dünyası)
 ##   Bozkır     : esintiler daha sık gelir
 ##   Çöl        : sıcak hava dalgaları: birkaç saniye soğuma neredeyse durur
 ##   Bataklık   : sis dalgalanır, gaz kabarcıkları daha sık çıkar
@@ -10,9 +10,9 @@ extends Node
 ##   Kaynak     : kömür ve reçine daha sık, tehlikeler daha yoğun
 
 const RULES := {
-	"Orman": "",
+	"Orman": "Dünya kuralı: ateş böceklerinin yolunu izle",
 	"Bozkır": "Dünya kuralı: esintiler daha sık",
-	"Çöl": "Dünya kuralı: sıcak hava dalgaları seni ısıtır",
+	"Çöl": "Dünya kuralı: odun az, sıcak hava dalgaları seni ısıtır",
 	"Bataklık": "Dünya kuralı: sis ve gaz kabarcıkları",
 	"Karlı Dağ": "Dünya kuralı: ateş hızlı soğur, sıcak kaynakları bul",
 	"Harabe": "Dünya kuralı: taşlar düşüyor",
@@ -23,11 +23,13 @@ const HEATWAVE_DECAY := 0.3       # Çöl: dalga sırasında soğuma çarpanı
 const HEATWAVE_LEN := 4.0
 const STEPPE_GUST := 0.6          # Bozkır: esinti aralığı çarpanı
 const SOURCE_RARE := 2.5          # Kaynak: kömür/reçine çarpanı
+const DESERT_WOOD := 1.2          # Çöl: odun aralığı çarpanı (odun az)
 
 var theme_name := "Orman"
 var heatwave_t := 0.0
 var _heat_timer := 10.0
 var _gas_timer := 8.0
+var _fly_timer := 12.0
 var _fog_t := 0.0
 var overlay: ColorRect
 
@@ -45,6 +47,7 @@ func reset() -> void:
 	heatwave_t = 0.0
 	_heat_timer = randf_range(8.0, 12.0)
 	_gas_timer = randf_range(6.0, 9.0)
+	_fly_timer = randf_range(10.0, 14.0)
 	_fog_t = 0.0
 	if overlay:
 		overlay.color = Color(0, 0, 0, 0)
@@ -75,6 +78,18 @@ func rare_mult() -> float:
 
 func gust_interval_mult() -> float:
 	return STEPPE_GUST if theme_name == "Bozkır" else 1.0
+
+
+## Orman: ateş böceği yolunun sırası geldiyse true döner (odun yerine gelir)
+func take_fireflies() -> bool:
+	if theme_name != "Orman" or _fly_timer > 0.0:
+		return false
+	_fly_timer = randf_range(18.0, 26.0)
+	return true
+
+
+func wood_interval_mult() -> float:
+	return DESERT_WOOD if theme_name == "Çöl" else 1.0
 
 
 func is_stone_world() -> bool:
@@ -108,6 +123,8 @@ func update(delta: float, view: Vector2) -> String:
 				started = "gas"
 		"Karlı Dağ":
 			target = Color(0.75, 0.85, 1.0, 0.05)
+		"Orman":
+			_fly_timer -= delta
 	if overlay:
 		overlay.color = overlay.color.lerp(target, minf(1.0, delta * 3.0))
 	return started

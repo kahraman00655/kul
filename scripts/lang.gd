@@ -775,6 +775,9 @@ const EN := {
 	"Bütün parçalar!": "All shards!",
 	"Sıcak su kaynağı! Buharın içinden geç, ısın": "Hot spring! Fly through the steam to warm up",
 	"Gizli rota! Sıcak havaya gir, seni tepeye taşısın": "Secret route! Enter the warm air and ride it to the top",
+	"Dünya kuralı: odun az, sıcak hava dalgaları seni ısıtır": "World rule: wood is scarce, heat waves keep you warm",
+	"Dünya kuralı: ateş böceklerinin yolunu izle": "World rule: follow the fireflies' path",
+	"Ateş böcekleri! Yollarını izle, ısın": "Fireflies! Follow their path and warm up",
 }
 
 

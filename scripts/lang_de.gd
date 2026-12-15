@@ -773,4 +773,7 @@ const DICT := {
 	"Bütün parçalar!": "Alle Splitter!",
 	"Sıcak su kaynağı! Buharın içinden geç, ısın": "Heiße Quelle! Flieg durch den Dampf und wärm dich",
 	"Gizli rota! Sıcak havaya gir, seni tepeye taşısın": "Geheime Route! Flieg in die warme Luft, sie trägt dich nach oben",
+	"Dünya kuralı: odun az, sıcak hava dalgaları seni ısıtır": "Weltregel: wenig Holz, Hitzewellen halten dich warm",
+	"Dünya kuralı: ateş böceklerinin yolunu izle": "Weltregel: folge dem Pfad der Glühwürmchen",
+	"Ateş böcekleri! Yollarını izle, ısın": "Glühwürmchen! Folge ihrem Pfad und wärm dich auf",
 }
