@@ -772,4 +772,5 @@ const DICT := {
 	"En uzun akış %d/%d": "Cadena más larga %d/%d",
 	"Bütün parçalar!": "¡Todos los fragmentos!",
 	"Sıcak su kaynağı! Buharın içinden geç, ısın": "¡Fuente termal! Pasa por el vapor y caliéntate",
+	"Gizli rota! Sıcak havaya gir, seni tepeye taşısın": "¡Ruta secreta! Entra en el aire cálido y te subirá arriba",
 }

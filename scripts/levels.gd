@@ -18,8 +18,12 @@ const WORLDS := [
 		"Soğuk seni fark etti ve arkandan geliyor. Durma, ileri kaç!",
 		"Ormanın bekçisi Kara Baykuş yolunu kesiyor. 12 saniye dayan.",
 	], "outro": "Ormanı geçtin. Bir ağacın kabuğunda yanık bir iz gördün: senden önce de bir kıvılcım buradan geçmiş.",
-	"segs": [["lanterns"], ["lanterns", "gates"], ["rings", "gates"], ["chase", "gates"], ["gates", "lanterns"]],
-	"len": [420, 480, 520, 560, 520]},
+	# İlk 10 bölüm ayrı ayrı tasarlandı (her biri tek bir şey öğretir ya da sınar):
+	#   1-1 kontrol (engel yok)  1-2 enerji: fenerlerle ısın  1-3 ilk engel: kaya geçidi
+	#   1-4 hareketli tehlike: Soğuk kovalıyor  1-5 ustalık + bekçi
+	"segs": [["rings"], ["lanterns"], ["gates", "rings"], ["chase", "gates"], ["gates", "rings"]],
+	"len": [320, 420, 480, 520, 520],
+	"goal3": [{"kind": "hits", "n": 1}, {"kind": "collect", "n": 35}, {"kind": "hits", "n": 1}, {"kind": "flow", "n": 12}, {"kind": "hits", "n": 1}]},
 	{"intro": [
 		"Orman bitti, açık bozkır başladı. Rüzgâr seni savurur, dikkat et.",
 		"Yerden yükselen sıcak hava seni yukarı taşır. İçinden geçip ısın.",
@@ -27,8 +31,11 @@ const WORLDS := [
 		"Fırtına geliyor. Engeller sıklaşacak, dayan.",
 		"Bozkırın bekçisi Toz Hortumu yolu kapattı. 12 saniye dayan.",
 	], "outro": "Hanın duvarında küçük bir alev resmi vardı. Senden önceki kıvılcım burada da durmuş.",
-	"segs": [["gates", "rings"], ["rings", "gates"], ["lanterns", "gates"], ["storm", "gates"], ["gates", "storm"]],
-	"len": [480, 520, 560, 600, 540]},
+	#   2-1 yeni biyom: rüzgâr  2-2 gizli rota: sıcak hava seni tepedeki altın rotaya taşır
+	#   2-3 karışık: fener + geçit  2-4 zor: fırtına, hiç hasar alma  2-5 final: bekçi ve özel ödül
+	"segs": [["rings", "gates"], ["rings"], ["lanterns", "gates"], ["storm", "gates"], ["gates", "storm"]],
+	"len": [480, 520, 560, 600, 560],
+	"goal3": [{"kind": "hits", "n": 1}, {"kind": "collect", "n": 50}, {"kind": "flow", "n": 16}, {"kind": "nohit", "n": 0}, {"kind": "hits", "n": 1}]},
 	{"intro": [
 		"Çöle girdin. Burada odun az, bulduğun her parçayı yak.",
 		"Kum taşından sütunlar yükseliyor. Aralarındaki parlayan boşluktan geç; aşağı hızlı kaydırırsan dalarsın.",
@@ -96,6 +103,9 @@ static func data(g: int) -> Dictionary:
 		"segs": w["segs"][i],
 		"len": float(w["len"][i]),
 		"boss": i == PER_WORLD - 1 and world_of(g) < 6,
+		"calm": g == 0,          # 1-1: engel yok, yalnızca kontrolü öğren
+		"secret": g == 6,        # 2-2: gizli yüksek rota
+		"bonus": 100 if g == 9 else 0,  # 2-5: ilk 10 bölümün finali, özel ödül
 		"final": g == COUNT - 1,
 	}
 
@@ -113,10 +123,13 @@ static func base_m(g: int) -> float:
 static func goal3(g: int) -> Dictionary:
 	var w := world_of(g)
 	var i := index_in_world(g)
+	var wd: Dictionary = WORLDS[w]
+	if wd.has("goal3"):
+		return wd["goal3"][i]
 	if i == 1:
-		return {"kind": "collect", "n": 90 + w * 20}
+		return {"kind": "collect", "n": 40 + w * 10}
 	if i == 3:
-		return {"kind": "flow", "n": 25 + w * 5}
+		return {"kind": "flow", "n": 15 + w * 3}
 	if i == 2 and w >= 3:
 		return {"kind": "nohit", "n": 0}
 	return {"kind": "hits", "n": 1}

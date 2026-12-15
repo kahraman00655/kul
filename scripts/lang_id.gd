@@ -772,4 +772,5 @@ const DICT := {
 	"En uzun akış %d/%d": "Rantai terpanjang %d/%d",
 	"Bütün parçalar!": "Semua pecahan!",
 	"Sıcak su kaynağı! Buharın içinden geç, ısın": "Mata air panas! Lewati uapnya untuk menghangat",
+	"Gizli rota! Sıcak havaya gir, seni tepeye taşısın": "Jalur rahasia! Masuk ke udara hangat, ia membawamu ke atas",
 }

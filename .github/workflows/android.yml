@@ -90,10 +90,13 @@ jobs:
           keytool -list -v -keystore android/debug.keystore -storepass android | grep -i "SHA256:" | head -1
           ls -la build
 
+      # APK zaten build-N sürümüne eklenir; kota dolarsa derleme durmasın, kısa süre saklansın
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: kul-apk
           path: build/kul.apk
+          retention-days: 2
 
       # Gerçek ekran görüntüleri (yazılım OpenGL ile): düzen kontrolü ve mağaza görselleri
       - name: Ekran görüntüleri
@@ -155,6 +158,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         if: hashFiles('build/kul.aab') != ''
+        continue-on-error: true
         with:
           name: kul-aab
           path: build/kul.aab
+          retention-days: 2

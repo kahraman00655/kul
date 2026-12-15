@@ -310,6 +310,7 @@ var level_hits := 0
 var level_embers := 0       # bölümde toplanan kor tozu
 var level_chain := 0        # bölümdeki en uzun kor tozu zinciri
 var level_goal3 := {}
+var level_secret_done := false
 var level_shards := 0
 var level_shard_next := 0
 var level_end_ui: Control = null
@@ -2923,6 +2924,8 @@ func _update_pace(delta: float) -> void:
 func _pace_hazard() -> float:
 	if run_intro_t > 0.0:
 		return 0.0
+	if level_mode and bool(level_info.get("calm", false)):
+		return 0.0
 	if boss_t > 0.0 or trial.active or meters - start_m < HAZARD_START_M + 10.0:
 		return 1.0
 	if pace_phase == 1:
@@ -4232,6 +4235,7 @@ func _setup_level(g: int) -> void:
 	level_embers = 0
 	level_chain = 0
 	level_goal3 = Levels.goal3(g)
+	level_secret_done = false
 	cur_world = level_w
 	start_m = Levels.base_m(g)
 	meters = start_m
@@ -4311,6 +4315,16 @@ func _update_level() -> void:
 		if level_g == 0 and level_shard_next == 0:
 			_show_banner(tr("Güneş parçası! Eski güneşten kopmuş bir parça.\nHer bölümde 3 tane var, topla."))
 		level_shard_next += 1
+	# Gizli rota: bölümün ortasında sıcak hava akımı alevi tepedeki altın kor tozlarına taşır
+	if bool(level_info.get("secret", false)) and not level_secret_done and done >= level_len * 0.45 and pace_phase != 1:
+		level_secret_done = true
+		var th: HazardScript = HazardScript.new()
+		hazard_layer.add_child(th)
+		th.position.x = view.x + 40.0
+		th.setup_band(HazardScript.Kind.THERMAL, 200.0, 170.0, ground_y)
+		hazards.append(th)
+		embers.add_line(Vector2(view.x + 260.0, 215.0), 16, 40.0, 3, 0.0, true)
+		_show_banner(tr("Gizli rota! Sıcak havaya gir, seni tepeye taşısın"))
 	if done >= level_len and boss_t <= 0.0:
 		_complete_level()
 
@@ -4325,6 +4339,11 @@ func _complete_level() -> void:
 	if _goal3_done():
 		mask |= 4
 	var res: Array = progress.finish_level(level_g, mask)
+	var bonus_kor := int(level_info.get("bonus", 0))
+	if bonus_kor > 0 and bool(res[2]):
+		progress.kor += bonus_kor
+		progress.kor_lifetime += bonus_kor
+		res[1] = int(res[1]) + bonus_kor
 	crashlog.note("bölüm bitti %s maske=%d" % [Levels.title(level_g), mask])
 	if autoplay:
 		print("AUTOPLAY level done ", Levels.title(level_g), " mask=", mask)

@@ -774,6 +774,7 @@ const EN := {
 	"En uzun akış %d/%d": "Longest chain %d/%d",
 	"Bütün parçalar!": "All shards!",
 	"Sıcak su kaynağı! Buharın içinden geç, ısın": "Hot spring! Fly through the steam to warm up",
+	"Gizli rota! Sıcak havaya gir, seni tepeye taşısın": "Secret route! Enter the warm air and ride it to the top",
 }
 
 
