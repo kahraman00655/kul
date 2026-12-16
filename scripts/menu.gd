@@ -1093,6 +1093,9 @@ func _make_theme() -> Theme:
 
 
 ## Bölümler haritası: 7 dünya x 5 bölüm, yıldızlar, kilitli bölümler soluk
+const StarIcons := preload("res://scripts/star_row.gd")
+
+
 func _build_levels() -> void:
 	_box.add_child(_label(tr("Bölümler"), 52, INK, true))
 	_box.add_child(_label(tr("Yıldız: %d / %d") % [progress.level_total_stars(), LevelsRef.COUNT * 3], 28, EMBER))
@@ -1119,12 +1122,23 @@ func _build_levels() -> void:
 			var open := progress.level_unlocked(g)
 			var stars := ProgressScript.star_bits(int(progress.level_stars[g]))
 			var top := tr("Bekçi") if (i == LevelsRef.PER_WORLD - 1 and w < 6) else "%d-%d" % [w + 1, i + 1]
-			var txt := "%s\n%s" % [top, ("%d/3" % stars) if open else "—"]
+			# Açık bölümde yazı üstte, altında yıldızlar; kilitlide yalnızca ad
+			var txt := (top + "\n ") if open else top
 			var b := _btn(txt, func() -> void:
 				close()
 				level_pressed.emit(g), Vector2(106, 96))
 			b.add_theme_font_size_override("font_size", 22)
 			b.disabled = not open
+			# Yazının altında çizilmiş yıldızlar (açık bölümlerde)
+			if open:
+				var sr: Control = StarIcons.new()
+				sr.n = stars
+				sr.star_r = 9.0
+				sr.gap = 24.0
+				sr.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+				sr.offset_top = -30.0
+				sr.offset_bottom = -6.0
+				b.add_child(sr)
 			if g == progress.level_next() and open:
 				b.add_theme_color_override("font_color", EMBER)
 			grid.add_child(b)

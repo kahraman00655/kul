@@ -422,6 +422,8 @@ var _after_inter := ""      # ara reklamdan sonra: "retry" ya da "menu"
 var awaiting_revive := false
 var revive_timer := 0.0
 var revive_box: VBoxContainer
+var revive_bar: ProgressBar
+const REVIVE_T := 6.0
 var revive_label: Label
 var revive_btn_item: Button
 var revive_btn_ad: Button
@@ -573,6 +575,9 @@ func _ready() -> void:
 	hint_label = _make_label(28, HORIZONTAL_ALIGNMENT_CENTER)
 	hint_label.modulate = Color(1, 1, 1, 0.78)
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Renkli arka planlarda da okunsun: koyu ince kontur
+	hint_label.add_theme_constant_override("outline_size", 8)
+	hint_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.06, 0.85))
 	banner_label = _make_label(32, HORIZONTAL_ALIGNMENT_CENTER)
 	banner_label.add_theme_font_override("font", FontBold)
 	banner_label.modulate.a = 0.0
@@ -1394,7 +1399,8 @@ func _die() -> void:
 	var can_ad := not ad_revive_used and services.ad_ready("revive") and progress.can_offer_revive_ad()
 	if not revived and (has_item or can_ad):
 		awaiting_revive = true
-		revive_timer = 6.0
+		revive_timer = REVIVE_T
+		revive_bar.value = REVIVE_T
 		revive_btn_item.visible = has_item
 		revive_btn_item.text = tr("Koruma kullan (%d)") % int(progress.inventory["revive"])
 		revive_btn_ad.visible = can_ad
@@ -1943,6 +1949,20 @@ func _build_revive_box() -> void:
 	revive_label.add_theme_font_size_override("font_size", 30)
 	revive_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.78))
 	revive_box.add_child(revive_label)
+	# Geri sayım çubuğu: süre görsel olarak azalsın (karar baskısı)
+	revive_bar = ProgressBar.new()
+	revive_bar.show_percentage = false
+	revive_bar.max_value = REVIVE_T
+	revive_bar.custom_minimum_size = Vector2(0, 10)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(1, 1, 1, 0.12)
+	bg.set_corner_radius_all(5)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = Color(1.0, 0.62, 0.25)
+	fg.set_corner_radius_all(5)
+	revive_bar.add_theme_stylebox_override("background", bg)
+	revive_bar.add_theme_stylebox_override("fill", fg)
+	revive_box.add_child(revive_bar)
 	revive_btn_item = Button.new()
 	revive_btn_item.custom_minimum_size = Vector2(0, 84)
 	revive_btn_item.focus_mode = Control.FOCUS_NONE
@@ -2559,6 +2579,7 @@ func _process(delta: float) -> void:
 			if awaiting_revive and not services.is_busy():
 				revive_timer -= delta
 				revive_label.text = tr("Devam etmek ister misin? %d") % int(ceilf(revive_timer))
+				revive_bar.value = maxf(revive_timer, 0.0)
 				if revive_timer <= 0.0:
 					_finalize_run()
 			_scroll(delta, speed * maxf(0.0, 1.0 - dead_time * 1.5))
