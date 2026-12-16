@@ -2918,6 +2918,7 @@ func _update_play(delta: float) -> void:
 		next_mile += 100.0
 
 	fire.heat = clampf(temp / 100.0, 0.0, 1.0)
+	fire.look = Vector2(1.0, clampf(vel.y / 700.0, -1.0, 1.0))
 	if temp <= 0.0 and cards.has("nefes") and not breath_used:
 		breath_used = true
 		temp = RunCards.mult(cards, "breath")
@@ -4025,8 +4026,11 @@ func _popup(pos: Vector2, text: String, col: Color) -> void:
 	l.add_theme_constant_override("outline_size", 6)
 	l.position = pos + Vector2(-40, -70)
 	world.add_child(l)
+	l.pivot_offset = Vector2(l.size.x * 0.5, l.size.y)
+	l.scale = Vector2(0.55, 0.55)
 	var tw := l.create_tween()
 	tw.set_parallel(true)
+	tw.tween_property(l, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(l, "position:y", l.position.y - 70.0, 0.8)
 	tw.tween_property(l, "modulate:a", 0.0, 0.8).set_delay(0.2)
 	tw.chain().tween_callback(l.queue_free)
