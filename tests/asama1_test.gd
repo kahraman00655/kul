@@ -95,6 +95,9 @@ func _process(delta: float) -> bool:
 			phase = 5
 			t = 0.0
 		5:
+			# Rastgele bir yakıt ya da kor tozu ısıyı yükseltmesin (test yalnızca zemini sınar)
+			if m.state == m.State.PLAYING:
+				m.temp = minf(m.temp, 5.0)
 			if m.state == m.State.DEAD:
 				print("ASAMA1 ground death after %.2f s cause=%s" % [t, m.death_cause])
 				if m.death_cause != "ground":

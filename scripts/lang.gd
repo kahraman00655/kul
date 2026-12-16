@@ -778,6 +778,7 @@ const EN := {
 	"Dünya kuralı: odun az, sıcak hava dalgaları seni ısıtır": "World rule: wood is scarce, heat waves keep you warm",
 	"Dünya kuralı: ateş böceklerinin yolunu izle": "World rule: follow the fireflies' path",
 	"Ateş böcekleri! Yollarını izle, ısın": "Fireflies! Follow their path and warm up",
+	"Son düzlük! Bitişe koş": "Final stretch! Race to the finish",
 }
 
 

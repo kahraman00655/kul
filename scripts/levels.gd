@@ -22,8 +22,8 @@ const WORLDS := [
 	#   1-1 kontrol (engel yok)  1-2 enerji: fenerlerle ısın  1-3 ilk engel: kaya geçidi
 	#   1-4 hareketli tehlike: Soğuk kovalıyor  1-5 ustalık + bekçi
 	"segs": [["rings"], ["lanterns"], ["gates", "rings"], ["chase", "gates"], ["gates", "rings"]],
-	"len": [320, 420, 480, 520, 520],
-	"goal3": [{"kind": "hits", "n": 1}, {"kind": "collect", "n": 35}, {"kind": "hits", "n": 1}, {"kind": "flow", "n": 12}, {"kind": "hits", "n": 1}]},
+	"len": [210, 270, 310, 340, 340],
+	"goal3": [{"kind": "hits", "n": 1}, {"kind": "collect", "n": 24}, {"kind": "hits", "n": 1}, {"kind": "flow", "n": 10}, {"kind": "hits", "n": 1}]},
 	{"intro": [
 		"Orman bitti, açık bozkır başladı. Rüzgâr seni savurur, dikkat et.",
 		"Yerden yükselen sıcak hava seni yukarı taşır. İçinden geçip ısın.",
@@ -34,8 +34,8 @@ const WORLDS := [
 	#   2-1 yeni biyom: rüzgâr  2-2 gizli rota: sıcak hava seni tepedeki altın rotaya taşır
 	#   2-3 karışık: fener + geçit  2-4 zor: fırtına, hiç hasar alma  2-5 final: bekçi ve özel ödül
 	"segs": [["rings", "gates"], ["rings"], ["lanterns", "gates"], ["storm", "gates"], ["gates", "storm"]],
-	"len": [480, 520, 560, 600, 560],
-	"goal3": [{"kind": "hits", "n": 1}, {"kind": "collect", "n": 50}, {"kind": "flow", "n": 16}, {"kind": "nohit", "n": 0}, {"kind": "hits", "n": 1}]},
+	"len": [310, 340, 360, 390, 360],
+	"goal3": [{"kind": "hits", "n": 1}, {"kind": "collect", "n": 32}, {"kind": "flow", "n": 12}, {"kind": "nohit", "n": 0}, {"kind": "hits", "n": 1}]},
 	{"intro": [
 		"Çöle girdin. Burada odun az, bulduğun her parçayı yak.",
 		"Kum taşından sütunlar yükseliyor. Aralarındaki parlayan boşluktan geç; aşağı hızlı kaydırırsan dalarsın.",
@@ -44,7 +44,7 @@ const WORLDS := [
 		"Çölün bekçisi Kum Solucanı uyandı. 12 saniye dayan.",
 	], "outro": "Bir taşa oyulmuş resim buldun: bir kıvılcım büyük bir ocağa giriyor ve gökte güneş doğuyor.",
 	"segs": [["rings"], ["gates"], ["rings", "gates"], ["storm", "gates"], ["gates", "rings"]],
-	"len": [500, 540, 580, 620, 560]},
+	"len": [320, 350, 380, 400, 360]},
 	{"intro": [
 		"Bataklığa geldin. Yağmur seni hızla söndürür, altında oyalanma.",
 		"Sis çöktü, önünü göremiyorsun. Ateş böceklerinin ışığını izle.",
@@ -53,7 +53,7 @@ const WORLDS := [
 		"Bataklığın bekçisi Güve Kraliçesi ışığa aç. 12 saniye dayan.",
 	], "outro": "Halkaların her biri sönmüş bir evin son sıcaklığıymış. Hepsi Güneş Ocağı'na doğru akıyor.",
 	"segs": [["rings", "gates"], ["gates", "lanterns"], ["lanterns", "gates"], ["rings", "gates"], ["storm", "gates"]],
-	"len": [520, 560, 600, 640, 580]},
+	"len": [340, 360, 390, 420, 380]},
 	{"intro": [
 		"Karlı dağlara çıktın. Burada çok daha hızlı soğursun.",
 		"Buz sütunlarının arasında dar bir geçit var. Aşağı hızlı kaydırıp dal.",
@@ -62,7 +62,7 @@ const WORLDS := [
 		"Dağın bekçisi Buz Devi zirvede bekliyor. 12 saniye dayan.",
 	], "outro": "Zirveye çıktın. Uzakta, dağların ardında kırmızı bir ışık var: Güneş Ocağı! Artık çok uzak değil.",
 	"segs": [["gates", "rings"], ["gates"], ["storm", "gates"], ["chase", "gates"], ["gates", "chase"]],
-	"len": [540, 580, 620, 660, 600]},
+	"len": [350, 380, 400, 430, 390]},
 	{"intro": [
 		"Eski bir kentin yıkıntılarındasın. Duvarlar hâlâ isli; burada da ocaklar yanmış.",
 		"Yıkıntılar çöküyor. Düşen taşların altından çekil.",
@@ -71,7 +71,7 @@ const WORLDS := [
 		"Harabenin bekçisi Taş Bekçi tapınağın kapısında. 12 saniye dayan.",
 	], "outro": "Tapınağın duvarında yüzlerce küçük alev çizilmiş. Her biri ayrı bir Uzun Gece. Hepsinin yolu aynı yerde bitiyor: Güneş Ocağı.",
 	"segs": [["lanterns", "gates"], ["storm", "gates"], ["lanterns", "rings"], ["chase", "gates", "storm"], ["gates", "storm"]],
-	"len": [560, 600, 640, 680, 620]},
+	"len": [360, 390, 420, 440, 400]},
 	{"intro": [
 		"Toprak ısınmaya başladı. Güneş Ocağı artık çok yakın.",
 		"Güneş Ocağı'nın çevresinde bütün tehlikeler bir arada. Dikkatli ol.",
@@ -80,7 +80,7 @@ const WORLDS := [
 		"Güneş Ocağı'na son birkaç adım kaldı. Sakın sönme.",
 	], "outro": "",
 	"segs": [["rings", "gates", "storm"], ["gates", "lanterns", "chase"], ["storm", "rings", "gates"], ["chase", "gates", "storm"], ["gates", "rings", "chase", "storm"]],
-	"len": [600, 640, 680, 720, 700]},
+	"len": [390, 420, 440, 470, 460]},
 ]
 
 
@@ -127,9 +127,9 @@ static func goal3(g: int) -> Dictionary:
 	if wd.has("goal3"):
 		return wd["goal3"][i]
 	if i == 1:
-		return {"kind": "collect", "n": 40 + w * 10}
+		return {"kind": "collect", "n": 26 + w * 6}
 	if i == 3:
-		return {"kind": "flow", "n": 15 + w * 3}
+		return {"kind": "flow", "n": 12 + w * 2}
 	if i == 2 and w >= 3:
 		return {"kind": "nohit", "n": 0}
 	return {"kind": "hits", "n": 1}

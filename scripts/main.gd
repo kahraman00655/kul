@@ -131,9 +131,11 @@ const DRY_SCORE := 10
 const WET_COLD := 14.0
 const WET_SCORE := 30
 
-const SPEED_START := 270.0
+const SPEED_START := 300.0
 const SPEED_MAX := 500.0
 const PX_PER_METER := 50.0
+const FINAL_SPEED := 1.22     # son düzlükte hız çarpanı
+const FINAL_AT := 0.82        # bölümün yüzde kaçında son düzlük başlar
 const HIT_DIST := 52.0
 const WET_CHANCE := 0.3
 
@@ -312,6 +314,10 @@ var level_embers := 0       # bölümde toplanan kor tozu
 var level_chain := 0        # bölümdeki en uzun kor tozu zinciri
 var level_goal3 := {}
 var level_secret_done := false
+## Son düzlük: bölümün son %18'inde hız artar, bitişte ışık kapısı görünür
+var level_final := false
+var finish_gate: Node2D = null
+const FinishScript := preload("res://scripts/finishline.gd")
 var level_shards := 0
 var level_shard_next := 0
 var level_end_ui: Control = null
@@ -807,6 +813,7 @@ func _on_theme_changed(theme_name: String) -> void:
 
 func _enter_ready() -> void:
 	level_mode = false
+	_clear_finish_gate()
 	_close_level_end()
 	state = State.READY
 	endless = false
@@ -2607,6 +2614,8 @@ func _process(delta: float) -> void:
 func _update_play(delta: float) -> void:
 	# Hız ve zorluk mesafeyle artar
 	speed = (SPEED_START + (SPEED_MAX - SPEED_START) * pow(_diff(), 0.8)) * ProgressScript.wk("speed")
+	if level_mode and level_final:
+		speed *= FINAL_SPEED
 	if pw_time["slow"] > 0.0:
 		speed *= 0.55
 	for k in pw_time.keys():
@@ -4253,6 +4262,8 @@ func _setup_level(g: int) -> void:
 	level_chain = 0
 	level_goal3 = Levels.goal3(g)
 	level_secret_done = false
+	level_final = false
+	_clear_finish_gate()
 	cur_world = level_w
 	start_m = Levels.base_m(g)
 	meters = start_m
@@ -4342,8 +4353,32 @@ func _update_level() -> void:
 		hazards.append(th)
 		embers.add_line(Vector2(view.x + 260.0, 215.0), 16, 40.0, 3, 0.0, true)
 		_show_banner(tr("Gizli rota! Sıcak havaya gir, seni tepeye taşısın"))
+	# Son düzlük: hızlan, bitiş kapısına koş
+	if not level_final and done >= level_len * FINAL_AT and boss_t <= 0.0:
+		level_final = true
+		_show_banner(tr("Son düzlük! Bitişe koş"))
+		fire.do_flare()
+		fire.pulse_ring(Color(1.0, 0.85, 0.45))
+		sfx.play("flare", -4.0, 0.0)
+		embers.add_line(Vector2(view.x + 120.0, clampf(fire.position.y, 300.0, ground_y - 250.0)), 12, 46.0, 2, 0.0, false)
+	# Bitiş kapısı ekrana girince görünür, dünyayla birlikte yaklaşır
+	var left_px := (level_len - done) * PX_PER_METER
+	if left_px < view.x + 120.0 and finish_gate == null:
+		finish_gate = FinishScript.new()
+		finish_gate.top = 150.0
+		finish_gate.bottom = ground_y
+		world.add_child(finish_gate)
+	if finish_gate != null:
+		finish_gate.position = Vector2(fire_home_x + left_px, 0.0)
 	if done >= level_len and boss_t <= 0.0:
+		_clear_finish_gate()
 		_complete_level()
+
+
+func _clear_finish_gate() -> void:
+	if finish_gate != null:
+		finish_gate.queue_free()
+		finish_gate = null
 
 
 func _complete_level() -> void:

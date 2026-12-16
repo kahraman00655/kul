@@ -776,4 +776,5 @@ const DICT := {
 	"Dünya kuralı: odun az, sıcak hava dalgaları seni ısıtır": "Правило мира: дров мало, волны жара согревают",
 	"Dünya kuralı: ateş böceklerinin yolunu izle": "Правило мира: следуй за светлячками",
 	"Ateş böcekleri! Yollarını izle, ısın": "Светлячки! Лети за ними и согрейся",
+	"Son düzlük! Bitişe koş": "Финишная прямая! Вперёд к финишу",
 }
