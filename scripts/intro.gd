@@ -91,6 +91,10 @@ func _draw() -> void:
 	var lt: float = _t - float(SCENES[si])
 	var nxt: float = SCENES[si + 1] if si + 1 < SCENES.size() else DUR
 	var slen: float = nxt - float(SCENES[si])
+	# Yavaş kamera yaklaşması (köy sahnesi kendi kamerasını kullanır)
+	if si != 0 and si != 2:
+		var z := 1.0 + 0.045 * clampf(lt / slen, 0.0, 1.0)
+		draw_set_transform(Vector2(w * 0.5, h * 0.5) * (1.0 - z), 0.0, Vector2(z, z))
 	match si:
 		0:
 			_village(w, h, 0, lt)
@@ -104,6 +108,7 @@ func _draw() -> void:
 			_send(w, h, lt)
 		_:
 			_flight(w, h, lt)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# Sahne geçişlerinde kısa karartma
 	var fade := clampf(1.0 - lt / 0.6, 0.0, 1.0) if si > 0 else clampf(1.0 - _t / 1.0, 0.0, 1.0)
 	fade = maxf(fade, clampf((lt - (slen - 0.4)) / 0.4, 0.0, 1.0) if si != 0 else 0.0)
@@ -113,6 +118,7 @@ func _draw() -> void:
 	# Hikâye metni
 	var ta := clampf((lt - 0.5) / 1.4, 0.0, 1.0) * clampf((slen - lt) / 0.5, 0.0, 1.0)
 	if si < 5:
+		Cine.text_band(self, w, h - 300.0, 210.0, ta)
 		Cine.story_text(self, _texts[si], w, h - 250.0, 33, ta)
 	# Atla
 	draw_string(Cine.Font600, Vector2(w - 150.0, 62.0), tr("Atla") + "  ›", HORIZONTAL_ALIGNMENT_RIGHT, 120.0, 26, Color(1, 1, 1, 0.55))
@@ -147,6 +153,7 @@ func _village(w: float, h: float, si: int, lt: float, draw_sun := true) -> void:
 	Cine.ridge(self, w, h * 0.56, 120.0, 1.0, Color(0.36, 0.2, 0.3).lerp(Color(0.06, 0.07, 0.11), dim), h)
 	Cine.ridge(self, w, h * 0.62, 80.0, 3.0, Color(0.24, 0.13, 0.2).lerp(Color(0.04, 0.05, 0.08), dim), h)
 	Cine.forest(self, w, h * 0.66, 0.9, Color(0.14, 0.08, 0.12).lerp(Color(0.03, 0.035, 0.06), dim), 2.0, 0.0, dim)
+	Cine.fog(self, w, h * 0.64, _t, Color(1.0, 0.75, 0.6, 0.1).lerp(Color(0.6, 0.7, 0.9, 0.12), dim))
 	var ground := Color(0.16, 0.09, 0.1).lerp(Color(0.6, 0.66, 0.78), dim * 0.35)
 	Cine.grad(self, Rect2(0, h * 0.66, w, h * 0.34), ground, ground.darkened(0.6))
 	# Köy: beş ev; ikinci sahnede pencereler sırayla söner
@@ -161,7 +168,7 @@ func _village(w: float, h: float, si: int, lt: float, draw_sun := true) -> void:
 			lit = clampf(1.0 - (lt - off_t) / 0.35, 0.0, 1.0)
 			if lit <= 0.0:
 				_cue("off%d" % i, "hiss", -16.0)
-		Cine.house(self, Vector2(w * xs[i], h * ys[i]), sc[i], wall, lit, _t + i)
+		Cine.house(self, Vector2(w * xs[i], h * ys[i]), sc[i], wall, lit, _t + i, 0.15 + dim * 0.85)
 	# Kar
 	if dim > 0.0:
 		Cine.flakes(self, w, h, _t, int(90 * dim), Color(0.9, 0.95, 1.0, 0.8 * dim), 70.0, -25.0, 2.6)
@@ -193,7 +200,7 @@ func _ayaz(w: float, h: float, lt: float) -> void:
 	var ys := [0.73, 0.70, 0.74, 0.71, 0.75]
 	var sc := [0.85, 0.75, 1.0, 0.8, 0.9]
 	for i in xs.size():
-		Cine.house(self, Vector2(w * xs[i], h * ys[i]), sc[i], Color(0.3, 0.17, 0.15).lerp(Color(0.14, 0.14, 0.2), dusk), 1.0, _t + i)
+		Cine.house(self, Vector2(w * xs[i], h * ys[i]), sc[i], Color(0.3, 0.17, 0.15).lerp(Color(0.14, 0.14, 0.2), dusk), 1.0, _t + i, 0.15 + dusk * 0.5)
 	# Soğuk rüzgâr çizgileri
 	for i in 7:
 		var y := h * (0.2 + i * 0.07)
@@ -273,9 +280,10 @@ func _send(w: float, h: float, lt: float) -> void:
 		Cine.shard(self, sp, 0.45, 0.5 + 0.5 * sin(_t * 3.0 + i), _t)
 	Cine.ridge(self, w, h * 0.6, 70.0, 5.0, Color(0.07, 0.08, 0.13), h)
 	Cine.forest(self, w, h * 0.64, 0.7, Color(0.05, 0.06, 0.09), 7.0, 0.0, 0.8)
+	Cine.fog(self, w, h * 0.63, _t, Color(0.6, 0.7, 0.9, 0.1))
 	Cine.grad(self, Rect2(0, h * 0.68, w, h * 0.32), Color(0.42, 0.47, 0.58), Color(0.12, 0.14, 0.2))
 	var gp := Vector2(w * 0.24, h * 0.74)
-	Cine.grandma(self, gp, 1.3, Color(0.03, 0.025, 0.04), 1.0)
+	Cine.grandma(self, gp, 1.3, Color(0.03, 0.025, 0.04), 1.0, 0.45, 0.8)
 	var hand := gp + Vector2(62.0, -112.0) * 1.3
 	var lb := hand + Vector2(0, 70.0)
 	Cine.lantern(self, lb, 0.55, 0.8, Color(0.05, 0.04, 0.05))
@@ -305,6 +313,7 @@ func _flight(w: float, h: float, lt: float) -> void:
 	Cine.glow(self, src, 160.0, Color(1.0, 0.75, 0.35, 0.3 + 0.15 * sin(_t * 2.4)))
 	Cine.ridge(self, w, h * 0.6, 140.0, 2.0, Color(0.08, 0.09, 0.14), h, lt * 30.0)
 	Cine.forest(self, w, h * 0.68, 0.8, Color(0.05, 0.06, 0.1), 3.0, lt * 90.0, 0.9)
+	Cine.fog(self, w, h * 0.72, _t * 4.0, Color(0.6, 0.7, 0.9, 0.1), 40.0)
 	Cine.forest(self, w, h * 0.8, 1.4, Color(0.025, 0.03, 0.05), 9.0, lt * 220.0, 1.0)
 	var p := Vector2(w * 0.42, h * 0.5 + sin(lt * 2.2) * 30.0)
 	# Arkada bıraktığı kıvılcım izi

@@ -59,19 +59,38 @@ static func forest(ci: CanvasItem, w: float, base_y: float, s: float, col: Color
 		i += 1
 
 
-## Köy evi: duvar, çatı, baca, pencere (ışık 0..1)
-static func house(ci: CanvasItem, base: Vector2, s: float, wall: Color, lit: float, smoke_t := -1.0) -> void:
+## Köy evi: taş temel, ahşap duvar, karlı çatı, kapı, çerçeveli pencere (ışık 0..1)
+static func house(ci: CanvasItem, base: Vector2, s: float, wall: Color, lit: float, smoke_t := -1.0, snow := 0.5) -> void:
 	var w := 90.0 * s
 	var hh := 62.0 * s
+	# Yere düşen pencere ışığı
+	if lit > 0.0:
+		glow(ci, base + Vector2(0, 6.0 * s), 70.0 * s, Color(1.0, 0.6, 0.25, 0.3 * lit), 6)
 	ci.draw_rect(Rect2(base.x - w * 0.5, base.y - hh, w, hh), wall)
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(base.x - w * 0.62, base.y - hh), Vector2(base.x, base.y - hh - 46.0 * s), Vector2(base.x + w * 0.62, base.y - hh)]), wall.darkened(0.25))
-	ci.draw_rect(Rect2(base.x + w * 0.18, base.y - hh - 40.0 * s, 12.0 * s, 26.0 * s), wall.darkened(0.25))
-	var win := Rect2(base.x - 14.0 * s, base.y - hh * 0.72, 28.0 * s, 24.0 * s)
+	# Ahşap tahta çizgileri
+	for i in 4:
+		var yy := base.y - hh + (i + 1) * hh / 5.0
+		ci.draw_line(Vector2(base.x - w * 0.5, yy), Vector2(base.x + w * 0.5, yy), wall.darkened(0.18), 1.5 * s)
+	# Taş temel
+	ci.draw_rect(Rect2(base.x - w * 0.54, base.y - 10.0 * s, w * 1.08, 10.0 * s), wall.darkened(0.35).lerp(Color(0.35, 0.33, 0.35), 0.3))
+	# Çatı + saçak
+	var roof := wall.darkened(0.35)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(base.x - w * 0.64, base.y - hh + 2.0 * s), Vector2(base.x, base.y - hh - 46.0 * s), Vector2(base.x + w * 0.64, base.y - hh + 2.0 * s)]), roof)
+	if snow > 0.0:
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(base.x - w * 0.5, base.y - hh - 8.0 * s), Vector2(base.x, base.y - hh - 48.0 * s), Vector2(base.x + w * 0.5, base.y - hh - 8.0 * s), Vector2(base.x + w * 0.3, base.y - hh - 14.0 * s), Vector2(base.x, base.y - hh - 38.0 * s), Vector2(base.x - w * 0.3, base.y - hh - 14.0 * s)]), Color(0.85, 0.9, 1.0, 0.75 * snow))
+	ci.draw_rect(Rect2(base.x + w * 0.18, base.y - hh - 40.0 * s, 12.0 * s, 26.0 * s), roof)
+	# Kapı
+	ci.draw_rect(Rect2(base.x - w * 0.36, base.y - 34.0 * s, 18.0 * s, 24.0 * s), wall.darkened(0.45))
+	ci.draw_circle(Vector2(base.x - w * 0.36 + 14.0 * s, base.y - 22.0 * s), 1.5 * s, Color(0.9, 0.7, 0.4, 0.6))
+	# Pencere
+	var win := Rect2(base.x - 2.0 * s, base.y - hh * 0.75, 26.0 * s, 22.0 * s)
 	ci.draw_rect(win, Color(0.05, 0.05, 0.08))
 	if lit > 0.0:
 		glow(ci, win.get_center(), 60.0 * s, Color(1.0, 0.6, 0.2, 0.5 * lit), 6)
 		ci.draw_rect(win, Color(1.0, 0.72, 0.3, lit))
-		ci.draw_line(Vector2(win.get_center().x, win.position.y), Vector2(win.get_center().x, win.end.y), wall, 2.0 * s)
+	ci.draw_rect(win, wall.darkened(0.5), false, 2.5 * s)
+	ci.draw_line(Vector2(win.get_center().x, win.position.y), Vector2(win.get_center().x, win.end.y), wall.darkened(0.5), 2.0 * s)
+	ci.draw_line(Vector2(win.position.x, win.get_center().y), Vector2(win.end.x, win.get_center().y), wall.darkened(0.5), 2.0 * s)
 	if smoke_t >= 0.0 and lit > 0.3:
 		for k in 5:
 			var ph := fposmod(smoke_t * 0.5 + k * 0.2, 1.0)
@@ -102,24 +121,77 @@ static func ember(ci: CanvasItem, p: Vector2, s: float, t: float, col := Color(1
 	flame(ci, p + Vector2(0, 6.0 * s), 5.0 * s, 13.0 * s, Color(1.0, 0.97, 0.85), t + 2.0)
 
 
-## Nine: kambur, şallı siluet. hands = avuç ileri uzanır (0..1)
-static func grandma(ci: CanvasItem, base: Vector2, s: float, col: Color, hands: float) -> void:
-	# Etek / gövde
-	ci.draw_colored_polygon(PackedVector2Array([
-		base + Vector2(-46, 0) * s, base + Vector2(-38, -70) * s, base + Vector2(-30, -120) * s,
-		base + Vector2(-12, -150) * s, base + Vector2(18, -146) * s, base + Vector2(34, -118) * s,
-		base + Vector2(38, -60) * s, base + Vector2(48, 0) * s]), col)
-	# Baş ve başörtüsü (öne eğik)
-	ci.draw_circle(base + Vector2(14, -166) * s, 22.0 * s, col)
-	ci.draw_colored_polygon(PackedVector2Array([
-		base + Vector2(-10, -170) * s, base + Vector2(8, -192) * s, base + Vector2(34, -186) * s,
-		base + Vector2(40, -160) * s, base + Vector2(30, -140) * s, base + Vector2(-16, -140) * s]), col)
-	# Kollar: avuçlar öne uzanır
+## Nine: kambur, renkli şallı, başörtülü yaşlı kadın (yüzü sağa bakar).
+## col = gece rengi: lit 0 tam siluet, 1 tam renk. hands = avuç ileri uzanır (0..1). warm = önden gelen sıcak ışık
+static func grandma(ci: CanvasItem, base: Vector2, s: float, col: Color, hands: float, lit := 0.55, warm := 0.0) -> void:
+	var k := clampf(lit, 0.0, 1.0)
+	var coat := Color(0.32, 0.12, 0.1).lerp(col, 1.0 - k)
+	var apron := Color(0.62, 0.52, 0.4).lerp(col, 1.0 - k)
+	var shawl := Color(0.62, 0.16, 0.12).lerp(col, 1.0 - k)
+	var scarf := Color(0.82, 0.6, 0.22).lerp(col, 1.0 - k)
+	var skin := Color(0.88, 0.66, 0.52).lerp(col, 1.0 - k * 0.9)
+	var ink := Color(0.25, 0.12, 0.1).lerp(col, 1.0 - k)
+	# Baston (arkada)
+	ci.draw_line(base + Vector2(-30, -100) * s, base + Vector2(-44, 0) * s, Color(0.3, 0.2, 0.12).lerp(col, 1.0 - k), 5.0 * s)
+	# Etek / palto
+	ci.draw_colored_polygon(_pp(base, s, [Vector2(-46, 0), Vector2(-38, -70), Vector2(-30, -120), Vector2(-12, -150),
+		Vector2(18, -146), Vector2(34, -118), Vector2(38, -60), Vector2(48, 0)]), coat)
+	# Etek kıvrımları
+	for fx: float in [-24.0, -6.0, 14.0]:
+		ci.draw_line(base + Vector2(fx, -60) * s, base + Vector2(fx - 4.0, 0) * s, coat.darkened(0.25), 2.0 * s)
+	# Önlük
+	ci.draw_colored_polygon(_pp(base, s, [Vector2(8, -100), Vector2(30, -98), Vector2(42, -40), Vector2(46, -2), Vector2(10, -2)]), apron)
+	ci.draw_line(base + Vector2(12, -70) * s, base + Vector2(40, -70) * s, apron.darkened(0.2), 2.0 * s)
+	# Şal: omuzlarda üçgen, kenarında desen
+	ci.draw_colored_polygon(_pp(base, s, [Vector2(-34, -124), Vector2(-14, -152), Vector2(22, -150), Vector2(40, -122), Vector2(10, -88), Vector2(-26, -96)]), shawl)
+	var edge := _pp(base, s, [Vector2(-26, -96), Vector2(10, -88), Vector2(40, -122)])
+	ci.draw_polyline(edge, scarf.lerp(apron, 0.4), 3.0 * s, true)
+	for i in 6:
+		var q := Vector2(-20 + i * 9, -110 + absf(i - 3.0) * 3.0)
+		ci.draw_circle(base + q * s, 1.8 * s, scarf)
+	# Kol ve el
 	var hand := base + Vector2(lerpf(30.0, 62.0, hands), lerpf(-96.0, -112.0, hands)) * s
-	ci.draw_line(base + Vector2(20, -132) * s, hand, col, 14.0 * s)
-	ci.draw_circle(hand, 9.0 * s, col)
-	# Baston
-	ci.draw_line(base + Vector2(-30, -100) * s, base + Vector2(-44, 0) * s, col.darkened(0.2), 5.0 * s)
+	ci.draw_line(base + Vector2(20, -132) * s, hand, shawl.darkened(0.15), 14.0 * s)
+	ci.draw_circle(hand, 8.0 * s, skin)
+	# Yüz (profil): yanak, burun, kapalı gülen göz, ağız
+	var fc := base + Vector2(20, -164) * s
+	ci.draw_circle(fc, 17.0 * s, skin)
+	ci.draw_colored_polygon(_pp(base, s, [Vector2(34, -168), Vector2(42, -158), Vector2(34, -156)]), skin)
+	ci.draw_arc(base + Vector2(27, -167) * s, 3.5 * s, PI * 0.1, PI * 0.9, 6, ink, 1.6 * s)
+	ci.draw_arc(base + Vector2(30, -152) * s, 4.0 * s, PI * 0.2, PI * 0.8, 6, ink, 1.4 * s)
+	ci.draw_circle(base + Vector2(24, -158) * s, 3.5 * s, Color(0.95, 0.45, 0.4, 0.35 * k))
+	# Başörtüsü: başın arkasını ve üstünü sarar, desenli
+	ci.draw_colored_polygon(_pp(base, s, [Vector2(-12, -168), Vector2(0, -190), Vector2(22, -194), Vector2(38, -182),
+		Vector2(36, -176), Vector2(18, -178), Vector2(10, -166), Vector2(8, -150), Vector2(-4, -144), Vector2(-16, -150)]), scarf)
+	for q: Vector2 in [Vector2(4, -182), Vector2(16, -186), Vector2(-4, -166), Vector2(2, -156)]:
+		ci.draw_circle(base + q * s, 2.0 * s, shawl)
+	# Sıcak ışık: önden kenar parıltısı
+	if warm > 0.0:
+		ci.draw_arc(fc, 17.5 * s, -1.0, 1.0, 12, Color(1.0, 0.7, 0.35, 0.7 * warm), 2.5 * s)
+		ci.draw_line(base + Vector2(38, -118) * s, base + Vector2(46, -2) * s, Color(1.0, 0.65, 0.3, 0.5 * warm), 2.5 * s)
+
+
+static func _pp(base: Vector2, s: float, pts: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for q: Vector2 in pts:
+		out.append(base + q * s)
+	return out
+
+
+## Sis: yavaş akan yumuşak bulut şeridi
+static func fog(ci: CanvasItem, w: float, y: float, t: float, col: Color, speed := 12.0) -> void:
+	for i in 7:
+		var x := fposmod(i * 173.0 + t * speed * (0.7 + 0.1 * i), w + 400.0) - 200.0
+		var r := 110.0 + 40.0 * sin(i * 1.7)
+		glow(ci, Vector2(x, y + sin(i * 2.3) * 24.0), r, col, 8)
+
+
+## Metin bandı: yazının arkasında aşağı doğru koyulaşan yumuşak zemin
+static func text_band(ci: CanvasItem, w: float, y: float, hgt: float, a: float) -> void:
+	if a <= 0.0:
+		return
+	grad(ci, Rect2(0, y - 60.0, w, 60.0), Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.45 * a))
+	ci.draw_rect(Rect2(0, y, w, hgt), Color(0, 0, 0, 0.45 * a))
 
 
 ## Sinema bantları ve kenar kararması

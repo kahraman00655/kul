@@ -84,6 +84,9 @@ func _draw() -> void:
 	var lt: float = _t - float(SCENES[si][0])
 	var nxt: float = float(SCENES[si + 1][0]) if si + 1 < SCENES.size() else END_T + 99.0
 	var slen: float = nxt - float(SCENES[si][0])
+	if si < 6:
+		var z := 1.0 + 0.04 * clampf(lt / minf(slen, 8.0), 0.0, 1.0)
+		draw_set_transform(Vector2(w * 0.5, h * 0.5) * (1.0 - z), 0.0, Vector2(z, z))
 	match si:
 		0, 1, 2:
 			_summit(w, h, si, lt)
@@ -95,6 +98,7 @@ func _draw() -> void:
 			_lantern_home(w, h, lt)
 		_:
 			_end(w, h, lt)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var fade := clampf(1.0 - lt / 0.6, 0.0, 1.0)
 	if si == 3:
 		fade = 0.0  # tutuşma sahnesi beyaz parlamayla açılır
@@ -104,6 +108,7 @@ func _draw() -> void:
 	var text: String = SCENES[si][1]
 	if text != "":
 		var ta := clampf((lt - 0.5) / 1.4, 0.0, 1.0) * clampf((slen - lt) / 0.5, 0.0, 1.0)
+		Cine.text_band(self, w, h - 300.0, 210.0, ta)
 		Cine.story_text(self, tr(text), w, h - 250.0, 31, ta)
 		if _t > 1.0:
 			draw_string(Cine.Font600, Vector2(0, h - 34.0), tr("Dokun: devam"), HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(1, 1, 1, 0.3))
@@ -224,8 +229,8 @@ func _dawn_village(w: float, h: float, lt: float) -> void:
 	var sc := [0.85, 0.75, 1.0, 0.8, 0.9]
 	for i in xs.size():
 		var on: float = clampf((lt - 0.8 - [2, 0, 4, 1, 3][i] * 0.5) / 0.4, 0.0, 1.0)
-		Cine.house(self, Vector2(w * float(xs[i]), h * float(ys[i])), float(sc[i]), Color(0.32, 0.2, 0.18), on, _t + i)
-	Cine.grandma(self, Vector2(w * 0.24, h * 0.9), 1.3, Color(0.1, 0.06, 0.06), 0.6)
+		Cine.house(self, Vector2(w * float(xs[i]), h * float(ys[i])), float(sc[i]), Color(0.32, 0.2, 0.18), on, _t + i, 0.8 * (1.0 - k))
+	Cine.grandma(self, Vector2(w * 0.17, h * 0.79), 1.15, Color(0.1, 0.06, 0.06), 0.6, 0.85, 0.9)
 	# Erirken düşen son kar taneleri
 	Cine.flakes(self, w, h, _t, int(50 * (1.0 - k)), Color(1, 1, 1, 0.6 * (1.0 - k)), 60.0, -20.0, 2.4)
 
