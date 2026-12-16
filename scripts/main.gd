@@ -561,6 +561,10 @@ func _ready() -> void:
 	score_label = _make_label(64, HORIZONTAL_ALIGNMENT_CENTER)
 	score_label.position = Vector2(0, 90)
 	score_label.add_theme_font_override("font", FontBold)
+	score_label.add_theme_color_override("font_shadow_color", Color(0.35, 0.08, 0.0, 0.55))
+	score_label.add_theme_constant_override("shadow_offset_x", 0)
+	score_label.add_theme_constant_override("shadow_offset_y", 5)
+	score_label.add_theme_constant_override("outline_size", 10)
 	center_label = _make_label(64, HORIZONTAL_ALIGNMENT_CENTER)
 	center_label.add_theme_font_override("font", FontBold)
 	title_logo = TitleScript.new()
@@ -2059,8 +2063,8 @@ func _place_pause() -> void:
 		return
 	var x := 34.0
 	if bool(progress.settings["left"]):
-		x = view.x - 34.0 - 72.0
-	pause_btn.position = Vector2(x, 74.0 + top_inset)
+		x = view.x - 34.0 - 64.0
+	pause_btn.position = Vector2(x, 100.0 + top_inset)
 
 
 ## Play Store sayfasını aç (puan ve yorum için)
@@ -2135,8 +2139,8 @@ func _build_pause() -> void:
 	pause_btn.theme = menu.theme
 	pause_btn.text = "II"
 	pause_btn.focus_mode = Control.FOCUS_NONE
-	pause_btn.custom_minimum_size = Vector2(72, 72)
-	pause_btn.add_theme_font_size_override("font_size", 26)
+	pause_btn.custom_minimum_size = Vector2(64, 64)
+	pause_btn.add_theme_font_size_override("font_size", 24)
 	pause_btn.pressed.connect(_set_paused.bind(true))
 	pause_btn.hide()
 	ui_layer.add_child(pause_btn)

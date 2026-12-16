@@ -49,6 +49,8 @@ var _more_btn: Button
 var _picker: PickerScript = null  # Koleksiyon panelindeki alev seçici
 var _overlay: ColorRect
 var _box: VBoxContainer
+var _scroll: ScrollContainer
+var _press_scroll := 0
 var _open := ""
 
 
@@ -118,6 +120,8 @@ func _ready() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = 14
+	_scroll = scroll
 	outer.add_child(scroll)
 	_box = VBoxContainer.new()
 	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -216,6 +220,20 @@ func _rebuild() -> void:
 			_build_friend()
 		"village":
 			_build_village()
+	_passify.call_deferred(_box)
+
+
+## Parmakla kaydırma her yerde çalışsın: satırlar ve düğmeler dokunuşu kaydırma kutusuna da iletir
+func _passify(n: Node) -> void:
+	if n is Control and (n as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+		(n as Control).mouse_filter = Control.MOUSE_FILTER_PASS
+	for c in n.get_children():
+		_passify(c)
+
+
+## Kaydırırken parmağın altındaki düğme yanlışlıkla basılmasın
+func _scroll_moved() -> bool:
+	return _scroll != null and absi(_scroll.scroll_vertical - _press_scroll) > 12
 
 
 ## OYNA düğmesi hafifçe nefes alır: ana ekran canlı hissettirsin
@@ -1070,7 +1088,11 @@ func _btn(t: String, cb: Callable, min_size: Vector2) -> Button:
 	b.text = t
 	b.custom_minimum_size = min_size
 	b.focus_mode = Control.FOCUS_NONE
-	b.pressed.connect(cb)
+	b.button_down.connect(func() -> void: _press_scroll = _scroll.scroll_vertical if _scroll != null else 0)
+	b.pressed.connect(func() -> void:
+		if _scroll_moved():
+			return
+		cb.call())
 	return b
 
 
