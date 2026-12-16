@@ -83,14 +83,30 @@ func _draw_lantern() -> void:
 		_glow(c, 50.0)
 	else:
 		_hint(c, 34.0)
-	var frame := Color(0.3, 0.24, 0.18)
-	var glass := Color(1.0, 0.8, 0.45, 0.55) if lit else Color(0.45, 0.5, 0.55, 0.45)
-	draw_rect(Rect2(c + Vector2(-14, -22), Vector2(28, 6)), frame)
-	draw_rect(Rect2(c + Vector2(-12, -16), Vector2(24, 30)), glass)
-	draw_rect(Rect2(c + Vector2(-12, -16), Vector2(24, 30)), frame, false, 2.5)
-	draw_rect(Rect2(c + Vector2(-14, 14), Vector2(28, 6)), frame)
+	var frame := Color(0.22, 0.17, 0.13)
+	var hi := Color(0.55, 0.42, 0.3)
+	# Askı halkası ve şapka
+	draw_arc(c + Vector2(0, -30), 6.0, PI * 1.1, PI * 1.9 + TAU * 0.5, 12, frame, 2.5, true)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-8, -27), c + Vector2(8, -27), c + Vector2(19, -17), c + Vector2(-19, -17)]), frame)
+	draw_line(c + Vector2(-7, -26), c + Vector2(6, -26), hi, 1.5)
+	# Cam gövde: fıçı biçimli, ortası aydınlık (renk geçişli)
+	var edge := Color(1.0, 0.62, 0.28, 0.85) if lit else Color(0.3, 0.36, 0.42, 0.6)
+	var mid := Color(1.0, 0.92, 0.65, 0.95) if lit else Color(0.5, 0.58, 0.64, 0.55)
+	var body := PackedVector2Array([c + Vector2(-13, -16), c + Vector2(13, -16), c + Vector2(16, -1), c + Vector2(13, 14), c + Vector2(-13, 14), c + Vector2(-16, -1)])
+	draw_polygon(body, PackedColorArray([edge, edge, mid, edge, edge, mid]))
+	# Kafes çubukları
+	for bx in [-7.0, 0.0, 7.0]:
+		draw_line(c + Vector2(bx * 1.6, -16), c + Vector2(bx * 2.1, -1), frame, 2.0, true)
+		draw_line(c + Vector2(bx * 2.1, -1), c + Vector2(bx * 1.6, 14), frame, 2.0, true)
+	draw_polyline(PackedVector2Array([body[0], body[1], body[2], body[3], body[4], body[5], body[0]]), frame, 2.5, true)
+	# Taban
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-16, 14), c + Vector2(16, 14), c + Vector2(11, 22), c + Vector2(-11, 22)]), frame)
+	draw_line(c + Vector2(-14, 15), c + Vector2(14, 15), hi, 1.5)
 	if lit:
-		_flame(c + Vector2(0, 10), 7.0, 20.0, 1.0)
+		_flame(c + Vector2(0, 9), 6.0, 18.0, 1.0)
+	else:
+		# Sönük fitil
+		draw_line(c + Vector2(0, 12), c + Vector2(0, 6), Color(0.15, 0.12, 0.1), 2.0)
 
 
 func _draw_torch() -> void:

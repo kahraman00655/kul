@@ -6,64 +6,65 @@ const TILE := 1440.0
 const STEP := 24.0
 const THEME_LENGTH := 300.0   # her tema kaç metre sürer
 const PARALLAX := [0.12, 0.3, 0.6]
+const RIM_A := [0.32, 0.22, 0.12]   # sırt parıltısı: uzak katmanda daha belirgin
 const SkyFx := preload("res://scripts/sky_fx.gd")
 
 const THEMES := [
 	{
 		"name": "Orman",
-		"sky_top": Color(0.015, 0.025, 0.05), "sky_bot": Color(0.06, 0.07, 0.11),
-		"layers": [Color(0.07, 0.1, 0.14), Color(0.04, 0.065, 0.085), Color(0.018, 0.03, 0.035)],
-		"fog": Color(0.5, 0.62, 0.75, 0.05), "ground": Color(0.025, 0.035, 0.035),
-		"moon": Color(0.85, 0.9, 1.0), "stars": 1.0, "shape": "pine", "ambient": "firefly",
+		"sky_top": Color(0.02, 0.04, 0.1), "sky_mid": Color(0.06, 0.12, 0.22), "sky_bot": Color(0.156, 0.265, 0.328),
+		"layers": [Color(0.117, 0.207, 0.27), Color(0.0432, 0.0936, 0.122), Color(0.012, 0.032, 0.04)],
+		"fog": Color(0.5, 0.62, 0.75, 0.05), "ground": Color(0.02, 0.04, 0.045),
+		"moon": Color(0.85, 0.93, 1.0), "stars": 1.0, "shape": "pine", "ambient": "firefly",
 		"hazards": [0.4, 0.35, 0.25], "decay": 1.0, "dark": 0.0, "freq": 1.0,
 	},
 	{
 		"name": "Bozkır",
-		"sky_top": Color(0.04, 0.025, 0.06), "sky_bot": Color(0.2, 0.08, 0.07),
-		"layers": [Color(0.13, 0.06, 0.07), Color(0.08, 0.04, 0.05), Color(0.035, 0.02, 0.025)],
-		"fog": Color(0.8, 0.45, 0.35, 0.05), "ground": Color(0.04, 0.025, 0.025),
-		"moon": Color(1.0, 0.75, 0.55), "stars": 0.6, "shape": "hills", "ambient": "dust",
+		"sky_top": Color(0.07, 0.04, 0.15), "sky_mid": Color(0.3, 0.11, 0.24), "sky_bot": Color(0.686, 0.328, 0.203),
+		"layers": [Color(0.378, 0.153, 0.225), Color(0.151, 0.0576, 0.101), Color(0.048, 0.02, 0.04)],
+		"fog": Color(0.8, 0.45, 0.35, 0.05), "ground": Color(0.05, 0.02, 0.035),
+		"moon": Color(1.0, 0.72, 0.5), "stars": 0.6, "shape": "hills", "ambient": "dust",
 		"hazards": [0.25, 0.55, 0.2], "decay": 1.0, "dark": 0.0, "freq": 1.0,
 	},
 	{
 		"name": "Çöl",
-		"sky_top": Color(0.05, 0.03, 0.08), "sky_bot": Color(0.24, 0.13, 0.12),
-		"layers": [Color(0.2, 0.12, 0.1), Color(0.13, 0.08, 0.07), Color(0.06, 0.04, 0.035)],
-		"fog": Color(0.95, 0.7, 0.45, 0.04), "ground": Color(0.09, 0.06, 0.045),
+		"sky_top": Color(0.05, 0.04, 0.17), "sky_mid": Color(0.36, 0.17, 0.33), "sky_bot": Color(0.764, 0.452, 0.281),
+		"layers": [Color(0.522, 0.27, 0.27), Color(0.238, 0.108, 0.13), Color(0.088, 0.036, 0.052)],
+		"fog": Color(0.95, 0.7, 0.45, 0.04), "ground": Color(0.09, 0.04, 0.05),
 		"moon": Color(1.0, 0.88, 0.7), "stars": 1.0, "shape": "dunes", "ambient": "dust",
 		"hazards": [0.05, 0.7, 0.25], "decay": 1.0, "dark": -0.05, "freq": 0.9,
 	},
 	{
 		"name": "Bataklık",
-		"sky_top": Color(0.01, 0.025, 0.02), "sky_bot": Color(0.05, 0.08, 0.06),
-		"layers": [Color(0.06, 0.1, 0.08), Color(0.035, 0.065, 0.05), Color(0.015, 0.03, 0.022)],
-		"fog": Color(0.55, 0.75, 0.6, 0.09), "ground": Color(0.02, 0.035, 0.028),
-		"moon": Color(0.8, 0.95, 0.8), "stars": 0.5, "shape": "swamp", "ambient": "firefly",
+		"sky_top": Color(0.015, 0.05, 0.045), "sky_mid": Color(0.05, 0.16, 0.13), "sky_bot": Color(0.234, 0.359, 0.234),
+		"layers": [Color(0.126, 0.243, 0.18), Color(0.0432, 0.101, 0.072), Color(0.012, 0.036, 0.0256)],
+		"fog": Color(0.55, 0.75, 0.6, 0.09), "ground": Color(0.015, 0.04, 0.03),
+		"moon": Color(0.82, 0.98, 0.8), "stars": 0.5, "shape": "swamp", "ambient": "firefly",
 		"hazards": [0.6, 0.1, 0.3], "decay": 1.0, "dark": 0.2, "freq": 1.0,
 	},
 	{
 		"name": "Karlı Dağ",
-		"sky_top": Color(0.015, 0.03, 0.08), "sky_bot": Color(0.08, 0.13, 0.22),
-		"layers": [Color(0.17, 0.22, 0.32), Color(0.1, 0.14, 0.21), Color(0.045, 0.065, 0.1)],
-		"fog": Color(0.75, 0.85, 1.0, 0.06), "ground": Color(0.06, 0.075, 0.1),
-		"moon": Color(0.9, 0.95, 1.0), "stars": 1.0, "shape": "mountains", "ambient": "snow",
+		"sky_top": Color(0.03, 0.05, 0.15), "sky_mid": Color(0.13, 0.22, 0.42), "sky_bot": Color(0.406, 0.515, 0.686),
+		"layers": [Color(0.378, 0.468, 0.63), Color(0.144, 0.202, 0.317), Color(0.048, 0.072, 0.136)],
+		"fog": Color(0.75, 0.85, 1.0, 0.06), "ground": Color(0.06, 0.08, 0.13),
+		"moon": Color(0.92, 0.96, 1.0), "stars": 1.0, "shape": "mountains", "ambient": "snow",
 		"hazards": [0.1, 0.3, 0.6], "decay": 1.0, "dark": 0.05, "freq": 1.0,
 	},
 	{
 		"name": "Harabe",
-		"sky_top": Color(0.035, 0.015, 0.015), "sky_bot": Color(0.16, 0.05, 0.03),
-		"layers": [Color(0.11, 0.05, 0.04), Color(0.075, 0.035, 0.03), Color(0.035, 0.018, 0.016)],
-		"fog": Color(0.9, 0.4, 0.2, 0.045), "ground": Color(0.04, 0.02, 0.018),
-		"moon": Color(1.0, 0.55, 0.35), "stars": 0.4, "shape": "ruins", "ambient": "embers",
+		"sky_top": Color(0.06, 0.02, 0.08), "sky_mid": Color(0.28, 0.07, 0.14), "sky_bot": Color(0.64, 0.234, 0.156),
+		"layers": [Color(0.342, 0.117, 0.153), Color(0.137, 0.0468, 0.072), Color(0.044, 0.016, 0.028)],
+		"fog": Color(0.9, 0.4, 0.2, 0.045), "ground": Color(0.05, 0.02, 0.03),
+		"moon": Color(1.0, 0.6, 0.4), "stars": 0.4, "shape": "ruins", "ambient": "embers",
 		"hazards": [0.34, 0.33, 0.33], "decay": 1.0, "dark": 0.1, "freq": 0.8,
 	},
 	{
 		# Son bölüm: ilk ateşin doğduğu yer. En zor kısım.
 		"name": "Güneş Ocağı",
-		"sky_top": Color(0.02, 0.005, 0.01), "sky_bot": Color(0.22, 0.04, 0.02),
-		"layers": [Color(0.16, 0.04, 0.03), Color(0.09, 0.025, 0.02), Color(0.03, 0.01, 0.01)],
-		"fog": Color(1.0, 0.35, 0.1, 0.06), "ground": Color(0.05, 0.015, 0.01),
-		"moon": Color(1.0, 0.35, 0.2), "stars": 0.15, "shape": "ashland", "ambient": "embers",
+		"sky_top": Color(0.05, 0.0, 0.02), "sky_mid": Color(0.32, 0.04, 0.04), "sky_bot": Color(0.78, 0.312, 0.0936),
+		"layers": [Color(0.432, 0.09, 0.054), Color(0.173, 0.036, 0.0288), Color(0.052, 0.0096, 0.0096)],
+		"fog": Color(1.0, 0.35, 0.1, 0.06), "ground": Color(0.06, 0.012, 0.01),
+		"moon": Color(1.0, 0.42, 0.22), "stars": 0.15, "shape": "ashland", "ambient": "embers",
 		"hazards": [0.3, 0.3, 0.4], "decay": 1.1, "dark": 0.22, "freq": 0.55,
 	},
 ]
@@ -249,9 +250,13 @@ func _layer_col(li: int) -> Color:
 func _draw() -> void:
 	# Gökyüzü
 	var top := _col("sky_top")
+	var mid := _col("sky_mid")
 	var bot := _col("sky_bot")
-	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(view.x, 0), Vector2(view.x, ground_y), Vector2(0, ground_y)]),
-		PackedColorArray([top, top, bot, bot]))
+	var hy := ground_y * 0.58
+	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(view.x, 0), Vector2(view.x, hy), Vector2(0, hy)]),
+		PackedColorArray([top, top, mid, mid]))
+	draw_polygon(PackedVector2Array([Vector2(0, hy), Vector2(view.x, hy), Vector2(view.x, ground_y), Vector2(0, ground_y)]),
+		PackedColorArray([mid, mid, bot, bot]))
 
 	# Yıldızlar
 	var sa0: float = THEMES[_prev_index]["stars"]
@@ -268,26 +273,32 @@ func _draw() -> void:
 	var moon := _col("moon")
 	var mp := Vector2(view.x * 0.78, ground_y * 0.16)
 	var ma := 1.0 - _theme_w("Çöl")
-	for i in 5:
-		draw_circle(mp, 46.0 + i * 26.0, Color(moon.r, moon.g, moon.b, 0.03 * ma))
-	draw_circle(mp, 40.0, Color(moon.r, moon.g, moon.b, 0.9 * ma))
-	draw_circle(mp + Vector2(12, -6), 36.0, Color(top.r, top.g, top.b, 0.55 * ma))
+	for i in 8:
+		draw_circle(mp, 50.0 + i * 30.0, Color(moon.r, moon.g, moon.b, 0.022 * ma))
+	draw_circle(mp, 44.0, Color(moon.r, moon.g, moon.b, 0.95 * ma))
+	# Yüzey: hafif krater lekeleri ve gölgeli kenar (hilal yerine dolunaya yakın, daha yumuşak)
+	for cr: Vector3 in [Vector3(-14, -10, 9), Vector3(10, 8, 12), Vector3(-6, 18, 6), Vector3(16, -16, 5)]:
+		draw_circle(mp + Vector2(cr.x, cr.y), cr.z, Color(moon.darkened(0.18), 0.5 * ma))
+	draw_arc(mp + Vector2(5, -3), 41.0, -0.4, PI * 0.9, 24, Color(top, 0.35 * ma), 8.0)
+	draw_circle(mp + Vector2(-12, -12), 10.0, Color(1, 1, 1, 0.18 * ma))
 
 	# Dünyaya özel gök olayları (geçişte eskisi söner, yenisi belirir)
 	if _blend < 1.0:
 		SkyFx.draw_sky(self, THEMES[_prev_index]["name"], view, ground_y, _t, _scroll, 1.0 - _blend)
 	SkyFx.draw_sky(self, THEMES[theme_index]["name"], view, ground_y, _t, _scroll, _blend)
 
+	# En uzak sıra dağlar: gökyüzü rengine karışmış, çok soluk (derinlik hissi)
+	_draw_far_range(bot, _col("sky_mid"), _layer_col(0))
 	# Siluet katmanları (uzaktan yakına), aralarında sis
 	var bases := [ground_y - 330.0, ground_y - 150.0, ground_y + 6.0]
 	for li in 3:
 		var off: float = _scroll * PARALLAX[li]
 		var col := _layer_col(li)
 		if _blend < 1.0:
-			_draw_layer(_layers[_prev_index][li], bases[li], off, Color(col, 1.0 - _blend), THEMES[_prev_index]["shape"])
-			_draw_layer(_layers[theme_index][li], bases[li], off, Color(col, _blend), THEMES[theme_index]["shape"])
+			_draw_layer(_layers[_prev_index][li], bases[li], off, Color(col, 1.0 - _blend), THEMES[_prev_index]["shape"], RIM_A[li])
+			_draw_layer(_layers[theme_index][li], bases[li], off, Color(col, _blend), THEMES[theme_index]["shape"], RIM_A[li])
 		else:
-			_draw_layer(_layers[theme_index][li], bases[li], off, col, THEMES[theme_index]["shape"])
+			_draw_layer(_layers[theme_index][li], bases[li], off, col, THEMES[theme_index]["shape"], RIM_A[li])
 		_draw_fog(li, bases[li])
 	SkyFx.draw_transition(self, view, ground_y, _blend, THEMES[theme_index]["moon"])
 
@@ -298,7 +309,9 @@ func _draw() -> void:
 
 	# Zemin
 	var g := _col("ground")
-	draw_rect(Rect2(0, ground_y, view.x, view.y - ground_y + 40.0), g)
+	var g2 := g.darkened(0.6)
+	draw_polygon(PackedVector2Array([Vector2(0, ground_y), Vector2(view.x, ground_y), Vector2(view.x, view.y + 40.0), Vector2(0, view.y + 40.0)]),
+		PackedColorArray([g.lightened(0.06), g.lightened(0.06), g2, g2]))
 	draw_line(Vector2(0, ground_y), Vector2(view.x, ground_y), Color(0.55, 0.28, 0.14, 0.35), 2.0)
 	var x := -fposmod(_scroll, 80.0)
 	while x < view.x:
@@ -314,7 +327,7 @@ func _draw() -> void:
 	_draw_ambient()
 
 
-func _draw_layer(data: Dictionary, base: float, off: float, col: Color, shape: String) -> void:
+func _draw_layer(data: Dictionary, base: float, off: float, col: Color, shape: String, rim_a: float = 0.2) -> void:
 	var h: PackedFloat32Array = data["h"]
 	var o := fposmod(off, TILE)
 	for rep in 2:
@@ -325,16 +338,32 @@ func _draw_layer(data: Dictionary, base: float, off: float, col: Color, shape: S
 		# (draw_colored_polygon her karede üçgenleme yapar; bazı cihazlarda çökmeye yol açtı.)
 		var bottom := ground_y + 40.0
 		var pts := PackedVector2Array()
+		var cols := PackedColorArray()
 		var idx := PackedInt32Array()
+		var rim := PackedVector2Array()
+		# Dikey renk geçişi: sırt aydınlık, dibi koyu (hava perspektifi)
+		var c_top := col.lerp(_col("sky_bot"), 0.08)
+		c_top.a = col.a
+		var c_bot := col.darkened(0.45)
+		c_bot.a = col.a
 		for i in h.size():
 			var x := x0 + i * STEP
 			var y := minf(base - h[i], bottom - 1.0)
 			pts.append(Vector2(x, y))
 			pts.append(Vector2(x, bottom))
+			cols.append(c_top)
+			cols.append(c_bot)
+			if x > -STEP and x < view.x + STEP:
+				rim.append(Vector2(x, y + 1.0))
 			if i > 0:
 				var k := (i - 1) * 2
 				idx.append_array([k, k + 1, k + 2, k + 1, k + 3, k + 2])
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, PackedColorArray([col]))
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols)
+		# Ay ışığının sırtlarda bıraktığı ince parıltı
+		if rim.size() > 1:
+			var mc := _col("moon")
+			draw_polyline(rim, Color(mc, col.a * rim_a), 2.0, true)
+		col = c_top
 		for pr: Dictionary in data["props"]:
 			var px: float = x0 + pr["x"]
 			if px < -200.0 or px > view.x + 200.0:
@@ -365,6 +394,29 @@ func _draw_layer(data: Dictionary, base: float, off: float, col: Color, shape: S
 					draw_rect(Rect2(px - r - 18, gy - r * 1.4, 26, r * 1.4), col)
 					draw_rect(Rect2(px + r - 8, gy - r * 1.4, 26, r * 1.4), col)
 					draw_arc(Vector2(px + 5, gy - r * 1.4), r + 4, PI, TAU, 24, col, 26.0)
+
+
+func _draw_far_range(horizon: Color, mid: Color, near: Color) -> void:
+	var col := horizon.lerp(near, 0.3).lerp(mid, 0.25)
+	var base := ground_y - 440.0
+	var off := _scroll * 0.05
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var n := int(view.x / 20.0) + 2
+	var c_bot := col.lerp(horizon, 0.5)
+	for i in n:
+		var x := i * 20.0
+		var a := (x + off) * 0.006
+		var y := base - 70.0 * (0.6 + 0.4 * sin(a * 1.3) + 0.25 * sin(a * 3.1 + 1.7) + 0.12 * sin(a * 7.7))
+		pts.append(Vector2(x, y))
+		pts.append(Vector2(x, ground_y - 200.0))
+		cols.append(col)
+		cols.append(c_bot)
+		if i > 0:
+			var k := (i - 1) * 2
+			idx.append_array([k, k + 1, k + 2, k + 1, k + 3, k + 2])
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols)
 
 
 func _height_at(h: PackedFloat32Array, x: float) -> float:

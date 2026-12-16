@@ -41,8 +41,11 @@ func _draw() -> void:
 		_box(Rect2(r.position, Vector2(maxf(r.size.x * f, 30.0), r.size.y)), col, 15)
 	if flash > 0.0:
 		draw_rect(r.grow(3.0), Color(1, 1, 1, flash * 0.6), false, 2.0)
-	var lbl := tr("ATEŞ ENERJİSİ")
-	_text(Vector2(r.position.x + 14, r.position.y + 22), lbl, 17, Color(1, 1, 1, 0.95), HORIZONTAL_ALIGNMENT_LEFT, -1)
+	# Soğurken çubuğun kendi yazısı uyarıya döner (skorun üstüne binmesin)
+	var cold_warn := playing and f < 0.25
+	var lbl := tr("Soğuyorsun! Yakıt topla") if cold_warn else tr("ATEŞ ENERJİSİ")
+	var la := (0.6 + 0.4 * absf(sin(Time.get_ticks_msec() * 0.008))) if cold_warn else 0.95
+	_text(Vector2(r.position.x + 14, r.position.y + 22), lbl, 17, Color(0.75, 0.9, 1.0, la) if cold_warn else Color(1, 1, 1, la), HORIZONTAL_ALIGNMENT_LEFT, -1)
 	_text(Vector2(r.position.x, r.position.y + 22), "%d°" % int(ceilf(temp)), 19, Color(1, 1, 1, 0.95), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 14)
 	# Ateş seviyesi rozeti
 	if level > 0:
@@ -63,10 +66,6 @@ func _draw() -> void:
 			draw_circle(Vector2(mx, by), 7.0, Color(1.0, 0.85, 0.4, 0.95) if bool(m[1]) else Color(0.2, 0.18, 0.2, 0.9))
 			draw_arc(Vector2(mx, by), 7.0, 0.0, TAU, 16, Color(1.0, 0.85, 0.4, 0.8), 1.5)
 		draw_circle(Vector2(bx + bw, by), 5.0, Color(1, 1, 1, 0.5))
-	if playing and f < 0.25:
-		var warn := tr("Soğuyorsun! Yakıt topla")
-		var a := 0.55 + 0.45 * absf(sin(Time.get_ticks_msec() * 0.008))
-		_text(Vector2(r.position.x, r.end.y + 74), warn, 24, Color(0.6, 0.8, 1.0, a), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 
 
 func _box(r: Rect2, c: Color, radius: int) -> void:

@@ -2534,8 +2534,8 @@ func _process(delta: float) -> void:
 			fire.heat = 1.0
 			backdrop.scroll(50.0 * delta)
 			comp_talk_t -= delta
-			if comp_talk_t <= 0.0 and not menu.is_open() and not launching:
-				comp_talk_t = randf_range(6.0, 9.0)
+			# İlk açılışlarda ekranda "Başlamak için dokun" yazısı var: balon onun üstüne binmesin
+			if comp_talk_t <= 0.0 and not menu.is_open() and not launching and int(progress.life["runs"]) >= FIRST_RUNS_SIMPLE:
 				comp_talk_t = randf_range(10.0, 14.0)
 				var lines := [tr("Güneş Ocağı'na ulaşırsak gece biter."), tr("Nine'nin ocağı bizi bekliyor."), tr("Sönme, seni bekliyorum.")]
 				companion.say(lines[randi() % lines.size()])

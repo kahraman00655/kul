@@ -286,7 +286,8 @@ func _size() -> float:
 
 
 func _draw() -> void:
-	var s := _size()
+	# Kahraman ekranda okunsun: çizim boyutu %15 büyük (çarpışma main.gd'de ayrı)
+	var s := _size() * 1.15
 	if _ember_glow > 0.0:
 		# Sönmüş: geriye kalan küçük kor yavaşça kararır
 		var pulse := 0.75 + 0.25 * sin(_t * 7.0)
@@ -333,6 +334,17 @@ func _draw() -> void:
 	_flame(26.0 * s, base_h, sway, outer, 0.0)
 	_flame(18.0 * s, base_h * 0.7, sway * 0.8, mid, base_h - base_h * 0.7)
 	_flame(10.0 * s, base_h * 0.42, sway * 0.5, core, base_h - base_h * 0.42 + 2.0 * s)
+	# Çekirdekte sıcak beyaz parıltı
+	draw_circle(Vector2(sway * 2.0, base_h * 0.62), 11.0 * s, Color(core, 0.28 * heat))
+	# Uçtan kopup yükselen küçük alev dilleri: ateş canlı görünsün
+	if heat > 0.3 and not dead:
+		for k in 2:
+			var tk := fposmod(_t * 1.6 + k * 0.5, 1.0)
+			var fade := 1.0 - tk
+			if fade < 0.12 or s < 0.2:
+				continue
+			_flame_at(Vector2(sway * 22.0 * s + (k * 2 - 1) * 4.0 * s, -base_h - 6.0 * s - tk * 30.0 * s),
+				5.5 * s * fade, 9.0 * s * fade, sway, Color(mid, mid.a * 0.85 * fade * heat))
 	# Seviye 10: efsanevi ateş, beyaz-altın parıldayan çekirdek
 	if level >= 10 and heat > 0.3:
 		var pulse := 0.5 + 0.5 * sin(_t * 4.0)
