@@ -142,6 +142,17 @@ func _draw_rain() -> void:
 	# Bölgenin kenarları yumuşak: üç şerit
 	draw_rect(Rect2(0, top - 40.0, width, h + 40.0), Color(0.3, 0.45, 0.7, 0.07))
 	draw_rect(Rect2(14, top - 40.0, width - 28, h + 40.0), Color(0.3, 0.45, 0.7, 0.05))
+	# Bölgenin tepesinde koyu yağmur bulutu (nereden yağdığı belli olsun)
+	var cy := top - 30.0
+	var n := int(width / 46.0) + 2
+	for i in n:
+		var x := -10.0 + i * (width + 20.0) / float(n - 1)
+		var r := 34.0 + _seeds[i % _seeds.size()] * 18.0
+		draw_circle(Vector2(x, cy + sin(_t * 1.2 + i) * 3.0), r, Color(0.16, 0.19, 0.27, 0.92))
+	for i in n:
+		var x := -10.0 + i * (width + 20.0) / float(n - 1)
+		draw_circle(Vector2(x - 6, cy - 14.0), 18.0 + _seeds[(i + 7) % _seeds.size()] * 8.0, Color(0.3, 0.34, 0.45, 0.85))
+	draw_rect(Rect2(-10, cy, width + 20, 26), Color(0.13, 0.15, 0.22, 0.92))
 	var drop := Color(0.6, 0.75, 1.0, 0.45)
 	for i in _seeds.size():
 		var s := _seeds[i]
@@ -181,36 +192,89 @@ func _draw_cold() -> void:
 	if used:
 		return
 	var pulse := 0.5 + 0.5 * sin(_t * 5.0)
-	for i in 4:
-		var r := radius * (1.0 - i * 0.2) + pulse * 4.0
-		draw_circle(Vector2.ZERO, r, Color(0.45, 0.7, 1.0, 0.07 + i * 0.03))
-	# Dönen buz kristali
-	var col := Color(0.8, 0.92, 1.0, 0.8)
-	for i in 6:
-		var a := _t * 0.8 + TAU * i / 6.0
-		var tip := Vector2(cos(a), sin(a)) * radius * 0.55
-		draw_line(Vector2.ZERO, tip, col, 2.5)
-		draw_line(tip * 0.6, tip * 0.6 + Vector2(cos(a + 0.8), sin(a + 0.8)) * 10.0, col, 2.0)
-		draw_line(tip * 0.6, tip * 0.6 + Vector2(cos(a - 0.8), sin(a - 0.8)) * 10.0, col, 2.0)
+	# Soğuk hale: dışa doğru sönen mavi
+	for i in 5:
+		var r := radius * (1.15 - i * 0.18) + pulse * 4.0
+		draw_circle(Vector2.ZERO, r, Color(0.45, 0.72, 1.0, 0.05 + i * 0.025))
+	# Çevrede dönen buz kırıntıları
+	for i in 8:
+		var a := -_t * 1.4 + TAU * i / 8.0
+		var p := Vector2(cos(a), sin(a)) * (radius * 0.95)
+		draw_colored_polygon(PackedVector2Array([p + Vector2(0, -4), p + Vector2(3, 0), p + Vector2(0, 4), p + Vector2(-3, 0)]), Color(0.85, 0.95, 1.0, 0.7))
+	# Kar tanesi: 6 kol, her kolda iki çift dal; koyu kontur + açık iç çizgi
+	var ink := Color(0.12, 0.25, 0.45, 0.85)
+	var ice := Color(0.88, 0.96, 1.0, 0.95)
+	var rot := _t * 0.8
+	for pass_i in 2:
+		var col := ink if pass_i == 0 else ice
+		var wdt := 5.0 if pass_i == 0 else 2.5
+		for i in 6:
+			var a := rot + TAU * i / 6.0
+			var d := Vector2(cos(a), sin(a))
+			var tip := d * radius * 0.62
+			draw_line(Vector2.ZERO, tip, col, wdt, true)
+			for k: float in [0.45, 0.75]:
+				var b := tip * k
+				var L := 11.0 * (1.1 - k)
+				draw_line(b, b + d.rotated(0.75) * L, col, wdt * 0.85, true)
+				draw_line(b, b + d.rotated(-0.75) * L, col, wdt * 0.85, true)
+	# Parlak çekirdek
+	draw_circle(Vector2.ZERO, 7.0 + pulse * 1.5, Color(0.7, 0.88, 1.0))
+	draw_circle(Vector2.ZERO, 3.5, Color(1, 1, 1))
 
 
 func _draw_moth() -> void:
 	if used:
 		return
+	# Ateşe aç güve: kanat çırpışı, göz desenli kanatlar, ateşe kilitlenen kırmızı gözler
 	var flap := absf(sin(_t * 16.0))
-	var body := Color(0.32, 0.26, 0.22)
-	var wing := Color(0.62, 0.55, 0.45, 0.9)
-	# Hafif koyu hale: karanlıkta da seçilsin
-	draw_circle(Vector2.ZERO, radius + 8.0, Color(0.9, 0.8, 0.6, 0.08))
+	var body := Color(0.24, 0.18, 0.15)
+	var wing := Color(0.82, 0.74, 0.62, 0.97)
+	var wing_dk := Color(0.36, 0.27, 0.22, 0.97)
+	draw_circle(Vector2.ZERO, radius + 10.0, Color(1.0, 0.35, 0.25, 0.06 + 0.04 * flap))
+	for sgn: float in [-1.0, 1.0]:
+		var sy := (0.45 + 0.55 * flap) * sgn
+		# Güve sola (ateşe) uçar: x aynalanır, kanatlar y'de çırpar (dönüşüm yerine noktalar hesaplanır)
+		var fw := PackedVector2Array()
+		for q: Vector2 in [Vector2(8, 0), Vector2(14, 12), Vector2(4, 30), Vector2(-14, 32), Vector2(-20, 18), Vector2(-10, 4)]:
+			fw.append(Vector2(-q.x + 2.0, q.y * sy + sgn * 2.0))
+		var hw := PackedVector2Array()
+		for q: Vector2 in [Vector2(-8, 2), Vector2(-14, 16), Vector2(-26, 14), Vector2(-24, 4)]:
+			hw.append(Vector2(-q.x + 2.0, q.y * sy + sgn * 2.0))
+		# Aynalanan tarafta köşe sırası ters döner: üçgenleme için sırayı düzelt
+		if sgn > 0.0:
+			fw.reverse()
+			hw.reverse()
+		draw_colored_polygon(hw, wing_dk)
+		var hol := hw.duplicate()
+		hol.append(hw[0])
+		draw_polyline(hol, Color(0.15, 0.1, 0.08), 2.0, true)
+		draw_colored_polygon(fw, wing)
+		var ol := fw.duplicate()
+		ol.append(fw[0])
+		draw_polyline(ol, Color(0.15, 0.1, 0.08), 2.5, true)
+		var spot := Vector2(6.0, 20.0 * sy + sgn * 2.0)
+		draw_circle(spot, 6.0 * absf(sy) + 1.0, wing_dk)
+		draw_circle(spot, 3.0 * absf(sy) + 0.5, Color(1.0, 0.75, 0.35))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(-1.0, 1.0))
+	# Gövde: bölümlü
+	for i in 4:
+		draw_circle(Vector2(-10.0 + i * 6.0, 0), 5.5 - absf(i - 1.5) * 0.8, body)
+		draw_arc(Vector2(-10.0 + i * 6.0, 0), 5.0, PI * 1.2, PI * 1.8, 6, Color(0.5, 0.4, 0.3), 1.0)
+	draw_circle(Vector2(12, 0), 6.0, body)
+	# Tüylü antenler
 	for sgn in [-1.0, 1.0]:
-		var tip := Vector2(-6.0, sgn * (10.0 + 22.0 * flap))
-		draw_primitive(PackedVector2Array([Vector2(4, 0), tip + Vector2(-14, 0), tip + Vector2(8, 0)]),
-			PackedColorArray([wing, wing, wing]), PackedVector2Array())
-		draw_circle(tip * 0.6 + Vector2(-2, 0), 3.0, Color(0.95, 0.85, 0.6, 0.8))
-	draw_rect(Rect2(-12, -4, 26, 8), body)
-	draw_circle(Vector2(14, 0), 5.0, body)
-	draw_line(Vector2(17, -2), Vector2(26, -9), body, 1.5)
-	draw_line(Vector2(17, 2), Vector2(26, 9), body, 1.5)
+		var a0 := Vector2(15, sgn * 3.0)
+		var a1 := Vector2(27, sgn * 12.0)
+		draw_line(a0, a1, body, 1.8, true)
+		for k in 3:
+			var p := a0.lerp(a1, 0.4 + k * 0.2)
+			draw_line(p, p + Vector2(2, sgn * -3.0), body, 1.2, true)
+	# Gözler
+	var eye := Color(1.0, 0.3 + 0.2 * flap, 0.2)
+	draw_circle(Vector2(15, -3), 2.4, eye)
+	draw_circle(Vector2(15, 3), 2.4, eye)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_icicle() -> void:
@@ -232,9 +296,13 @@ func _draw_icicle() -> void:
 	draw_line(Vector2(0, -90), Vector2(0, -40), Color(0.8, 0.9, 1.0, 0.15), 10.0)
 	var pts := PackedVector2Array([Vector2(-13, -60), Vector2(13, -60), Vector2(4, -10), Vector2(0, 8), Vector2(-4, -10)])
 	draw_colored_polygon(pts, ice)
+	# Gölgeli yüzey: sağ yarı daha koyu (kristal hacmi)
+	draw_colored_polygon(PackedVector2Array([Vector2(1, -60), Vector2(13, -60), Vector2(4, -10), Vector2(0, 8)]), Color(0.55, 0.75, 0.95, 0.9))
 	pts.append(pts[0])
-	draw_polyline(pts, edge, 2.0)
-	draw_line(Vector2(-4, -54), Vector2(-1, -18), Color(1, 1, 1, 0.8), 2.0)
+	draw_polyline(pts, edge, 2.0, true)
+	draw_line(Vector2(-6, -54), Vector2(-2, -18), Color(1, 1, 1, 0.85), 2.5, true)
+	var gl := fposmod(_t * 3.0, 1.0)
+	draw_circle(Vector2(-4, -50 + gl * 40.0), 2.5 * (1.0 - gl), Color(1, 1, 1, 1.0 - gl))
 
 
 func _draw_stone() -> void:

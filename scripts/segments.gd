@@ -89,7 +89,7 @@ func _draw() -> void:
 		_draw_shard(sh)
 
 
-## Hatıra: mavi-beyaz parlayan kristal (Nine'nin ocağından kalma bir anı)
+## Güneş parçası: eski güneşten kopmuş altın kristal, çevresinde dönen ışınlar
 func _draw_shard(sh: Dictionary) -> void:
 	var p: Vector2 = sh["pos"] + Vector2(0, sin(_t * 3.0 + sh["pos"].x * 0.01) * 6.0)
 	var a := 1.0
@@ -97,15 +97,30 @@ func _draw_shard(sh: Dictionary) -> void:
 	if sh["got"]:
 		a = clampf(1.0 - sh["t"] / 0.6, 0.0, 1.0)
 		sc = 1.0 + sh["t"] * 2.0
+	var pulse := 0.5 + 0.5 * sin(_t * 4.0)
 	for i in 6:
-		draw_circle(p, (46.0 - i * 6.0) * sc, Color(0.6, 0.8, 1.0, 0.05 * a))
-	var r := 18.0 * sc
-	var pts := PackedVector2Array([p + Vector2(0, -r * 1.4), p + Vector2(r, 0), p + Vector2(0, r * 1.4), p + Vector2(-r, 0)])
-	draw_colored_polygon(pts, Color(0.62, 0.82, 1.0, 0.95 * a))
-	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r * 1.4), p + Vector2(r * 0.4, 0), p + Vector2(0, r * 0.5), p + Vector2(-r * 0.4, 0)]), Color(0.95, 0.98, 1.0, a))
-	var k := 0.6 + 0.4 * sin(_t * 5.0)
-	draw_line(p + Vector2(-r * 1.6, 0), p + Vector2(r * 1.6, 0), Color(1, 1, 1, 0.5 * k * a), 2.0)
-	draw_line(p + Vector2(0, -r * 2.0), p + Vector2(0, r * 2.0), Color(1, 1, 1, 0.4 * k * a), 2.0)
+		draw_circle(p, (50.0 - i * 6.0 + pulse * 4.0) * sc, Color(1.0, 0.75, 0.3, 0.05 * a))
+	# Dönen ışınlar
+	for i in 8:
+		var ang := _t * 0.9 + TAU * i / 8.0
+		var d := Vector2(cos(ang), sin(ang))
+		var L := (34.0 if i % 2 == 0 else 26.0) * sc
+		draw_colored_polygon(PackedVector2Array([p + d * 22.0 * sc + d.orthogonal() * 4.0, p + d * (22.0 * sc + L), p + d * 22.0 * sc - d.orthogonal() * 4.0]), Color(1.0, 0.85, 0.4, 0.55 * a))
+	# Kristal: iki tonlu yüzey (sol ışık alır, sağ gölgede)
+	var r := 16.0 * sc
+	var top := p + Vector2(0, -r * 1.5)
+	var bot := p + Vector2(0, r * 1.3)
+	var lft := p + Vector2(-r, -r * 0.1)
+	var rgt := p + Vector2(r, r * 0.1)
+	draw_colored_polygon(PackedVector2Array([top, p, bot, lft]), Color(1.0, 0.9, 0.55, a))
+	draw_colored_polygon(PackedVector2Array([top, rgt, bot, p]), Color(1.0, 0.62, 0.2, a))
+	var ol := PackedVector2Array([top, rgt, bot, lft, top])
+	draw_polyline(ol, Color(0.55, 0.28, 0.05, 0.9 * a), 2.0, true)
+	draw_line(top.lerp(lft, 0.3), top.lerp(p, 0.8), Color(1, 1, 1, 0.8 * a), 2.0, true)
+	# Parıltı yıldızı
+	var k := pulse
+	draw_line(top + Vector2(-10 * k, 0), top + Vector2(10 * k, 0), Color(1, 1, 1, 0.8 * k * a), 2.0, true)
+	draw_line(top + Vector2(0, -10 * k), top + Vector2(0, 10 * k), Color(1, 1, 1, 0.8 * k * a), 2.0, true)
 
 
 func _ellipse(c: Vector2, rx: float, ry: float, a0: float, a1: float, col: Color, w: float) -> void:
@@ -158,6 +173,19 @@ func _draw_pillar(p: Dictionary) -> void:
 		# Işık alan yan yüz (alev soldan gelir)
 		draw_rect(Rect2(x - hw, y0, 14.0, y1 - y0), side)
 		draw_rect(Rect2(x + hw - 8.0, y0, 8.0, y1 - y0), body.darkened(0.3))
+	# Taş bloklar: yatay derzler ve şaşırtmalı dikey derzler
+	var seam := body.darkened(0.35)
+	var hl := side.lightened(0.1)
+	for part in [[-40.0, top - 22.0], [bot + 22.0, ground_y + 40.0]]:
+		var y := float(part[0]) + 64.0
+		var row := 0
+		while y < float(part[1]):
+			draw_line(Vector2(x - hw, y), Vector2(x + hw, y), seam, 2.0)
+			draw_line(Vector2(x - hw, y + 2.0), Vector2(x + hw, y + 2.0), Color(hl, 0.35), 1.0)
+			var vx := x + (-8.0 if row % 2 == 0 else 14.0)
+			draw_line(Vector2(vx, y - 62.0), Vector2(vx, y), Color(seam, 0.7), 2.0)
+			y += 64.0
+			row += 1
 	# Boşluğa bakan ağızlar: kızgın kor gibi parlar
 	var hot := Color(1.0, 0.55, 0.18, 0.95 * g) if not p["done"] else Color(1.0, 0.8, 0.5, 0.4)
 	draw_rect(Rect2(x - hw - 8.0, top - 22.0, PILLAR_W + 16.0, 22.0), tint.lightened(0.05))
