@@ -777,4 +777,9 @@ const DICT := {
 	"Dünya kuralı: ateş böceklerinin yolunu izle": "Aturan dunia: ikuti jalur kunang-kunang",
 	"Ateş böcekleri! Yollarını izle, ısın": "Kunang-kunang! Ikuti jalurnya dan hangatkan diri",
 	"Son düzlük! Bitişe koş": "Lintasan terakhir! Melesat ke garis akhir",
+	"Güneş parçaları": "Pecahan matahari",
+	"Güneş parçası ödülü: +%d Kor": "Hadiah pecahan: +%d Bara",
+	"Güneşi parça parça yeniden yaptın!": "Kamu membangun ulang matahari sepotong demi sepotong!",
+	"Sonraki ödül: %d parça → +%d Kor": "Hadiah berikutnya: %d pecahan → +%d Bara",
+	"Her ışın bir bölüm. Bölümdeki 3 parçayı topladıkça ışın uzar.": "Setiap sinar adalah satu level. Kumpulkan 3 pecahannya agar sinar tumbuh.",
 }

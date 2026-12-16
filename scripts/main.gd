@@ -802,7 +802,8 @@ func _on_theme_changed(theme_name: String) -> void:
 	var story := ""
 	if progress.unlock_page(ti):
 		story = tr(ProgressScript.JOURNAL[ti])
-		_popup(fire.position + Vector2(-120, -150), tr("Yeni günlük sayfası  +%d Kor") % ProgressScript.JOURNAL_KOR, Color(1.0, 0.85, 0.5))
+		# Dünya kartı ekrandayken yazı üst üste binmesin: kart kapanınca göster
+		get_tree().create_timer(4.2, false).timeout.connect(_journal_popup)
 	_world_card_args = [tr(theme_name).to_upper(), tr("Dünya %d/%d") % [ti + 1, 7], rule, WORLD_COLS[clampi(ti, 0, 6)], story]
 	# Kart seçimi açılacaksa dünya kartı seçimden sonra gelir; üst üste binmesin
 	if card_ui == null and not (backdrop.theme_index != backdrop.FINAL_THEME and not finale_test and meters - start_m > 50.0):
@@ -1742,6 +1743,11 @@ func _on_friend_changed() -> void:
 
 
 ## Kor kartları: yeni dünyaya girince zaman durur, üç karttan biri seçilir
+func _journal_popup() -> void:
+	if state == State.PLAYING:
+		_popup(fire.position + Vector2(-120, -150), tr("Yeni günlük sayfası  +%d Kor") % ProgressScript.JOURNAL_KOR, Color(1.0, 0.85, 0.5))
+
+
 func _flush_world_card() -> void:
 	if _world_card_args.is_empty() or state != State.PLAYING:
 		_world_card_args = []
@@ -4416,6 +4422,9 @@ func _complete_level() -> void:
 	if _goal3_done():
 		mask |= 4
 	var res: Array = progress.finish_level(level_g, mask)
+	var shard_res: Array = progress.record_shards(level_g, level_shards)
+	if int(shard_res[0]) > 0:
+		res[1] = int(res[1]) + int(shard_res[0])
 	var bonus_kor := int(level_info.get("bonus", 0))
 	if bonus_kor > 0 and bool(res[2]):
 		progress.kor += bonus_kor
@@ -4455,6 +4464,9 @@ func _complete_level() -> void:
 			unlock = tr("Yeni dünya açıldı: %s") % tr(str(backdrop.THEMES[clampi(nw, 0, backdrop.THEMES.size() - 1)]["name"]))
 		else:
 			unlock = tr("Açıldı: Bölüm %s") % Levels.title(level_g + 1)
+	if int(shard_res[0]) > 0:
+		var sr := tr("Güneş parçası ödülü: +%d Kor") % int(shard_res[0])
+		unlock = sr if unlock == "" else unlock + " · " + sr
 	ui.set_result(lscore, prev_best, unlock)
 	ui.set_goal3(_goal3_result(), _goal3_done())
 	ui.star_pop.connect(func(i: int) -> void:

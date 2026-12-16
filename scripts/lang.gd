@@ -779,6 +779,11 @@ const EN := {
 	"Dünya kuralı: ateş böceklerinin yolunu izle": "World rule: follow the fireflies' path",
 	"Ateş böcekleri! Yollarını izle, ısın": "Fireflies! Follow their path and warm up",
 	"Son düzlük! Bitişe koş": "Final stretch! Race to the finish",
+	"Güneş parçaları": "Sun shards",
+	"Güneş parçası ödülü: +%d Kor": "Sun shard reward: +%d Embers",
+	"Güneşi parça parça yeniden yaptın!": "You rebuilt the sun piece by piece!",
+	"Sonraki ödül: %d parça → +%d Kor": "Next reward: %d shards → +%d Embers",
+	"Her ışın bir bölüm. Bölümdeki 3 parçayı topladıkça ışın uzar.": "Each ray is a level. Collect its 3 shards to make the ray grow.",
 }
 
 

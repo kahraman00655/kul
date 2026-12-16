@@ -777,4 +777,9 @@ const DICT := {
 	"Dünya kuralı: ateş böceklerinin yolunu izle": "Regra do mundo: siga o caminho dos vaga-lumes",
 	"Ateş böcekleri! Yollarını izle, ısın": "Vaga-lumes! Siga o caminho deles e se aqueça",
 	"Son düzlük! Bitişe koş": "Reta final! Corra até a chegada",
+	"Güneş parçaları": "Fragmentos do sol",
+	"Güneş parçası ödülü: +%d Kor": "Prêmio de fragmentos: +%d Brasas",
+	"Güneşi parça parça yeniden yaptın!": "Você reconstruiu o sol pedaço por pedaço!",
+	"Sonraki ödül: %d parça → +%d Kor": "Próximo prêmio: %d fragmentos → +%d Brasas",
+	"Her ışın bir bölüm. Bölümdeki 3 parçayı topladıkça ışın uzar.": "Cada raio é uma fase. Pegue seus 3 fragmentos para ele crescer.",
 }

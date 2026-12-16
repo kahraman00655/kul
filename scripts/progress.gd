@@ -171,6 +171,10 @@ var vol_music := 0.8
 var vol_sfx := 1.0
 var lang := "auto"
 var level_best: Array = []    # macera: bölüm başına en iyi skor
+var level_shard_best: Array = []   # bölüm başına toplanan en çok güneş parçası (0..3)
+var shard_claimed := 0             # alınmış güneş parçası ödülü sayısı
+## Güneş parçası ödülleri: [toplam parça, Kor]. Hepsi toplanınca güneş tamamlanır.
+const SHARD_REWARDS := [[15, 100], [30, 150], [45, 200], [60, 250], [75, 300], [90, 400], [105, 1000]]
 var level_stars: Array = []   # macera: bölüm başına yıldız bit maskesi (1 bitir, 2 hatıralar, 4 hasarsız)
 var finale_done := false   # Kaynağa en az bir kez ulaşıldı   # "auto", "tr" ya da "en"
 var tutorial_done := false
@@ -202,9 +206,11 @@ func load_data() -> void:
 	var cfg := ConfigFile.new()
 	level_stars = []
 	level_best = []
+	level_shard_best = []
 	for i in 35:
 		level_stars.append(0)
 		level_best.append(0)
+		level_shard_best.append(0)
 	if cfg.load(SAVE_PATH) != OK and cfg.load(BACKUP_PATH) != OK:
 		_refresh_challenges()
 		return
@@ -268,6 +274,14 @@ func load_data() -> void:
 	level_best = (cfg.get_value("stats", "level_best", []) as Array).duplicate()
 	while level_best.size() < 35:
 		level_best.append(0)
+	level_shard_best = (cfg.get_value("stats", "level_shard_best", []) as Array).duplicate()
+	while level_shard_best.size() < 35:
+		level_shard_best.append(0)
+	# Eski kayıtlar: tüm parçaları alınmış bölümler 3 sayılır
+	for i in 35:
+		if int(level_stars[i]) & 2:
+			level_shard_best[i] = maxi(int(level_shard_best[i]), 3)
+	shard_claimed = int(cfg.get_value("stats", "shard_claimed", 0))
 	intro_seen = bool(cfg.get_value("stats", "intro2", false))  # 1.38: yeni hikâye herkese bir kez
 	rate_later_run = int(cfg.get_value("stats", "rate_later", 0))
 	xmas_gifts = int(cfg.get_value("event", "xmas_gifts", 0))
@@ -320,6 +334,8 @@ func save() -> void:
 	cfg.set_value("stats", "welcome", welcome_done)
 	cfg.set_value("stats", "levels", level_stars)
 	cfg.set_value("stats", "level_best", level_best)
+	cfg.set_value("stats", "level_shard_best", level_shard_best)
+	cfg.set_value("stats", "shard_claimed", shard_claimed)
 	cfg.set_value("stats", "intro2", intro_seen)
 	cfg.set_value("stats", "rate_later", rate_later_run)
 	cfg.set_value("event", "xmas_gifts", xmas_gifts)
@@ -1088,6 +1104,35 @@ func level_score(g: int, score: int) -> int:
 	if score > prev:
 		level_best[g] = score
 	return prev
+
+
+func total_shards() -> int:
+	var n := 0
+	for v in level_shard_best:
+		n += int(v)
+	return n
+
+
+## Bölümde toplanan parçaları kaydet; yeni ulaşılan ödülleri ver. Dönüş: [kazanılan Kor, ulaşılan eşik sayısı]
+func record_shards(g: int, n: int) -> Array:
+	if g >= 0 and g < level_shard_best.size():
+		level_shard_best[g] = maxi(int(level_shard_best[g]), clampi(n, 0, 3))
+	var total := total_shards()
+	var kor_gain := 0
+	var reached := 0
+	while shard_claimed < SHARD_REWARDS.size() and total >= int(SHARD_REWARDS[shard_claimed][0]):
+		kor_gain += int(SHARD_REWARDS[shard_claimed][1])
+		shard_claimed += 1
+		reached += 1
+	kor += kor_gain
+	kor_lifetime += kor_gain
+	return [kor_gain, reached]
+
+
+func next_shard_reward() -> Array:
+	if shard_claimed >= SHARD_REWARDS.size():
+		return []
+	return SHARD_REWARDS[shard_claimed]
 
 
 func finish_level(g: int, mask: int) -> Array:

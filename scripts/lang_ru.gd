@@ -777,4 +777,9 @@ const DICT := {
 	"Dünya kuralı: ateş böceklerinin yolunu izle": "Правило мира: следуй за светлячками",
 	"Ateş böcekleri! Yollarını izle, ısın": "Светлячки! Лети за ними и согрейся",
 	"Son düzlük! Bitişe koş": "Финишная прямая! Вперёд к финишу",
+	"Güneş parçaları": "Осколки солнца",
+	"Güneş parçası ödülü: +%d Kor": "Награда за осколки: +%d углей",
+	"Güneşi parça parça yeniden yaptın!": "Ты собрал солнце по кусочкам!",
+	"Sonraki ödül: %d parça → +%d Kor": "Следующая награда: %d осколков → +%d углей",
+	"Her ışın bir bölüm. Bölümdeki 3 parçayı topladıkça ışın uzar.": "Каждый луч — уровень. Собери 3 осколка, и луч вырастет.",
 }

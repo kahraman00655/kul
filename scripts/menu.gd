@@ -226,6 +226,9 @@ func _process(_delta: float) -> void:
 
 
 ## Koleksiyon: alev görünümleri (seçilebilir, kilitliyse nasıl açılacağı yazar) ve izler
+const SunBook := preload("res://scripts/sun_book.gd")
+
+
 func _build_collection() -> void:
 	_box.add_child(_label(tr("Koleksiyon"), 52, INK, true))
 	_box.add_child(_label(tr("Alevler: %d/%d") % [progress.skins_owned.size(), FireScriptRef.SKINS.size()], 28, EMBER))
@@ -253,6 +256,22 @@ func _build_collection() -> void:
 	perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_box.add_child(perk)
 	_box.add_child(_label(tr("Kilitli alevlerin altında nasıl açılacağı yazar."), 22, Color(INK, 0.6)))
+	# Güneş parçası defteri: 35 ışınlı güneş, her ışın bir bölüm
+	_box.add_child(_label(tr("Güneş parçaları"), 34, INK, true))
+	# Eski kayıttan gelen ya da bekleyen ödül varsa burada verilir
+	var claim: Array = progress.record_shards(-1, 0)
+	if int(claim[0]) > 0:
+		progress.save()
+		_box.add_child(_label(tr("Güneş parçası ödülü: +%d Kor") % int(claim[0]), 26, Color(1.0, 0.85, 0.4), true))
+	var book: Control = SunBook.new()
+	book.shards = progress.level_shard_best.duplicate()
+	book.total = progress.total_shards()
+	book.custom_minimum_size = Vector2(0, 320)
+	_box.add_child(book)
+	var nxt: Array = progress.next_shard_reward()
+	var ninfo := tr("Güneşi parça parça yeniden yaptın!") if nxt.is_empty() else tr("Sonraki ödül: %d parça → +%d Kor") % [int(nxt[0]), int(nxt[1])]
+	_box.add_child(_label(ninfo, 24, EMBER))
+	_box.add_child(_label(tr("Her ışın bir bölüm. Bölümdeki 3 parçayı topladıkça ışın uzar."), 21, Color(INK, 0.6)))
 	# Eşlikçi ateş ruhları
 	_box.add_child(_label(tr("Ateş ruhları: %d/%d") % [CompanionScript.unlocked_count(progress), CompanionScript.SPIRITS.size()], 34, INK, true))
 	var sp := SpiritPickerScript.new()
