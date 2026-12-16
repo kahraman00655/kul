@@ -2573,6 +2573,9 @@ func _process(delta: float) -> void:
 			fire.position = Vector2(view.x * 0.5, view.y * 0.56 + sin(ready_t * 2.0) * 14.0)
 			fire.scale = fire.scale.lerp(Vector2.ONE * READY_FIRE_SCALE, minf(1.0, delta * 4.0))
 			fire.heat = 1.0
+			fire.fear = 0.0
+			# Ana ekranda alev etrafına bakınır
+			fire.look = Vector2(sin(ready_t * 0.7) * 0.9 + sin(ready_t * 1.9) * 0.3, sin(ready_t * 0.45) * 0.6)
 			backdrop.scroll(50.0 * delta)
 			comp_talk_t -= delta
 			# İlk açılışlarda ekranda "Başlamak için dokun" yazısı var: balon onun üstüne binmesin
@@ -2918,7 +2921,7 @@ func _update_play(delta: float) -> void:
 		next_mile += 100.0
 
 	fire.heat = clampf(temp / 100.0, 0.0, 1.0)
-	fire.look = Vector2(1.0, clampf(vel.y / 700.0, -1.0, 1.0))
+	_update_face()
 	if temp <= 0.0 and cards.has("nefes") and not breath_used:
 		breath_used = true
 		temp = RunCards.mult(cards, "breath")
@@ -4009,6 +4012,24 @@ func _update_powerups(delta: float) -> void:
 
 # ---------------------------------------------------------------- efektler
 
+## Alevin bakışı: yakındaki tehlikeye döner ve korkar, yoksa gidiş yönüne bakar
+func _update_face() -> void:
+	var look := Vector2(1.0, clampf(vel.y / 700.0, -1.0, 1.0))
+	var fear := 0.0
+	for h in hazards:
+		if h.kind != HazardScript.Kind.MOTH and h.kind != HazardScript.Kind.ICICLE and h.kind != HazardScript.Kind.COLD:
+			continue
+		var d: Vector2 = h.position - fire.position
+		var dl := d.length()
+		if d.x > -40.0 and dl < 340.0:
+			var f := 1.0 - dl / 340.0
+			if f > fear:
+				fear = f
+				look = d / maxf(dl, 1.0)
+	fire.look = look
+	fire.fear = fear
+
+
 func _popup(pos: Vector2, text: String, col: Color) -> void:
 	# Yazı alevi ve önündeki engelleri kapatmasın: alevin üstüne, kenara itilir; en fazla 3 yazı
 	var live := get_tree().get_nodes_in_group("popup")
@@ -4424,6 +4445,8 @@ func _clear_finish_gate() -> void:
 
 
 func _complete_level() -> void:
+	fire.cheer(4.0)
+	fire.kick(6.0)
 	# Bir bölüm bitiren oyuncu kontrolleri öğrenmiştir: ipuçları bir daha çıkmaz
 	if not progress.tutorial_done:
 		progress.tutorial_done = true

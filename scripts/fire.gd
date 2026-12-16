@@ -165,6 +165,7 @@ func reset() -> void:
 			tw.kill()
 	_tweens.clear()
 	dead = false
+	_cheer = 0.0
 	shrink = 1.0
 	flare = 0.0
 	heat = 1.0
@@ -195,6 +196,13 @@ var _sv := 0.0
 
 ## Yüz: alevin gözleri kırpar, gidiş yönüne ve düşüşe bakar, ısınınca mutlu kısılır, üşüyünce irileşir
 var look := Vector2(1.0, 0.0)
+var fear := 0.0
+var _cheer := 0.0
+
+
+## Bölüm bitince alev bir süre mutlu kalır
+func cheer(t: float) -> void:
+	_cheer = maxf(_cheer, t)
 var face := true
 var _look := Vector2(1.0, 0.0)
 var _blink := 0.0
@@ -267,6 +275,7 @@ func _process(delta: float) -> void:
 	_swell = maxf(0.0, _swell - delta * 4.0)
 	_sv += (-_sq * 260.0 - _sv * 13.0) * delta
 	_sq = clampf(_sq + _sv * delta, -0.45, 0.45)
+	_cheer = maxf(0.0, _cheer - delta)
 	_look = _look.lerp(look, minf(1.0, delta * 8.0))
 	_blink_in -= delta
 	if _blink_in <= 0.0:
@@ -375,7 +384,7 @@ func _draw() -> void:
 				continue
 			_flame_at(Vector2(sway * 22.0 * s + (k * 2 - 1) * 4.0 * s, -base_h - 6.0 * s - tk * 30.0 * s),
 				5.5 * s * fade, 9.0 * s * fade, sway, Color(mid, mid.a * 0.85 * fade * heat))
-	if face and not dead and s > 0.3:
+	if face and s > 0.3:
 		_draw_face(s, base_h, sway)
 	# Seviye 10: efsanevi ateş, beyaz-altın parıldayan çekirdek
 	if level >= 10 and heat > 0.3:
@@ -388,9 +397,14 @@ func _draw_face(s: float, base_h: float, sway: float) -> void:
 	var c := Vector2(sway * 3.0 * s + _look.x * 2.0 * s, base_h * 0.42)
 	var gap := 7.5 * s
 	var ink := Color(0.16, 0.05, 0.03, 0.92)
-	var happy := clampf(_swell * 1.6, 0.0, 1.0)
-	var scared := clampf((0.32 - heat) / 0.22, 0.0, 1.0)
+	var happy := 1.0 if _cheer > 0.0 else clampf(_swell * 1.6, 0.0, 1.0)
+	var scared := maxf(clampf((0.32 - heat) / 0.22, 0.0, 1.0), clampf(fear * 1.4, 0.0, 1.0))
 	var sq := clampf(_chill, 0.0, 1.0)
+	if dead:
+		# Sönerken gözler hüzünle kapanır
+		for side: float in [-1.0, 1.0]:
+			draw_arc(c + Vector2(side * gap, -1.0 * s), 3.8 * s, PI * 0.15, PI * 0.85, 8, ink, 2.0 * s)
+		return
 	for side: float in [-1.0, 1.0]:
 		var e := c + Vector2(side * gap, 0.0)
 		if happy > 0.45:
@@ -412,11 +426,12 @@ func _draw_face(s: float, base_h: float, sway: float) -> void:
 			draw_circle(e + po, pr, ink)
 			draw_circle(e + po + Vector2(-0.9, -1.1) * s, 0.9 * s, Color(1, 1, 1, 0.9))
 	# Isınınca küçük gülümseme
-	if happy > 0.2 or heat > 0.7:
+	if scared > 0.5 and happy < 0.45:
+		# Korku: küçük "o" ağız
+		draw_arc(c + Vector2(0.0, 9.0 * s), 2.0 * s, 0.0, TAU, 10, Color(ink, 0.85), 1.4 * s)
+	elif happy > 0.2 or heat > 0.7:
 		var m := c + Vector2(0.0, 8.5 * s)
 		draw_arc(m, 3.2 * s, PI * 0.15, PI * 0.85, 8, Color(ink, ink.a * maxf(happy, 0.6)), 1.6 * s)
-	elif scared > 0.5:
-		draw_circle(c + Vector2(0.0, 9.0 * s), 1.8 * s, Color(ink, 0.8))
 
 
 func _flame_at(off: Vector2, w: float, h: float, sway: float, col: Color) -> void:
