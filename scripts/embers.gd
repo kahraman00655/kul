@@ -35,6 +35,13 @@ func burst(at: Vector2, n: int) -> void:
 		flyers.append([at, Vector2.from_angle(a) * randf_range(260.0, 520.0), 0.0])
 
 
+## Yakıt yutulunca: parçaları kısa bir yay çizip alevin içine akar (sadece görsel)
+func suck(at: Vector2, n: int) -> void:
+	for i in n:
+		var a := TAU * float(i) / float(n) + randf() * 0.5
+		flyers.append([at + Vector2.from_angle(a) * 10.0, Vector2.from_angle(a) * randf_range(120.0, 220.0), 0.1])
+
+
 func add_line(start: Vector2, count: int, gap: float, shape: int, amp: float, gold := false) -> void:
 	for i in count:
 		var k := float(i) / maxf(1.0, count - 1.0)

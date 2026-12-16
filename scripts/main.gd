@@ -2225,7 +2225,13 @@ func _show_banner(text: String) -> void:
 		_banner_tw.kill()
 	var tw := create_tween()
 	_banner_tw = tw
-	tw.tween_property(banner_label, "modulate:a", 1.0, 0.3)
+	# Yazı hafifçe büyüyerek yerine oturur (geri yaylanma)
+	banner_label.pivot_offset = banner_label.size * 0.5
+	banner_label.scale = Vector2(0.82, 0.82)
+	tw.set_parallel(true)
+	tw.tween_property(banner_label, "modulate:a", 1.0, 0.25)
+	tw.tween_property(banner_label, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.set_parallel(false)
 	tw.tween_interval(2.0)
 	tw.tween_property(banner_label, "modulate:a", 0.0, 0.5)
 
@@ -3946,6 +3952,7 @@ func _pickup_feedback(pos: Vector2, heat_gain: float, pts: int, col: Color, kind
 		juice.flash(Color(1.0, 0.75, 0.4), 0.12, 0.2)
 	_bump(score_label, 1.12)
 	_burst(pos, Color(col, 1.0), 36 if big else 14, 300.0 if big else 200.0)
+	embers.suck(pos, 10 if big else 6)
 	_popup(pos, "+%d°" % int(heat_gain), Color(col.lightened(0.25), 1.0))
 	sfx.play("pickup", -1.0 if big else -3.0)
 	sfx.play("flare", -6.0, 0.2)
