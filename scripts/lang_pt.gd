@@ -795,4 +795,6 @@ const DICT := {
 	"Köyde ocaklar birer birer yandı.\nNine gökyüzüne bakıp gülümsedi.": "Na aldeia, as lareiras acenderam uma a uma.\nA vovó olhou para o céu e sorriu.",
 	"Artık her akşam Nine'nin fenerinde\nküçük bir kıvılcım yanar. O kıvılcım sensin.": "Agora, toda noite, na lanterna da vovó\nqueima uma pequena faísca. Essa faísca é você.",
 	"Teşekkürler, küçük kıvılcım!": "Obrigado, pequena faísca!",
+	"Ayaz, Güneş Ocağı'nın önünde seni bekliyor. 12 saniye dayan!": "A Geada espera por você diante da Fonte. Aguente 12 segundos!",
+	"Ayaz güneşi parçaladı. Parçaları topla, sakın sönme!": "A Geada partiu o sol. Junte os pedaços, não se apague!",
 }

@@ -77,7 +77,7 @@ const WORLDS := [
 		"Güneş Ocağı'nın çevresinde bütün tehlikeler bir arada. Dikkatli ol.",
 		"Güneş Ocağı'nın içinde çok zayıf bir ışık titriyor. Acele et!",
 		"Soğuk son kez karşına çıktı. Ondan kaç!",
-		"Güneş Ocağı'na son birkaç adım kaldı. Sakın sönme.",
+		"Ayaz, Güneş Ocağı'nın önünde seni bekliyor. 12 saniye dayan!",
 	], "outro": "",
 	"segs": [["rings", "gates", "storm"], ["gates", "lanterns", "chase"], ["storm", "rings", "gates"], ["chase", "gates", "storm"], ["gates", "rings", "chase", "storm"]],
 	"len": [390, 420, 440, 470, 460]},
@@ -102,7 +102,7 @@ static func data(g: int) -> Dictionary:
 		"outro": w["outro"] if i == PER_WORLD - 1 else "",
 		"segs": w["segs"][i],
 		"len": float(w["len"][i]),
-		"boss": i == PER_WORLD - 1 and world_of(g) < 6,
+		"boss": i == PER_WORLD - 1,
 		"calm": g == 0,          # 1-1: engel yok, yalnızca kontrolü öğren
 		"secret": g == 6,        # 2-2: gizli yüksek rota
 		"bonus": 100 if g == 9 else 0,  # 2-5: ilk 10 bölümün finali, özel ödül

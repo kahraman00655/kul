@@ -797,6 +797,8 @@ const EN := {
 	"Köyde ocaklar birer birer yandı.\nNine gökyüzüne bakıp gülümsedi.": "In the village, the hearths lit one by one.\nGrandma looked up at the sky and smiled.",
 	"Artık her akşam Nine'nin fenerinde\nküçük bir kıvılcım yanar. O kıvılcım sensin.": "Now every evening, in Grandma's lantern,\na little spark burns. That spark is you.",
 	"Teşekkürler, küçük kıvılcım!": "Thank you, little spark!",
+	"Ayaz, Güneş Ocağı'nın önünde seni bekliyor. 12 saniye dayan!": "Frost is waiting for you in front of the Source. Hold on for 12 seconds!",
+	"Ayaz güneşi parçaladı. Parçaları topla, sakın sönme!": "Frost shattered the sun. Gather the pieces, don't go out!",
 }
 
 

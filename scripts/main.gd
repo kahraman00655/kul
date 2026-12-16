@@ -941,7 +941,7 @@ func _refresh_ready_text() -> void:
 	if progress.best_m > 0:
 		top_line += "\n" + tr("En iyi: %d m") % progress.best_m + "  ·  " + progress.rank_name()
 	# Hikâye: Uzun Gece sürüyor, hedef Kaynak. Final görüldüyse sır açık, gece yine gelebilir
-	var slogan := tr("Güneş söndü. Güneş Ocağı'na ulaş, sakın sönme!")
+	var slogan := tr("Ayaz güneşi parçaladı. Parçaları topla, sakın sönme!")
 	if progress.finale_done:
 		slogan = tr("Güneşi yaktın. Ama Uzun Gece yine gelebilir...")
 	elif progress.level_stars.size() > 0 and int(progress.level_stars[0]) > 0:
@@ -1004,7 +1004,7 @@ func _update_boss(delta: float) -> void:
 			trial.show_guardian = true
 		return
 	var w_idx := level_w if level_mode else (int(fmod(meters, FINAL_M - 300.0) / 300.0) if endless else int(meters / 300.0))
-	if not endless and w_idx >= 6:
+	if not endless and w_idx >= 7:
 		return
 	# Sınav dünya sınırında bitsin: 12 sn'de gidilecek yol kadar önce başlar
 	var lead := BOSS_LEN * speed / PX_PER_METER + 5.0

@@ -4,6 +4,7 @@ extends Node2D
 ## Hiç vurulmadan dayanırsan "Kusursuz patron" ödülü (main.gd verir).
 ## Saldırı türleri: dart (yatay mermi), column (yukarıdan ya da yerden dikey sütun), spread (yelpaze).
 
+const Cine := preload("res://scripts/cine.gd")
 const HIT := 12.0        # bir isabetin ısı kaybı
 const WARN := 0.75       # uyarı süresi (sn)
 const BOSSES := [
@@ -13,7 +14,7 @@ const BOSSES := [
 	{"name": "Güve Kraliçesi", "col": Color(0.6, 1.0, 0.75), "attacks": ["spread", "dart"], "every": 1.5},
 	{"name": "Buz Devi", "col": Color(0.6, 0.85, 1.0), "attacks": ["fall", "fall", "spread"], "every": 1.4},
 	{"name": "Taş Bekçi", "col": Color(1.0, 0.5, 0.35), "attacks": ["fall", "dart", "spread"], "every": 1.3},
-	{"name": "Karanlık Dalga", "col": Color(0.75, 0.6, 1.0), "attacks": ["dart", "spread", "fall", "sweep"], "every": 1.2},
+	{"name": "Ayaz", "col": Color(0.55, 0.85, 1.0), "attacks": ["dart", "spread", "fall", "sweep"], "every": 1.2},
 ]
 
 var view := Vector2(720, 1280)
@@ -261,13 +262,10 @@ func _draw_boss(gp: Vector2, c: Color, a: float) -> void:
 			draw_line(gp + Vector2(-30, -110), gp + Vector2(-10, -60), Color(c, 0.6 * a), 3.0)
 			draw_line(gp + Vector2(-10, -60), gp + Vector2(-25, -20), Color(c, 0.6 * a), 3.0)
 			eye_y = -66.0
-		_:  # Karanlık Dalga: dalgalanan gölge
-			var pts := PackedVector2Array()
-			for k in 24:
-				var ang := k * TAU / 24.0
-				var r := 90.0 + sin(_t * 5.0 + k * 1.3) * 18.0
-				pts.append(gp + Vector2.from_angle(ang) * r)
-			draw_colored_polygon(pts, dark)
+		_:  # Ayaz: buzdan dev kurt (hikâyedeki kötü). Saldırmadan önce ağzını açar
+			var jaw := 1.0 if not _warns.is_empty() else 0.25 + 0.25 * sin(_t * 2.0)
+			Cine.wolf(self, gp + Vector2(20, 50), 270.0, -1.0, jaw, a, _t)
+			return
 	var blink := 1.0 if fmod(_t, 3.0) > 0.12 else 0.1
 	var angry := 1.0 + (0.4 if not _warns.is_empty() else 0.0)
 	for side in [-1.0, 1.0]:
