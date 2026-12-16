@@ -1433,6 +1433,7 @@ func _start_finale() -> void:
 		h.queue_free()
 	hazards.clear()
 	finale = FinaleScript.new()
+	finale.sfx = sfx
 	finale.view = view
 	finale.flame_col = Color(fire.SKINS[skin]["outer"])
 	ui_layer.add_child(finale)

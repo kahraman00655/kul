@@ -163,3 +163,149 @@ static func flakes(ci: CanvasItem, w: float, h: float, t: float, n: int, col: Co
 		var x := fposmod(r1 * w + t * drift + sin(t * 0.8 + i) * 12.0, w)
 		var y := fposmod(r2 * h + t * fall * (0.6 + r1 * 0.8), h)
 		ci.draw_circle(Vector2(x, y), size * (0.6 + r2 * 0.8), Color(col.r, col.g, col.b, col.a * (0.4 + r1 * 0.6)))
+
+
+## Ayaz: buzdan dev kurt. dir = 1 sağa, -1 sola bakar. jaw = ağız açıklığı 0..1, a = görünürlük
+const WOLF := [
+	Vector2(-0.98, 0.02), Vector2(-0.86, -0.10), Vector2(-0.70, -0.17), Vector2(-0.50, -0.20),
+	Vector2(-0.25, -0.20), Vector2(0.00, -0.24), Vector2(0.15, -0.30), Vector2(0.24, -0.40),
+	Vector2(0.30, -0.50), Vector2(0.33, -0.63), Vector2(0.385, -0.53), Vector2(0.42, -0.64),
+	Vector2(0.47, -0.50), Vector2(0.60, -0.46), Vector2(0.76, -0.42), Vector2(0.80, -0.39),
+	Vector2(0.66, -0.35), Vector2(0.76, -0.30), Vector2(0.58, -0.28), Vector2(0.48, -0.24),
+	Vector2(0.40, -0.12), Vector2(0.40, 0.0), Vector2(0.48, 0.14), Vector2(0.56, 0.30),
+	Vector2(0.62, 0.35), Vector2(0.52, 0.37), Vector2(0.44, 0.21), Vector2(0.32, 0.07),
+	Vector2(0.27, 0.30), Vector2(0.30, 0.37), Vector2(0.19, 0.38), Vector2(0.17, 0.10),
+	Vector2(0.0, 0.06), Vector2(-0.25, 0.05), Vector2(-0.36, 0.16), Vector2(-0.32, 0.34),
+	Vector2(-0.26, 0.39), Vector2(-0.37, 0.40), Vector2(-0.45, 0.23), Vector2(-0.52, 0.31),
+	Vector2(-0.50, 0.39), Vector2(-0.61, 0.40), Vector2(-0.63, 0.18), Vector2(-0.67, 0.03),
+	Vector2(-0.80, 0.07), Vector2(-0.92, 0.10),
+]
+const WOLF_SHARP := [9, 11, 15, 17, 24, 29, 36, 40]
+
+
+static func wolf(ci: CanvasItem, c: Vector2, s: float, dir: float, jaw: float, a: float, t: float) -> void:
+	if a <= 0.0:
+		return
+	var ctrl: Array[Vector2] = []
+	for i in WOLF.size():
+		var q: Vector2 = WOLF[i]
+		if i == 17:
+			q += Vector2(-0.03, 0.07) * jaw    # alt çene iner
+		elif i == 16:
+			q += Vector2(-0.03, 0.02) * jaw
+		if i <= 2 or i >= 44:
+			q.y += sin(t * 2.5 + i * 0.7) * 0.012   # kuyruk sallanır
+		ctrl.append(q)
+	# Yumuşak siluet: köşelerde (kulak, burun, pençe) keskin kalır, aralar Catmull-Rom ile yuvarlanır
+	var pts := PackedVector2Array()
+	var n := ctrl.size()
+	for i in n:
+		var p0: Vector2 = ctrl[(i - 1 + n) % n]
+		var p1: Vector2 = ctrl[i]
+		var p2: Vector2 = ctrl[(i + 1) % n]
+		var p3: Vector2 = ctrl[(i + 2) % n]
+		var sharp: bool = WOLF_SHARP.has(i) or WOLF_SHARP.has((i + 1) % n)
+		var steps := 1 if sharp else 4
+		for k in steps:
+			var u := float(k) / float(steps)
+			var q: Vector2
+			if sharp:
+				q = p1.lerp(p2, u)
+			else:
+				q = 0.5 * ((2.0 * p1) + (-p0 + p2) * u + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * u * u + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * u * u * u)
+			pts.append(c + Vector2(q.x * dir, q.y) * s)
+	# Soğuk hale
+	glow(ci, c + Vector2(0.1 * dir, -0.1) * s, s * 0.95, Color(0.5, 0.75, 1.0, 0.25 * a), 14)
+	ci.draw_colored_polygon(pts, Color(0.62, 0.8, 1.0, 0.55 * a))
+	var inner := PackedVector2Array()
+	var ctr := c + Vector2(0.05 * dir, -0.05) * s
+	for p in pts:
+		inner.append(ctr + (p - ctr) * 0.9)
+	ci.draw_colored_polygon(inner, Color(0.16, 0.27, 0.48, 0.72 * a))
+	# Boyun yelesi: buz telleri
+	for k in 7:
+		var b := c + Vector2((0.12 + k * 0.035) * dir, -0.24 - k * 0.025) * s
+		var tip := b + Vector2(-0.07 * dir, 0.05 + 0.02 * sin(t * 3.0 + k)) * s
+		ci.draw_line(b, tip, Color(0.8, 0.92, 1.0, 0.55 * a), maxf(2.0, s * 0.008), true)
+	# Kenar ışığı
+	var rim := pts.duplicate()
+	rim.append(pts[0])
+	ci.draw_polyline(rim, Color(0.85, 0.95, 1.0, 0.65 * a), maxf(2.0, s * 0.007), true)
+	# Parlayan göz
+	var eye := c + Vector2(0.56 * dir, -0.43) * s
+	glow(ci, eye, s * 0.1, Color(0.4, 0.9, 1.0, 0.9 * a), 8)
+	ci.draw_circle(eye, s * 0.016, Color(0.9, 1.0, 1.0, a))
+	# Soluk: ağzından çıkan soğuk buhar
+	if jaw > 0.1:
+		var m := c + Vector2(0.76 * dir, -0.33) * s
+		for k in 6:
+			var ph := fposmod(t * 1.2 + k * 0.17, 1.0)
+			ci.draw_circle(m + Vector2((0.05 + ph * 0.35) * dir, -ph * 0.06 + sin(k * 3.0) * 0.04) * s, s * (0.02 + ph * 0.05), Color(0.85, 0.95, 1.0, 0.35 * (1.0 - ph) * jaw * a))
+
+
+## Yüz: kırpan gözler. mood 0 = sakin, 1 = mutlu (^ ^), blink 0..1 (1 = kapalı)
+static func face(ci: CanvasItem, c: Vector2, s: float, mood: float, blink: float, look := Vector2.ZERO) -> void:
+	var ink := Color(0.16, 0.05, 0.03, 0.95)
+	for side: float in [-1.0, 1.0]:
+		var e := c + Vector2(side * 7.5 * s, 0.0)
+		if mood > 0.5:
+			ci.draw_arc(e + Vector2(0, 2.0 * s), 4.2 * s, PI * 1.15, PI * 1.85, 8, ink, 2.2 * s)
+			continue
+		var ry := 5.8 * s * maxf(0.12, 1.0 - blink)
+		var pts := PackedVector2Array()
+		for i in 14:
+			var a := TAU * float(i) / 14.0
+			pts.append(e + Vector2(cos(a) * 4.6 * s, sin(a) * ry))
+		ci.draw_colored_polygon(pts, Color(1.0, 0.98, 0.92))
+		if blink < 0.6:
+			var po := look * 1.6 * s
+			ci.draw_circle(e + po, 2.7 * s, ink)
+			ci.draw_circle(e + po + Vector2(-0.9, -1.1) * s, 0.9 * s, Color(1, 1, 1, 0.9))
+	ci.draw_arc(c + Vector2(0, 8.5 * s), 3.2 * s, PI * 0.15, PI * 0.85, 8, ink, 1.6 * s)
+
+
+## Yüzlü kıvılcım (yakın çekim): ember + yüz
+static func hero(ci: CanvasItem, p: Vector2, s: float, t: float, mood := 0.0, blink := 0.0, look := Vector2.ZERO, col := Color(1.0, 0.55, 0.2)) -> void:
+	ember(ci, p, s, t, col)
+	face(ci, p + Vector2(0, -12.0 * s), s * 0.55, mood, blink, look)
+
+
+## Nine'nin feneri: şapka, halka, cam gövde, kafes çubukları, taban. glow = içindeki ışık
+static func lantern(ci: CanvasItem, base: Vector2, s: float, glow_k: float, metal := Color(0.16, 0.11, 0.09)) -> void:
+	var gw := 70.0 * s
+	var gh := 110.0 * s
+	var top := base.y - 24.0 * s - gh
+	if glow_k > 0.0:
+		glow(ci, Vector2(base.x, top + gh * 0.55), 260.0 * s, Color(1.0, 0.6, 0.25, 0.55 * glow_k))
+	# Taban
+	ci.draw_rect(Rect2(base.x - gw * 0.62, base.y - 24.0 * s, gw * 1.24, 24.0 * s), metal)
+	ci.draw_rect(Rect2(base.x - gw * 0.5, base.y - 30.0 * s, gw, 8.0 * s), metal.lightened(0.15))
+	# Cam
+	var glass := Rect2(base.x - gw * 0.5, top, gw, gh)
+	ci.draw_rect(glass, Color(1.0, 0.75, 0.4, 0.12 + 0.18 * glow_k))
+	ci.draw_rect(Rect2(glass.position + Vector2(6.0 * s, 6.0 * s), Vector2(6.0 * s, gh - 12.0 * s)), Color(1, 1, 1, 0.18))
+	# Kafes çubukları
+	for k in 3:
+		var x := glass.position.x + gw * (0.0 + k * 0.5)
+		ci.draw_line(Vector2(x, top), Vector2(x, top + gh), metal, 5.0 * s)
+	# Şapka ve halka
+	ci.draw_colored_polygon(PackedVector2Array([
+		Vector2(base.x - gw * 0.68, top), Vector2(base.x - gw * 0.3, top - 34.0 * s),
+		Vector2(base.x + gw * 0.3, top - 34.0 * s), Vector2(base.x + gw * 0.68, top)]), metal)
+	ci.draw_rect(Rect2(base.x - gw * 0.15, top - 46.0 * s, gw * 0.3, 14.0 * s), metal)
+	ci.draw_arc(Vector2(base.x, top - 62.0 * s), 18.0 * s, PI * 0.95, PI * 2.05, 16, metal, 5.0 * s)
+
+
+## Güneş parçası: altın, ışınlı küçük kristal
+static func shard(ci: CanvasItem, p: Vector2, s: float, a: float, t: float) -> void:
+	if a <= 0.0:
+		return
+	glow(ci, p, 34.0 * s, Color(1.0, 0.8, 0.35, 0.6 * a), 8)
+	var rot := t * 1.5 + p.x * 0.01
+	var pts := PackedVector2Array()
+	for i in 4:
+		var ang := rot + i * PI * 0.5
+		var r := (11.0 if i % 2 == 0 else 6.0) * s
+		pts.append(p + Vector2(cos(ang), sin(ang)) * r)
+	ci.draw_colored_polygon(pts, Color(1.0, 0.86, 0.4, a))
+	ci.draw_circle(p, 2.6 * s, Color(1.0, 1.0, 0.9, a))

@@ -784,6 +784,19 @@ const EN := {
 	"Güneşi parça parça yeniden yaptın!": "You rebuilt the sun piece by piece!",
 	"Sonraki ödül: %d parça → +%d Kor": "Next reward: %d shards → +%d Embers",
 	"Her ışın bir bölüm. Bölümdeki 3 parçayı topladıkça ışın uzar.": "Each ray is a level. Collect its 3 shards to make the ray grow.",
+	"Dağların eteğinde küçük bir köy vardı.\nHer sabah güneş doğar, evler sıcacık olurdu.": "At the foot of the mountains lay a little village.\nEvery morning the sun rose and the homes were warm.",
+	"Bir gece dağlardan Ayaz indi.\nBuzdan dev bir kurttu. Uludu ve güneşi ısırdı!": "One night Frost came down from the mountains.\nA giant wolf made of ice. It howled and bit the sun!",
+	"Güneş binlerce parçaya bölündü.\nParçalar yedi diyara savruldu, bütün ateşler söndü.": "The sun shattered into a thousand pieces.\nThey scattered across seven lands, and every fire went out.",
+	"Bir tek Nine'nin fenerinde\nküçücük bir kıvılcım kaldı. O kıvılcım sendin.": "Only in Grandma's lantern\na tiny spark was left. That spark was you.",
+	"Nine fısıldadı: \"Güneşin parçalarını topla,\nGüneş Ocağı'na götür. Güneş yeniden doğsun.\"": "Grandma whispered: \"Gather the pieces of the sun,\ntake them to the Source. Let the sun rise again.\"",
+	"Yolda odun yakıp sıcak kal.\nSakın sönme!": "Burn wood on the way to stay warm.\nDon't go out!",
+	"Sonunda Güneş Ocağı'na vardın.\nTopladığın güneş parçaları etrafında parlıyordu.": "At last you reached the Source.\nThe sun pieces you gathered glowed around you.",
+	"Ama Ayaz seni bekliyordu.\nUludu ve bütün dağ buz kesti.": "But Frost was waiting for you.\nIt howled, and the whole mountain froze.",
+	"Korkmadın. Bütün gücünle parladın!\nParçalar birleşmeye başladı...": "You weren't afraid. You shone with all your might!\nThe pieces began to join...",
+	"...ve güneş yeniden doğdu!\nAyaz eriyip rüzgâra karıştı.": "...and the sun rose again!\nFrost melted away into the wind.",
+	"Köyde ocaklar birer birer yandı.\nNine gökyüzüne bakıp gülümsedi.": "In the village, the hearths lit one by one.\nGrandma looked up at the sky and smiled.",
+	"Artık her akşam Nine'nin fenerinde\nküçük bir kıvılcım yanar. O kıvılcım sensin.": "Now every evening, in Grandma's lantern,\na little spark burns. That spark is you.",
+	"Teşekkürler, küçük kıvılcım!": "Thank you, little spark!",
 }
 
 
