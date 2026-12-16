@@ -1266,7 +1266,8 @@ func _start() -> void:
 	flag.position = Vector2(-500, ground_y)
 	flag.visible = progress.best_m >= 30
 	night_event = ""
-	if daily_run or (int(progress.life["runs"]) >= 2 and randf() < 0.35 and not autoplay):
+	# Bölümler elle tasarlandı: rastgele gece olayları yalnızca serbest uçuşta gelir
+	if daily_run or (int(progress.life["runs"]) >= 2 and randf() < 0.35 and not autoplay and pending_level < 0):
 		var keys := NIGHT_EVENTS.keys()
 		night_event = keys[randi() % keys.size()]
 		var ev: Dictionary = NIGHT_EVENTS[night_event]
@@ -2435,6 +2436,7 @@ func _tap() -> void:
 	vel.x += TAP_PUSH_X
 	temp = maxf(0.0, temp - TAP_COST)
 	fire.do_flare()
+	fire.kick(5.5)
 	sfx.play("flare", -8.0, 0.15)
 
 
@@ -2831,6 +2833,7 @@ func _update_play(delta: float) -> void:
 			temp -= cost
 			vel.y = -GROUND_BOUNCE
 			ground_iframe = GROUND_IFRAME
+			fire.kick(-7.0)
 			world_hit = true
 			_hurt("ground")
 			shake = maxf(shake, 0.4)
@@ -3910,6 +3913,7 @@ func _pickup_feedback(pos: Vector2, heat_gain: float, pts: int, col: Color, kind
 		fire.pulse_ring(Color(col.lightened(0.3), 1.0))
 	fire.do_flare()
 	fire.swell(1.0 if big else 0.6)
+	fire.kick(-4.0 if big else -2.5)   # yutarken alev bir an basılıp yaylanır
 	if big:
 		_hitstop(0.035)
 		juice.flash(Color(1.0, 0.75, 0.4), 0.12, 0.2)

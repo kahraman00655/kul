@@ -189,6 +189,15 @@ func pulse_ring(col: Color) -> void:
 	_ring_col = col
 
 
+## Esneme yayı: dokununca alev uzar-incelir, yere çarpınca basılır, sonra yaylanarak oturur
+var _sq := 0.0
+var _sv := 0.0
+
+
+func kick(amount: float) -> void:
+	_sv += amount
+
+
 ## Yakıt toplayınca alev bir an şişer
 func swell(amount: float) -> void:
 	_swell = maxf(_swell, amount)
@@ -249,6 +258,8 @@ func _process(delta: float) -> void:
 	flare = maxf(0.0, flare - delta * 3.0)
 	_chill = maxf(0.0, _chill - delta * 1.5)
 	_swell = maxf(0.0, _swell - delta * 4.0)
+	_sv += (-_sq * 260.0 - _sv * 13.0) * delta
+	_sq = clampf(_sq + _sv * delta, -0.45, 0.45)
 	_embers.gravity = (Vector2(-200.0, 380.0) if _spark_rain else Vector2(-220.0, -40.0)) + wind * 0.35
 	# Düşük sıcaklıkta, yağmurda ve rüzgârda titreme artar
 	var weak := clampf(1.0 - heat / 0.6, 0.0, 1.0)   # sıcaklık %60'ın altına inince artar
@@ -320,6 +331,10 @@ func _draw() -> void:
 		mid = mid.lerp(ice, _chill * 0.5)
 		core = core.lerp(Color(0.9, 0.97, 1.0), _chill * 0.5)
 	var base_h := 50.0 * s
+	# Esneme: pivot alevin dibinde; hacim korunsun diye en, boyun tersine değişir
+	var sy := 1.0 + _sq
+	var sx := 1.0 / sqrt(maxf(sy, 0.3))
+	draw_set_transform(Vector2(0, base_h * (1.0 - sy)), 0.0, Vector2(sx, sy))
 	# Seviye 5+: alevin çevresinde yavaş dönen ince ısı halkası
 	if level >= 5 and heat > 0.3:
 		var ra := 42.0 * s
@@ -349,6 +364,7 @@ func _draw() -> void:
 	if level >= 10 and heat > 0.3:
 		var pulse := 0.5 + 0.5 * sin(_t * 4.0)
 		draw_circle(Vector2(0, base_h * 0.55), 7.0 * s, Color(1.0, 0.97, 0.85, 0.35 + 0.3 * pulse))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _flame_at(off: Vector2, w: float, h: float, sway: float, col: Color) -> void:

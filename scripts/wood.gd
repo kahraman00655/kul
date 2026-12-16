@@ -40,11 +40,15 @@ var _off := Vector2.ZERO
 var _phase := 0.0
 
 
+var _rot0 := 0.0
+
+
 func setup(kind: Fuel, y: float) -> void:
 	fuel = kind
 	_base_y = y
 	position.y = y
 	rotation = randf_range(-0.6, 0.6) if kind != Fuel.RESIN else 0.0
+	_rot0 = rotation
 	_bob_phase = randf() * TAU
 
 
@@ -116,6 +120,9 @@ func _process(delta: float) -> void:
 			position.x += sin(_t * 3.0 + _phase) * 70.0 * delta - 25.0 * delta
 			rotation = sin(_t * 3.0 + _phase) * 0.6
 	position.y = _base_y + sin(_bob_phase) * 6.0
+	if motion == "" and fuel != Fuel.RESIN:
+		# Havada hafifçe salınır (canlı dursun)
+		rotation = _rot0 + sin(_bob_phase * 0.8) * 0.12
 	queue_redraw()
 
 
@@ -173,62 +180,114 @@ func _draw() -> void:
 
 func _draw_log() -> void:
 	var bark: Color
-	var ring: Color
+	var face: Color
 	match fuel:
 		Fuel.DRY:
-			bark = Color(0.72, 0.5, 0.28)
-			ring = Color(0.95, 0.8, 0.55)
+			bark = Color(0.74, 0.52, 0.3)
+			face = Color(1.0, 0.84, 0.58)
 		Fuel.WET:
-			bark = Color(0.22, 0.27, 0.33)
-			ring = Color(0.42, 0.5, 0.58)
+			bark = Color(0.24, 0.3, 0.37)
+			face = Color(0.5, 0.58, 0.66)
 		_:
-			bark = Color(0.55, 0.33, 0.16)
-			ring = Color(0.85, 0.62, 0.35)
-	var edge := Color(glow_color(), 0.75)
-	# kenar çizgisi (karanlıkta seçilsin)
-	draw_rect(Rect2(-33, -14, 58, 28), edge, false, 2.0)
-	draw_rect(Rect2(-30, -11, 52, 22), bark)
-	draw_circle(Vector2(-30, 0), 11.0, bark)
-	draw_circle(Vector2(22, 0), 12.5, edge)
-	draw_circle(Vector2(22, 0), 11.0, ring)
-	draw_arc(Vector2(22, 0), 6.0, 0.0, TAU, 16, bark, 2.0)
-	draw_circle(Vector2(22, 0), 2.0, bark)
-	draw_line(Vector2(-28, -6), Vector2(14, -6), Color(1, 1, 1, 0.25), 3.0)
-	if fuel == Fuel.DRY:
-		# çatlaklar
-		draw_line(Vector2(-20, 2), Vector2(-8, 6), Color(0.35, 0.2, 0.1), 2.0)
-		draw_line(Vector2(0, -3), Vector2(10, 4), Color(0.35, 0.2, 0.1), 2.0)
+			bark = Color(0.56, 0.33, 0.17)
+			face = Color(0.93, 0.7, 0.42)
+	var hi := bark.lightened(0.32)
+	var lo := bark.darkened(0.45)
+	var ink := Color(0.1, 0.06, 0.04, 0.9)
+	# Silindir gövde: üstü ışık alır, altı gölgede (hacim hissi)
+	var body := PackedVector2Array([Vector2(-30, -12), Vector2(22, -12), Vector2(22, 12), Vector2(-30, 12)])
+	draw_polygon(body, PackedColorArray([hi, hi, lo, lo]))
+	# Sol uç: yuvarlak kabuk
+	draw_circle(Vector2(-30, 0), 12.0, bark)
+	draw_arc(Vector2(-30, 0), 12.0, PI * 0.5, PI * 1.5, 14, ink, 2.0, true)
+	draw_line(Vector2(-30, -12), Vector2(22, -12), ink, 2.0, true)
+	draw_line(Vector2(-30, 12), Vector2(22, 12), ink, 2.0, true)
+	# Kabuk dokusu: dalgalı ince çizgiler ve bir budak
+	var grain := Color(lo, 0.8)
+	for row in 3:
+		var y := -6.0 + row * 6.0
+		var pts := PackedVector2Array()
+		for k in 7:
+			var x := -32.0 + k * 8.5
+			pts.append(Vector2(x, y + sin(k * 1.7 + row * 2.0) * 1.6))
+		draw_polyline(pts, grain, 1.5, true)
+	draw_set_transform(Vector2(-8, 3), 0.0, Vector2(1.0, 0.6))
+	draw_circle(Vector2.ZERO, 4.5, lo)
+	draw_circle(Vector2(0.8, -0.8), 2.0, hi)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# Parlak üst kenar
+	draw_line(Vector2(-27, -9), Vector2(18, -9), Color(1, 1, 1, 0.22), 2.5, true)
+	# Sağ uç: kesik yüzey, yıllık halkalar
+	draw_set_transform(Vector2(22, 0), 0.0, Vector2(0.62, 1.0))
+	draw_circle(Vector2.ZERO, 13.0, bark.darkened(0.15))
+	draw_circle(Vector2.ZERO, 11.0, face)
+	draw_arc(Vector2.ZERO, 7.5, 0.0, TAU, 18, Color(face.darkened(0.3), 0.9), 1.5, true)
+	draw_arc(Vector2.ZERO, 4.0, 0.0, TAU, 14, Color(face.darkened(0.3), 0.9), 1.5, true)
+	draw_circle(Vector2.ZERO, 1.6, face.darkened(0.45))
+	draw_arc(Vector2.ZERO, 13.0, 0.0, TAU, 24, ink, 2.0, true)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if fuel == Fuel.NORMAL:
+		# Küçük dal ve yaprak: odunu canlı gösterir
+		draw_line(Vector2(-12, -12), Vector2(-17, -22), lo, 3.0, true)
+		draw_set_transform(Vector2(-19, -25), -0.6 + sin(_bob_phase * 1.3) * 0.15, Vector2(1.0, 0.5))
+		draw_circle(Vector2.ZERO, 5.0, Color(0.45, 0.62, 0.25))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	elif fuel == Fuel.DRY:
+		# Kuru çatlaklar ve ucunda kıvılcım
+		draw_polyline(PackedVector2Array([Vector2(-22, 3), Vector2(-15, 6), Vector2(-9, 3)]), Color(0.3, 0.17, 0.08), 2.0, true)
+		draw_polyline(PackedVector2Array([Vector2(0, -4), Vector2(6, 0), Vector2(11, -3)]), Color(0.3, 0.17, 0.08), 2.0, true)
+		var fl := 0.5 + 0.5 * sin(_t * 12.0)
+		draw_circle(Vector2(-41, -2), 3.0 + fl * 1.5, Color(1.0, 0.6, 0.15, 0.8))
+		draw_circle(Vector2(-41, -2), 1.5, Color(1.0, 0.95, 0.7))
 	elif fuel == Fuel.WET:
-		var drip := Color(0.55, 0.78, 1.0, 0.9)
+		var drip := Color(0.6, 0.82, 1.0, 0.95)
 		for i in 3:
 			var x := -22.0 + i * 16.0
 			var off := fmod(_bob_phase * 6.0 + i * 7.0, 14.0)
-			draw_circle(Vector2(x, 14 + off), 2.5, drip)
+			draw_circle(Vector2(x, 14 + off), 2.5 * (1.0 - off / 20.0), drip)
 
 
 func _draw_coal(pulse: float) -> void:
 	var pts := PackedVector2Array([Vector2(-22, -6), Vector2(-8, -18), Vector2(14, -15), Vector2(24, 0), Vector2(12, 16), Vector2(-14, 15), Vector2(-25, 6)])
+	var c := Vector2(-2, -1)
+	# Yüzeyler: her üçgen yüzey farklı tonda (taş gibi kesik kesik)
+	var tones := [0.2, 0.15, 0.1, 0.06, 0.05, 0.08, 0.13]
+	for k in pts.size():
+		var a := pts[k]
+		var b := pts[(k + 1) % pts.size()]
+		var t: float = tones[k]
+		draw_colored_polygon(PackedVector2Array([c, a, b]), Color(t, t * 0.9, t * 0.85))
 	var outline := pts.duplicate()
 	outline.append(pts[0])
-	draw_colored_polygon(pts, Color(0.08, 0.07, 0.07))
-	draw_polyline(outline, Color(1.0, 0.45, 0.15, 0.8), 2.5)
-	var crack := Color(1.0, 0.45 + pulse * 0.3, 0.1, 0.9)
-	draw_line(Vector2(-14, -4), Vector2(0, 2), crack, 2.5)
-	draw_line(Vector2(0, 2), Vector2(10, -8), crack, 2.0)
-	draw_line(Vector2(0, 2), Vector2(4, 12), crack, 2.0)
+	draw_polyline(outline, Color(1.0, 0.45, 0.15, 0.55 + pulse * 0.35), 2.5, true)
+	# İçten yanan çatlaklar: nabız gibi parlar
+	var hot := Color(1.0, 0.45 + pulse * 0.35, 0.1, 0.95)
+	draw_polyline(PackedVector2Array([Vector2(-14, -4), Vector2(-2, 2), Vector2(10, -8)]), Color(hot, 0.35), 6.0, true)
+	draw_polyline(PackedVector2Array([Vector2(-14, -4), Vector2(-2, 2), Vector2(10, -8)]), hot, 2.5, true)
+	draw_line(Vector2(-2, 2), Vector2(3, 12), hot, 2.0, true)
+	draw_line(Vector2(-10, -12), Vector2(4, -13), Color(1, 1, 1, 0.18), 2.0, true)
+	# Yükselen küçük kıvılcımlar
+	for k in 3:
+		var tk := fposmod(_t * 0.9 + k * 0.33, 1.0)
+		draw_circle(Vector2(-8.0 + k * 8.0 + sin(_t * 3.0 + k) * 3.0, -18.0 - tk * 26.0), 2.2 * (1.0 - tk), Color(1.0, 0.6, 0.2, 1.0 - tk))
 
 
 func _draw_resin(pulse: float) -> void:
-	# kehribar damla
+	# Kehribar damla: üstü açık, altı koyu; parlak yansıma
 	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
 	for i in 24:
 		var t := TAU * i / 24.0
-		pts.append(Vector2(16.0 * sin(t) * sin(t * 0.5), -22.0 * cos(t)))
+		var p := Vector2(16.0 * sin(t) * sin(t * 0.5), -22.0 * cos(t))
+		pts.append(p)
+		cols.append(Color(1.0, 0.78, 0.25, 0.95).lerp(Color(0.75, 0.3, 0.02, 0.95), clampf((p.y + 22.0) / 44.0, 0.0, 1.0)))
+	draw_polygon(pts, cols)
 	var outline := pts.duplicate()
 	outline.append(pts[0])
-	draw_colored_polygon(pts, Color(0.95, 0.55, 0.05, 0.92))
-	draw_polyline(outline, Color(1.0, 0.85, 0.4, 0.9), 2.0)
-	draw_circle(Vector2(-4, 6), 5.0, Color(1.0, 0.95, 0.7, 0.5 + pulse * 0.3))
+	draw_polyline(outline, Color(0.45, 0.18, 0.02, 0.9), 2.0, true)
+	draw_circle(Vector2(0, 8), 7.0, Color(1.0, 0.9, 0.45, 0.35 + pulse * 0.3))
+	draw_arc(Vector2(-3, 4), 9.0, PI * 0.9, PI * 1.45, 10, Color(1, 1, 1, 0.75), 2.5, true)
+	draw_circle(Vector2(-6, -4), 1.8, Color(1, 1, 1, 0.9))
 
 
 func _draw_firefly(pulse: float) -> void:
