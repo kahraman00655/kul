@@ -50,6 +50,12 @@ func _draw() -> void:
 	if cold:
 		hot_a = Color(0.2, 0.35, 0.8)
 		hot_b = Color(0.45, 0.75, 1.0)
+	# 4 enerji kademesi: 3 güçlü, 2 normal, 1 zayıf, 0 kritik
+	var stage := 3 if f >= 0.75 else (2 if f >= 0.45 else (1 if f >= 0.25 else 0))
+	if stage == 3 and playing:
+		# Güçlü alev: çubuğun etrafında sıcak, nefes alan ışık
+		var gl := 0.5 + 0.5 * sin(_t * 3.0)
+		_box(r.grow(6.0 + 2.0 * gl), Color(1.0, 0.7, 0.3, 0.10 + 0.08 * gl), 25)
 	# Gölge + koyu yuva + sıcak çerçeve
 	_box(Rect2(r.position + Vector2(0, 4), r.size), Color(0, 0, 0, 0.35), 19)
 	_box(r, Color(0.08, 0.04, 0.04, 0.78), 19)
@@ -70,7 +76,11 @@ func _draw() -> void:
 	for q: float in [0.5, 0.75]:
 		var qx := inner.position.x + inner.size.x * q
 		draw_line(Vector2(qx, inner.position.y + 6), Vector2(qx, inner.end.y - 6), Color(0, 0, 0, 0.25), 2.0)
-	var frame := Color(0.55, 0.8, 1.0, 0.5 + 0.5 * pulse) if cold and playing else Color(1.0, 0.78, 0.5, 0.45)
+	var frame := Color(1.0, 0.78, 0.5, 0.45)
+	if cold and playing:
+		frame = Color(0.55, 0.8, 1.0, 0.5 + 0.5 * pulse)
+	elif stage == 1 and playing:
+		frame = Color(1.0, 0.55, 0.2, 0.45 + 0.35 * absf(sin(_t * 3.0)))
 	_frame(r, frame, 19, 2.0)
 	if flash > 0.0:
 		_frame(r.grow(3.0), Color(1, 1, 1, flash * 0.8), 21, 3.0)
@@ -83,7 +93,11 @@ func _draw() -> void:
 	_flame_icon(badge_c + Vector2(0, 2), 15.0 * fl, 36.0 * fl, hot_a.lerp(hot_b, 0.4), hot_b.lightened(0.35))
 	# Yazılar
 	var cold_warn := playing and cold
-	var lbl := tr("Soğuyorsun! Yakıt topla") if cold_warn else tr("ATEŞ ENERJİSİ")
+	var lbl := tr("ATEŞ ENERJİSİ")
+	if cold_warn:
+		lbl = tr("Soğuyorsun! Yakıt topla")
+	elif playing:
+		lbl = [tr("Soğuyorsun! Yakıt topla"), tr("ZAYIF ALEV"), tr("NORMAL ALEV"), tr("GÜÇLÜ ALEV")][stage]
 	var la := (0.6 + 0.4 * pulse) if cold_warn else 0.92
 	_text(Vector2(r.position.x + 22, r.position.y + 26), lbl, 17, Color(0.8, 0.93, 1.0, la) if cold_warn else Color(1, 0.97, 0.92, la), HORIZONTAL_ALIGNMENT_LEFT, -1)
 	_text(Vector2(r.position.x, r.position.y + 27), "%d°" % int(ceilf(temp)), 21, Color(1, 1, 1, 0.97), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 16)

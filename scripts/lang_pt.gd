@@ -801,4 +801,9 @@ const DICT := {
 	"Ayaz'ı yendin!": "Você venceu a Geada!",
 	"Güneş parçalarına dokun, Ayaz'a ışık fırlat!": "Toque nos pedaços de sol para lançar luz na Geada!",
 	"Görev tamamlandı!": "Tarefa concluída!",
+	"ZAYIF ALEV": "CHAMA FRACA",
+	"NORMAL ALEV": "CHAMA ESTÁVEL",
+	"GÜÇLÜ ALEV": "CHAMA FORTE",
+	"Güneş Patlaması hazır! Güneş düğmesine dokun": "Explosão solar pronta! Toque no botão do sol",
+	"Güneş Patlaması!": "Explosão solar!",
 }

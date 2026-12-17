@@ -803,6 +803,11 @@ const EN := {
 	"Ayaz'ı yendin!": "You beat Frost!",
 	"Güneş parçalarına dokun, Ayaz'a ışık fırlat!": "Touch the sun pieces to shoot light at Frost!",
 	"Görev tamamlandı!": "Task complete!",
+	"ZAYIF ALEV": "WEAK FLAME",
+	"NORMAL ALEV": "STEADY FLAME",
+	"GÜÇLÜ ALEV": "STRONG FLAME",
+	"Güneş Patlaması hazır! Güneş düğmesine dokun": "Sun Burst ready! Tap the sun button",
+	"Güneş Patlaması!": "Sun Burst!",
 }
 
 

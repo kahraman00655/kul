@@ -381,3 +381,12 @@ func _draw_boss(gp: Vector2, c: Color, a: float) -> void:
 		var e := gp + Vector2(side * eye_dx, eye_y)
 		draw_circle(e, 16.0 * angry, Color(c, 0.2 * a * blink))
 		draw_circle(e, 7.0, Color(c.lightened(0.5), 0.95 * a * blink))
+
+
+## Güneş Patlaması: uçuştaki saldırıları ve uyarıları siler (patronun kendisine dokunmaz)
+func clear_shots() -> int:
+	var n := _shots.size() + _warns.size()
+	_shots.clear()
+	_warns.clear()
+	queue_redraw()
+	return n

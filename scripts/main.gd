@@ -5,6 +5,7 @@ const FireScript := preload("res://scripts/fire.gd")
 const WoodScript := preload("res://scripts/wood.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const HazardScript := preload("res://scripts/hazard.gd")
+const AbilityBtn := preload("res://scripts/ability_btn.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
 const BackdropScript := preload("res://scripts/backdrop.gd")
 const PickerScript := preload("res://scripts/picker.gd")
@@ -433,6 +434,12 @@ var revive_btn_item: Button
 var revive_btn_ad: Button
 var paused := false
 var pause_btn: Button
+## Güneş Patlaması: yakıt toplandıkça dolar, dokununca yakındaki tehlikeleri siler
+const SUN_CHARGE_NEED := 10.0
+const SUN_BLAST_R := 420.0
+var sun_btn: Control
+var sun_charge := 0.0
+var sun_hint_done := false
 var pause_box: ColorRect
 var tut_seen := {}
 var powerups: Array[PowerupScript] = []
@@ -1249,6 +1256,7 @@ func _start() -> void:
 	powerups.clear()
 	powerup_timer = 25.0
 	pw_time = {"shield": 0.0, "magnet": 0.0, "slow": 0.0}
+	sun_charge = 0.0
 	resin_timer = 0.0
 	fever_t = 0.0
 	chase_t = 0.0
@@ -2102,6 +2110,11 @@ func _place_pause() -> void:
 	if bool(progress.settings["left"]):
 		x = view.x - 34.0 - 64.0
 	pause_btn.position = Vector2(x, 100.0 + top_inset)
+	if sun_btn != null:
+		var sx := view.x - 30.0 - 104.0
+		if bool(progress.settings["left"]):
+			sx = 30.0
+		sun_btn.position = Vector2(sx, view.y - 190.0)
 
 
 ## Play Store sayfasını aç (puan ve yorum için)
@@ -2181,6 +2194,10 @@ func _build_pause() -> void:
 	pause_btn.pressed.connect(_set_paused.bind(true))
 	pause_btn.hide()
 	ui_layer.add_child(pause_btn)
+	sun_btn = AbilityBtn.new()
+	sun_btn.hide()
+	sun_btn.used.connect(_sun_blast)
+	ui_layer.add_child(sun_btn)
 	pause_box = ColorRect.new()
 	pause_box.color = Color(0.02, 0.015, 0.02, 0.8)
 	pause_box.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -2551,6 +2568,8 @@ func _autoplay_step() -> void:
 			_on_press()
 			_on_release()
 		State.PLAYING:
+			if sun_charge >= SUN_CHARGE_NEED and (hazards.size() > 0 or boss_t > 0.0):
+				_sun_blast()
 			if randf() < 0.01 or (chase_t > 0.0 and fire.position.x < chase.edge_x + 90.0):
 				_dash()
 			var ty := segments.next_target_y(fire.position.x)
@@ -2662,6 +2681,9 @@ func _process(delta: float) -> void:
 	fg.tint = backdrop._col("ground")
 	hud.temp = temp
 	hud.playing = state == State.PLAYING
+	if sun_btn != null:
+		sun_btn.visible = state == State.PLAYING and pause_btn.visible and not paused and _sun_unlocked()
+		sun_btn.charge = sun_charge / SUN_CHARGE_NEED
 	hud.level = fire.level
 	if level_mode and state == State.PLAYING and level_len > 0.0:
 		hud.prog = (meters - start_m) / level_len
@@ -4046,6 +4068,7 @@ func _pickup_feedback(pos: Vector2, heat_gain: float, pts: int, col: Color, kind
 	if kind == WoodScript.Fuel.WET:
 		sfx.play("hiss", -10.0)
 	_vibrate(45 if big else 25)
+	_add_sun_charge(2.0 if big else 1.0)
 
 
 func _update_powerups(delta: float) -> void:
@@ -4616,3 +4639,57 @@ func _close_level_end() -> void:
 	if level_end_ui != null and is_instance_valid(level_end_ui):
 		level_end_ui.queue_free()
 	level_end_ui = null
+
+
+## İlk turlarda kontrol sade kalsın: yetenek eğitim bitince açılır
+func _sun_unlocked() -> bool:
+	return progress.tutorial_done or autoplay
+
+
+func _add_sun_charge(n: float) -> void:
+	if not _sun_unlocked() or state != State.PLAYING:
+		return
+	var was := sun_charge >= SUN_CHARGE_NEED
+	sun_charge = minf(sun_charge + n, SUN_CHARGE_NEED)
+	if not was and sun_charge >= SUN_CHARGE_NEED:
+		sfx.play("star", -6.0)
+		if not sun_hint_done:
+			sun_hint_done = true
+			_show_banner(tr("Güneş Patlaması hazır! Güneş düğmesine dokun"))
+
+
+## Güneş Patlaması: yakındaki engelleri yakar, biraz ısı verir, kısa koruma sağlar
+func _sun_blast() -> void:
+	if state != State.PLAYING or paused or sun_charge < SUN_CHARGE_NEED:
+		return
+	sun_charge = 0.0
+	var cleared := 0
+	for i in range(hazards.size() - 1, -1, -1):
+		var h := hazards[i]
+		if h.kind == HazardScript.Kind.THERMAL:
+			continue
+		# Ekrandaki (ve hemen gelecek) tehlikeler yanar
+		if h.position.x > view.x + 60.0 and h.position.distance_to(fire.position) > SUN_BLAST_R:
+			continue
+		_burst(h.position, Color(1.0, 0.85, 0.4), 16, 260.0)
+		h.queue_free()
+		hazards.remove_at(i)
+		cleared += 1
+	cleared += boss_fx.clear_shots()
+	temp = minf(temp + temp_max * 0.12, temp_max)
+	ground_iframe = maxf(ground_iframe, 1.0)
+	gate_iframe = maxf(gate_iframe, 1.0)
+	stats["sun_blast"] = int(stats.get("sun_blast", 0)) + 1
+	fire.cheer(1.5)
+	fire.swell(1.0)
+	fire.pulse_ring(Color(1.0, 0.9, 0.5, 1.0))
+	juice.flash(Color(1.0, 0.85, 0.5), 0.35, 0.35)
+	shake = maxf(shake, 0.5)
+	_hitstop(0.03)
+	_burst(fire.position, Color(1.0, 0.85, 0.4), 48, 420.0)
+	_popup(fire.position + Vector2(0, -70), tr("Güneş Patlaması!"), Color(1.0, 0.88, 0.5))
+	sfx.play("flare", 0.0)
+	sfx.play("boss", -8.0, 0.1)
+	_vibrate(70)
+	if crashlog != null:
+		crashlog.note("güneş patlaması %d" % cleared)
