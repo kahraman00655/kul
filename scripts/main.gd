@@ -112,7 +112,9 @@ const APEX_HANG := 0.6            # tepe noktasında yerçekimi çarpanı (havad
 const CENTER_PULL := 3.0          # ateşi yatayda merkeze çeken yay
 const X_DAMP := 1.6
 const HOLD_SWAY := 0.0            # basılı tutma salınımının gücü (eski rastgele savrulmaya yakın)
-const PHYS_STEP := 1.0 / 120.0    # hareket fiziği en fazla bu kadarlık adımlarla
+const PHYS_STEP := 1.0 / 120.0
+const HOLD_RELEASE_VY := 420.0    # basılı tutup bırakınca bu hızın üstündeki yükseliş
+const HOLD_RELEASE_KEEP := 0.5    # ... bu oranda korunur (kalan kırpılır)    # hareket fiziği en fazla bu kadarlık adımlarla
 ## Zemin (1.35): soğuk toprak ateşi anında söndürmez. Değince alev seker, ısı kaybeder,
 ## kısa süre korunur. Yalnızca ısı biterse söner: ölüm her zaman görünür bir sebebe bağlı.
 const GROUND_HIT := 16.0          # zemine değmenin ısı bedeli (başta)
@@ -2569,6 +2571,13 @@ func _score() -> int:
 # ---------------------------------------------------------------- girdi
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Çoklu dokunuş: ilk parmak fare olayı olarak gelir; ikinci parmakla dokunmak da sıçratır
+	# (iki başparmakla hızlı dokunanlar dokunuş kaçırmasın)
+	var st := event as InputEventScreenTouch
+	if st != null and st.index > 0 and st.pressed and state == State.PLAYING and not paused and not _on_hud_button(st.position):
+		_tap()
+		pressing = false
+		return
 	var mb := event as InputEventMouseButton
 	if mb != null and mb.button_index == MOUSE_BUTTON_LEFT:
 		if mb.pressed:
@@ -2670,7 +2679,18 @@ func _pick_skin(i: int) -> void:
 
 
 func _on_release() -> void:
+	# Basılı tutup bırakınca fazla yükselme kırpılır: yükseklik parmakla hassas ayarlanır
+	if pressing and press_time > HOLD_DELAY and vel.y < -HOLD_RELEASE_VY:
+		vel.y = -HOLD_RELEASE_VY + (vel.y + HOLD_RELEASE_VY) * HOLD_RELEASE_KEEP
 	pressing = false
+
+
+## Duraklat ve güneş patlaması düğmelerinin üstüne yapılan dokunuş oyunu sıçratmaz
+func _on_hud_button(p: Vector2) -> bool:
+	for b: Control in [pause_btn, sun_btn]:
+		if b != null and b.visible and b.get_global_rect().grow(12.0).has_point(p):
+			return true
+	return false
 
 
 func _tap() -> void:
@@ -2686,7 +2706,8 @@ func _tap() -> void:
 			sfx.play("chime", -8.0, 0.05)
 	pressing = true
 	press_time = 0.0
-	vel.y = -TAP_IMPULSE
+	# Zaten daha hızlı yükseliyorsa dokunuş frenlemez
+	vel.y = minf(vel.y, -TAP_IMPULSE)
 	vel.x += TAP_PUSH_X
 	temp = maxf(0.0, temp - TAP_COST)
 	fire.do_flare()
@@ -3054,17 +3075,20 @@ func _update_play(delta: float) -> void:
 
 	# Hareket: düşük FPS'te de aynı zıplama için küçük alt adımlarla
 	var hold := 0.0
-	if pressing:
-		press_time += delta
-		if press_time > HOLD_DELAY:
-			hold = minf(1.0, (press_time - HOLD_DELAY) * 2.5)
-			fire.flare = maxf(fire.flare, 0.5)
+	if pressing and press_time + delta > HOLD_DELAY:
+		fire.flare = maxf(fire.flare, 0.5)
 	var top := 170.0
 	var touched_ground := false
 	var impact_vy := 0.0
 	var steps := maxi(1, ceili(delta / PHYS_STEP))
 	var dt := delta / float(steps)
 	for _i in steps:
+		# Basılı tutma alt adımda ilerler: her kare hızında aynı yükseliş
+		hold = 0.0
+		if pressing:
+			press_time += dt
+			if press_time > HOLD_DELAY:
+				hold = minf(1.0, (press_time - HOLD_DELAY) * 2.5)
 		if hold > 0.0:
 			vel.y -= HOLD_THRUST * hold * dt
 			# Basılı tutunca yana savrulma: rastgele değil, öngörülebilir yumuşak salınım

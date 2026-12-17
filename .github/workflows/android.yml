@@ -83,6 +83,12 @@ jobs:
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/kalp_test.gd 2>&1 | tee kalp.log
           if grep -E "SCRIPT ERROR|Parse Error" kalp.log; then echo "Kalp testinde betik hatası"; exit 1; fi
           grep -q "KALP PASS" kalp.log || { echo "Kalp testi başarısız"; exit 1; }
+          # Kontrol testi: dokunuş/basılı tutma her kare hızında aynı, ikinci parmak, düğme üstü
+          for f in 30 60 120; do
+            timeout 120 godot --headless --fixed-fps $f -s res://tests/kontrol_test.gd 2>&1 | tee kontrol.log
+            if grep -E "SCRIPT ERROR|Parse Error" kontrol.log; then echo "Kontrol testinde betik hatası"; exit 1; fi
+            grep -q "KONTROL PASS" kontrol.log || { echo "Kontrol testi başarısız ($f fps)"; exit 1; }
+          done
           # Android 16 (API 36) için SDK bileşenleri
           SDKM=$(find / -name sdkmanager -type f 2>/dev/null | head -1); echo "sdkmanager: $SDKM"
           if [ -n "$SDKM" ]; then yes | "$SDKM" --licenses > /dev/null || true; "$SDKM" "platforms;android-36" "build-tools;36.0.0" > /dev/null || true; fi
