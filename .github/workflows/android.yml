@@ -87,6 +87,10 @@ jobs:
           timeout 120 godot --headless -s res://tests/kayit_test.gd 2>&1 | tee kayit.log
           if grep -E "SCRIPT ERROR|Parse Error" kayit.log; then echo "Kayıt testinde betik hatası"; exit 1; fi
           grep -q "KAYIT PASS" kayit.log || { echo "Kayıt testi başarısız"; exit 1; }
+          # Sistem testi: duraklat/devam, arka plana gidince kayıt, ses ayarları, uzun oynamada sızıntı yok
+          timeout 150 godot --headless --fixed-fps 60 -s res://tests/sistem_test.gd 2>&1 | tee sistem.log
+          if grep -E "SCRIPT ERROR|Parse Error" sistem.log; then echo "Sistem testinde betik hatası"; exit 1; fi
+          grep -q "SISTEM PASS" sistem.log || { echo "Sistem testi başarısız"; exit 1; }
           # Kalp testi: ilk dünya ücretsiz, sönünce kalp gider, reklamla gelir
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/kalp_test.gd 2>&1 | tee kalp.log
           if grep -E "SCRIPT ERROR|Parse Error" kalp.log; then echo "Kalp testinde betik hatası"; exit 1; fi
