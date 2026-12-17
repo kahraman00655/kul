@@ -32,7 +32,7 @@ func _ready() -> void:
 		var tall := rng.randf() < 0.45 and kind != 3
 		_blades.append({"x": x, "h": (rng.randf_range(1.0, 1.35) if tall else rng.randf_range(0.35, 0.7)), "w": rng.randf_range(10.0, 22.0), "lean": rng.randf_range(-0.3, 0.3), "kind": kind, "ph": rng.randf() * TAU})
 		x += rng.randf_range(30.0, 90.0)
-	for i in 9:
+	for i in 4:
 		_bokeh.append({"p": Vector2(rng.randf() * view.x, rng.randf_range(200.0, ground_y - 80.0)), "r": rng.randf_range(10.0, 26.0), "v": Vector2(rng.randf_range(-40.0, -15.0), rng.randf_range(-22.0, -8.0)), "a": rng.randf_range(0.05, 0.12)})
 
 
@@ -82,8 +82,10 @@ func _draw() -> void:
 		var p: Vector2 = b["p"]
 		var tw := 0.7 + 0.3 * sin(_t * 2.0 + p.x * 0.05)
 		var r: float = b["r"]
-		draw_circle(p, r, Color(1.0, 0.6, 0.25, float(b["a"]) * tw * (0.5 + 0.5 * h)))
-		draw_circle(p, r * 0.6, Color(1.0, 0.75, 0.4, float(b["a"]) * 0.6 * tw * (0.5 + 0.5 * h)))
+		# Yumuşak kenarlı (sert disk değil): dıştan içe artan saydam halkalar
+		var a: float = float(b["a"]) * 0.55 * tw * (0.5 + 0.5 * h)
+		for k in 3:
+			draw_circle(p, r * (1.0 - k * 0.28), Color(1.0, 0.62 + 0.06 * k, 0.28, a * 0.45))
 
 
 func _ellipse(c: Vector2, rx: float, ry: float, col: Color) -> void:

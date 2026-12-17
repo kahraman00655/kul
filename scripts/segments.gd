@@ -168,42 +168,37 @@ func _draw_pillar(p: Dictionary) -> void:
 	var top: float = p["gap_y"] - p["gap"] * 0.5
 	var bot: float = p["gap_y"] + p["gap"] * 0.5
 	var hw := PILLAR_W * 0.5
-	var body := tint.darkened(0.45)
-	var side := tint.darkened(0.2)
+	if not p.has("seed"):
+		p["seed"] = randi() % 1000
+	var sd: int = p["seed"]
+	var body := tint.darkened(0.55)
+	var lit := tint.darkened(0.15)
 	if p["hit"]:
-		body = body.lerp(Color(0.55, 0.2, 0.15), 0.4)
+		body = body.lerp(Color(0.5, 0.18, 0.12), 0.4)
 	var g := 0.6 + 0.4 * sin(_t * 5.0 + x * 0.01)
-	# Boşluk: hedef belli olsun diye içi sıcak, yumuşak bir ışıkla dolu
+	# Boşluk: iki kaya arasından sızan sıcak ışık (yuvarlak, yumuşak)
 	if not p["done"]:
-		draw_rect(Rect2(x - hw - 30.0, top, PILLAR_W + 60.0, bot - top), Color(1.0, 0.6, 0.2, 0.07 + 0.05 * g))
-	for part in [[-40.0, top], [bot, ground_y + 200.0]]:
-		var y0: float = part[0]
-		var y1: float = part[1]
-		draw_rect(Rect2(x - hw, y0, PILLAR_W, y1 - y0), body)
-		# Işık alan yan yüz (alev soldan gelir)
-		draw_rect(Rect2(x - hw, y0, 14.0, y1 - y0), side)
-		draw_rect(Rect2(x + hw - 8.0, y0, 8.0, y1 - y0), body.darkened(0.3))
-	# Taş bloklar: yatay derzler ve şaşırtmalı dikey derzler
-	var seam := body.darkened(0.35)
-	var hl := side.lightened(0.1)
-	for part in [[-40.0, top - 22.0], [bot + 22.0, ground_y + 40.0]]:
-		var y := float(part[0]) + 64.0
-		var row := 0
-		while y < float(part[1]):
-			draw_line(Vector2(x - hw, y), Vector2(x + hw, y), seam, 2.0)
-			draw_line(Vector2(x - hw, y + 2.0), Vector2(x + hw, y + 2.0), Color(hl, 0.35), 1.0)
-			var vx := x + (-8.0 if row % 2 == 0 else 14.0)
-			draw_line(Vector2(vx, y - 62.0), Vector2(vx, y), Color(seam, 0.7), 2.0)
-			y += 64.0
-			row += 1
-	# Boşluğa bakan ağızlar: kızgın kor gibi parlar
-	var hot := Color(1.0, 0.55, 0.18, 0.95 * g) if not p["done"] else Color(1.0, 0.8, 0.5, 0.4)
-	draw_rect(Rect2(x - hw - 8.0, top - 22.0, PILLAR_W + 16.0, 22.0), tint.lightened(0.05))
-	draw_rect(Rect2(x - hw - 8.0, bot, PILLAR_W + 16.0, 22.0), tint.lightened(0.05))
-	draw_line(Vector2(x - hw - 8.0, top), Vector2(x + hw + 8.0, top), hot, 4.0)
-	draw_line(Vector2(x - hw - 8.0, bot), Vector2(x + hw + 8.0, bot), hot, 4.0)
-	draw_circle(Vector2(x, top), 18.0, Color(1.0, 0.55, 0.2, 0.18 * g))
-	draw_circle(Vector2(x, bot), 18.0, Color(1.0, 0.55, 0.2, 0.18 * g))
+		var c := Vector2(x, p["gap_y"])
+		var r := (bot - top) * 0.5
+		for i in 4:
+			var k := 1.0 - i / 4.0
+			draw_circle(c, r * (0.45 + 0.25 * i), Color(1.0, 0.62, 0.25, (0.035 + 0.025 * g) * k))
+	# Üst ve alt kaya: düz blok değil, doğal kenarlı sivri kaya
+	_rock(x, hw, -60.0, top, sd, true, body, lit)
+	_rock(x, hw, bot, ground_y + 200.0, sd + 7, false, body, lit)
+	# Boşluğa bakan uçlar: kızgın kor gibi parlayan dudak
+	var hot := Color(1.0, 0.55, 0.18, 0.95 * g) if not p["done"] else Color(1.0, 0.8, 0.5, 0.35)
+	for e in [[top, -1.0], [bot, 1.0]]:
+		var ey: float = e[0]
+		var dir: float = e[1]
+		var lip := PackedVector2Array()
+		for i in 9:
+			var t := i / 8.0
+			var xx := lerpf(x - hw - 6.0, x + hw + 6.0, t)
+			lip.append(Vector2(xx, ey + dir * (sin(t * PI) * 8.0 + _jit(sd + i, 3.0))))
+		draw_polyline(lip, hot, 4.0, true)
+		draw_polyline(lip, Color(1.0, 0.9, 0.6, 0.5 * g), 1.5, true)
+		draw_circle(Vector2(x, ey - dir * 8.0), 22.0, Color(1.0, 0.55, 0.2, 0.12 * g))
 	# Kayan geçit: boşluğun hareket yönünü gösteren ok ve zincir
 	if p.has("amp") and not p["done"]:
 		var vy := cos(_t * float(p["spd"]) + float(p["ph"]))
@@ -212,11 +207,46 @@ func _draw_pillar(p: Dictionary) -> void:
 		var ac := Color(1.0, 0.85, 0.5, 0.75)
 		draw_colored_polygon(PackedVector2Array([Vector2(x - 14.0, ay - dir * 8.0), Vector2(x, ay + dir * 10.0), Vector2(x + 14.0, ay - dir * 8.0)]), ac)
 		draw_line(Vector2(x, -40.0), Vector2(x, top - 22.0), Color(0.75, 0.7, 0.65, 0.35), 3.0)
-	# Kaya çatlakları, içlerinde sönük kor
-	for i in 4:
-		var yy := top - 70.0 - i * 120.0
-		if yy > 0.0:
-			draw_line(Vector2(x - hw + 14.0, yy), Vector2(x + 4.0, yy - 28.0), Color(1.0, 0.45, 0.15, 0.35), 2.0)
-		var yb := bot + 80.0 + i * 120.0
-		if yb < ground_y:
-			draw_line(Vector2(x + hw - 12.0, yb), Vector2(x - 6.0, yb + 24.0), Color(1.0, 0.45, 0.15, 0.35), 2.0)
+
+
+## Deterministik küçük sapma (kaya kenarları her karede titremesin)
+func _jit(n: int, amp: float) -> float:
+	return (fmod(sin(float(n) * 12.9898) * 43758.5453, 1.0)) * amp
+
+
+## Doğal kaya gövdesi: sol kenar ışık alır, katmanlı çatlaklar, uca doğru incelir
+func _rock(x: float, hw: float, y0: float, y1: float, sd: int, tip_down: bool, body: Color, lit: Color) -> void:
+	var step := 46.0
+	var n := maxi(2, int(ceilf((y1 - y0) / step)))
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	for i in n + 1:
+		var y := lerpf(y0, y1, float(i) / n)
+		# Uca yaklaştıkça hafifçe daralır
+		var tip_d := (y1 - y) if tip_down else (y - y0)
+		var narrow := clampf(tip_d / 90.0, 0.0, 1.0)
+		var w := hw * lerpf(0.82, 1.0, narrow)
+		left.append(Vector2(x - w + _jit(sd * 31 + i, 10.0) - 5.0, y))
+		right.append(Vector2(x + w + _jit(sd * 17 + i, 10.0) - 5.0, y))
+	var poly := PackedVector2Array(left)
+	for i in range(right.size() - 1, -1, -1):
+		poly.append(right[i])
+	draw_colored_polygon(poly, body)
+	# Işık alan sol kenar şeridi
+	var rim := PackedVector2Array()
+	for v in left:
+		rim.append(v)
+	for i in range(left.size() - 1, -1, -1):
+		rim.append(left[i] + Vector2(16.0, 0.0))
+	draw_colored_polygon(rim, Color(lit, 0.75))
+	draw_polyline(left, lit.lightened(0.25), 2.0, true)
+	# Gölgeli sağ kenar
+	draw_polyline(right, body.darkened(0.4), 3.0, true)
+	# Katman çizgileri ve içinde sönük kor olan çatlaklar
+	for i in range(1, n):
+		var a := left[i].lerp(right[i], 0.15)
+		var b := left[i].lerp(right[i], 0.85)
+		draw_line(a, b + Vector2(0, _jit(sd + i * 5, 8.0) - 4.0), body.darkened(0.3), 2.0, true)
+		if i % 3 == 1:
+			var c := left[i].lerp(right[i], 0.4)
+			draw_line(c, c + Vector2(14.0, 22.0), Color(1.0, 0.45, 0.15, 0.4), 2.0, true)

@@ -4447,6 +4447,8 @@ func _popup(pos: Vector2, text: String, col: Color) -> void:
 	if fire != null and absf(pos.y - fire.position.y) < 150.0 and absf(pos.x - fire.position.x) < 260.0:
 		pos.y = maxf(fire.position.y - 190.0 - 46.0 * live.size(), 230.0)
 		pos.x = clampf(fire.position.x - 60.0, 40.0, view.x - 300.0)
+	# Skorun ve ısı barının altında kalmasın
+	pos.y = maxf(pos.y, 300.0)
 	var l := Label.new()
 	l.add_to_group("popup")
 	l.text = text
