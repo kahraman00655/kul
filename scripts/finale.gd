@@ -9,12 +9,12 @@ const Cine := preload("res://scripts/cine.gd")
 
 ## [başlangıç saniyesi, metin]
 const SCENES := [
-	[0.0, "Sonunda Güneş Ocağı'na vardın.\nTopladığın güneş parçaları etrafında parlıyordu."],
-	[6.5, "Ama Ayaz seni bekliyordu.\nUludu ve bütün dağ buz kesti."],
-	[12.5, "Korkmadın. Bütün gücünle parladın!\nParçalar birleşmeye başladı..."],
-	[18.5, "...ve güneş yeniden doğdu!\nAyaz eriyip rüzgâra karıştı."],
-	[25.0, "Köyde ocaklar birer birer yandı.\nNine gökyüzüne bakıp gülümsedi."],
-	[31.5, "Artık her akşam Nine'nin fenerinde\nküçük bir kıvılcım yanar. O kıvılcım sensin."],
+	[0.0, "Yedi diyarı aşıp Güneş Ocağı'na varmışsın.\nTopladığın parçalar etrafında parlıyormuş."],
+	[6.5, "Ama Ayaz seni orada bekliyormuş.\nBir uluyunca bütün dağ buz kesmiş."],
+	[12.5, "Sen korkmamışsın. Bütün gücünle parlamışsın!\nParçalar birer birer birleşmiş..."],
+	[18.5, "...ve güneş yeniden doğmuş!\nSıcağa dayanamayan Ayaz eriyip gitmiş."],
+	[25.0, "Köyde ocaklar birer birer yanmış.\nNine gökyüzüne bakıp gülümsemiş."],
+	[31.5, "O günden sonra her akşam Nine'nin fenerinde\nküçük bir kıvılcım yanarmış. O kıvılcım sensin."],
 	[38.0, ""],
 ]
 const END_T := 38.0
@@ -350,6 +350,6 @@ func _end(w: float, h: float, lt: float) -> void:
 	_c.draw_string_outline(Cine.FontBold, tp, "ASHBOUND", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 12, Color(0, 0, 0, 0.35 * a))
 	_c.draw_string(Cine.FontBold, tp, "ASHBOUND", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.95, 0.85, a))
 	Cine.story_text(_c, tr("Güneşi sen yaktın."), w, h * 0.22 + 70.0, 40, clampf((lt - 0.8) / 1.0, 0.0, 1.0), Color(1.0, 0.92, 0.75))
-	Cine.story_text(_c, tr("Teşekkürler, küçük kıvılcım!"), w, h * 0.22 + 140.0, 28, clampf((lt - 2.2) / 1.0, 0.0, 1.0), Color(0.4, 0.15, 0.1))
+	Cine.story_text(_c, tr("Gökten üç elma düşmüş:\nbiri sana, biri Nine'ye, biri de dinleyenlere."), w, h * 0.22 + 140.0, 28, clampf((lt - 2.2) / 1.0, 0.0, 1.0), Color(0.4, 0.15, 0.1))
 	if lt > 1.0:
 		_c.draw_string(Cine.Font600, Vector2(0, h * 0.92), tr("Devam etmek için dokun"), HORIZONTAL_ALIGNMENT_CENTER, w, 28, Color(1, 1, 1, 0.55 + 0.3 * sin(_t * 3.0)))

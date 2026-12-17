@@ -808,6 +808,19 @@ const EN := {
 	"GÜÇLÜ ALEV": "STRONG FLAME",
 	"Güneş Patlaması hazır! Güneş düğmesine dokun": "Sun Burst ready! Tap the sun button",
 	"Güneş Patlaması!": "Sun Burst!",
+	"Evvel zaman içinde, karlı dağların eteğinde\nküçük bir köy varmış. Güneş onu her gün ısıtırmış.": "Once upon a time, at the foot of the snowy mountains,\nthere was a little village. The sun warmed it every day.",
+	"Dağların ardında buzdan bir kurt yaşarmış: Ayaz.\nSıcağı hiç sevmezmiş. Bir gece güneşi ısırmış!": "Beyond the mountains lived a wolf made of ice: Frost.\nHe hated warmth. One night, he bit the sun!",
+	"Güneş paramparça olmuş, yedi diyara dağılmış.\nKöyün ocakları birer birer sönmüş.": "The sun shattered, and its pieces fell across seven lands.\nOne by one, the village hearths went out.",
+	"Geriye tek bir ışık kalmış: Nine'nin fenerindeki\nküçücük kıvılcım. O kıvılcım sensin.": "Only one light was left: the tiny spark\nin Grandma's lantern. That spark is you.",
+	"Nine fısıldamış: \"Parçaları bul, Güneş Ocağı'na götür.\nGüneşi ancak sen yeniden yakabilirsin.\"": "Grandma whispered: \"Find the pieces, take them to the Source.\nOnly you can light the sun again.\"",
+	"Yol uzun, gece soğuk.\nOdun topla, sakın sönme!": "The road is long and the night is cold.\nGather wood, and don't go out!",
+	"Yedi diyarı aşıp Güneş Ocağı'na varmışsın.\nTopladığın parçalar etrafında parlıyormuş.": "You crossed seven lands and reached the Source.\nThe pieces you gathered shone all around you.",
+	"Ama Ayaz seni orada bekliyormuş.\nBir uluyunca bütün dağ buz kesmiş.": "But Frost was waiting for you there.\nWith one howl, the whole mountain froze.",
+	"Sen korkmamışsın. Bütün gücünle parlamışsın!\nParçalar birer birer birleşmiş...": "You weren't afraid. You shone with all your might!\nOne by one, the pieces joined together...",
+	"...ve güneş yeniden doğmuş!\nSıcağa dayanamayan Ayaz eriyip gitmiş.": "...and the sun rose again!\nFrost couldn't bear the warmth and melted away.",
+	"Köyde ocaklar birer birer yanmış.\nNine gökyüzüne bakıp gülümsemiş.": "One by one, the village hearths came alight.\nGrandma looked up at the sky and smiled.",
+	"O günden sonra her akşam Nine'nin fenerinde\nküçük bir kıvılcım yanarmış. O kıvılcım sensin.": "From that day on, every evening, a little spark\nglows in Grandma's lantern. That spark is you.",
+	"Gökten üç elma düşmüş:\nbiri sana, biri Nine'ye, biri de dinleyenlere.": "And three apples fell from the sky:\none for you, one for Grandma, one for all who listened.",
 }
 
 

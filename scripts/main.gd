@@ -53,6 +53,7 @@ const GATE_SCORE := 15
 const GATE_HEAT := 3.0
 const GATE_HIT := 12.0
 const GATE_IFRAME := 0.6
+const ROCK_R := 16.0      # alevin kayaya göre yarıçapı (katı çarpışma)
 const DIVE_SPEED := 980.0
 const PACE_EMBER := [1.0, 0.0, 0.7]      # bölüm (halka, geçit, fırtına...) sırasında kor tozu yok: tek olay
 const GOLD_SCORE := 10
@@ -4347,7 +4348,30 @@ func _check_segment_hits() -> void:
 		var px: float = p["x"]
 		var top: float = p["gap_y"] - p["gap"] * 0.5
 		var bot: float = p["gap_y"] + p["gap"] * 0.5
-		if absf(fx - px) < hw and (fy < top + 6.0 or fy > bot - 6.0) and gate_iframe <= 0.0:
+		# Kaya katıdır: alev içine giremez. Önden çarparsa kaya onu geri iter,
+		# boşluğun içindeyken tavana/tabana değerse kenarda kayar.
+		var touching := false
+		if absf(fx - px) < hw and (fy < top + 6.0 or fy > bot - 6.0):
+			touching = true
+			var rr := ROCK_R
+			if fx < px - SegmentsScript.PILLAR_W * 0.5 + 4.0:
+				# Ön yüz: alevi kayanın önünde tut, boşluğa doğru hafifçe kaydır
+				fire.position.x = minf(fire.position.x, px - SegmentsScript.PILLAR_W * 0.5 - rr)
+				vel.x = minf(vel.x, -60.0)
+				var to_gap := clampf(p["gap_y"] - fy, -1.0, 1.0)
+				fire.position.y += to_gap * 90.0 * get_process_delta_time()
+				# Ekranın soluna sıkıştıysa (kaçış yok): boşluğa doğru hızla çek
+				if fire.position.x < 70.0:
+					fire.position.y = lerpf(fire.position.y, p["gap_y"], 0.25)
+			else:
+				# Geçidin içi: kayanın yüzeyinde kal
+				if fy < p["gap_y"]:
+					fire.position.y = maxf(fire.position.y, top + rr)
+					vel.y = maxf(vel.y, 80.0)
+				else:
+					fire.position.y = minf(fire.position.y, bot - rr)
+					vel.y = minf(vel.y, -80.0)
+		if touching and gate_iframe <= 0.0:
 			p["hit"] = true
 			gate_iframe = GATE_IFRAME
 			temp -= GATE_HIT
@@ -4355,7 +4379,7 @@ func _check_segment_hits() -> void:
 			_hurt("rock")
 			seg_chain = 0
 			# Kaya seni boşluğa doğru geri iter
-			vel.y = 520.0 if fy < top + 6.0 else -620.0
+			vel.y = 320.0 if fy < p["gap_y"] else -380.0
 			shake = maxf(shake, 0.5)
 			hud.flash = maxf(hud.flash, 0.7)
 			_popup(fire.position + Vector2(-60, -110), "-%d°" % int(GATE_HIT), Color(1.0, 0.6, 0.5))

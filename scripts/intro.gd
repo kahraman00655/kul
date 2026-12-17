@@ -36,12 +36,12 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_texts = [
-		tr("Dağların eteğinde küçük bir köy vardı.\nHer sabah güneş doğar, evler sıcacık olurdu."),
-		tr("Bir gece dağlardan Ayaz indi.\nBuzdan dev bir kurttu. Uludu ve güneşi ısırdı!"),
-		tr("Güneş binlerce parçaya bölündü.\nParçalar yedi diyara savruldu, bütün ateşler söndü."),
-		tr("Bir tek Nine'nin fenerinde\nküçücük bir kıvılcım kaldı. O kıvılcım sendin."),
-		tr("Nine fısıldadı: \"Güneşin parçalarını topla,\nGüneş Ocağı'na götür. Güneş yeniden doğsun.\""),
-		tr("Yolda odun yakıp sıcak kal.\nSakın sönme!"),
+		tr("Evvel zaman içinde, karlı dağların eteğinde\nküçük bir köy varmış. Güneş onu her gün ısıtırmış."),
+		tr("Dağların ardında buzdan bir kurt yaşarmış: Ayaz.\nSıcağı hiç sevmezmiş. Bir gece güneşi ısırmış!"),
+		tr("Güneş paramparça olmuş, yedi diyara dağılmış.\nKöyün ocakları birer birer sönmüş."),
+		tr("Geriye tek bir ışık kalmış: Nine'nin fenerindeki\nküçücük kıvılcım. O kıvılcım sensin."),
+		tr("Nine fısıldamış: \"Parçaları bul, Güneş Ocağı'na götür.\nGüneşi ancak sen yeniden yakabilirsin.\""),
+		tr("Yol uzun, gece soğuk.\nOdun topla, sakın sönme!"),
 	]
 	_a = _layer(_draw_a)
 	_b = _layer(_draw_b)

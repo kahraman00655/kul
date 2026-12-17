@@ -75,6 +75,10 @@ jobs:
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/asama8_test.gd 2>&1 | tee asama8.log
           if grep -E "SCRIPT ERROR|Parse Error" asama8.log; then echo "Aşama 8 testinde betik hatası"; exit 1; fi
           grep -q "ASAMA8 PASS" asama8.log || { echo "Aşama 8 testi başarısız"; exit 1; }
+          # Kaya geçidi testi: alev kayanın içinden geçemez
+          timeout 120 godot --headless --fixed-fps 60 -s res://tests/kaya_test.gd 2>&1 | tee kaya.log
+          if grep -E "SCRIPT ERROR|Parse Error" kaya.log; then echo "Kaya testinde betik hatası"; exit 1; fi
+          grep -q "KAYA PASS" kaya.log || { echo "Kaya testi başarısız"; exit 1; }
           # Android 16 (API 36) için SDK bileşenleri
           SDKM=$(find / -name sdkmanager -type f 2>/dev/null | head -1); echo "sdkmanager: $SDKM"
           if [ -n "$SDKM" ]; then yes | "$SDKM" --licenses > /dev/null || true; "$SDKM" "platforms;android-36" "build-tools;36.0.0" > /dev/null || true; fi
