@@ -847,4 +847,8 @@ const DICT := {
 	"Kor çiçekleri!\nYere yakın uç, çiçeğe değ: ısıtır ve seni fırlatır": "¡Flores de brasa!\nVuela bajo y toca una flor: te calienta y te impulsa hacia arriba",
 	"Kül girdabı!\nSeni içine çeker, merkezine değme. Atılırsan etkilenmezsin": "¡Remolino de ceniza!\nTe atrae. No toques el centro. Al embestir eres inmune",
 	"Kül girdabı ısını çaldı. İpucu: girdabın kenarından geç, yaklaşınca sağa atıl.": "El remolino de ceniza te robó el calor. Consejo: pasa por su borde y embiste a la derecha cuando esté cerca.",
+	"Kıl payı!": "¡Por los pelos!",
+	"Hızlanıyorsun!": "¡Acelerando!",
+	"Alev gibi!": "¡En llamas!",
+	"DURDURULAMAZ!": "¡IMPARABLE!",
 }

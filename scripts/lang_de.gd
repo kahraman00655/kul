@@ -847,4 +847,8 @@ const DICT := {
 	"Kor çiçekleri!\nYere yakın uç, çiçeğe değ: ısıtır ve seni fırlatır": "Glutblüten!\nFlieg tief und berühre eine Blüte: Sie wärmt dich und schleudert dich hoch",
 	"Kül girdabı!\nSeni içine çeker, merkezine değme. Atılırsan etkilenmezsin": "Aschewirbel!\nEr zieht dich hinein. Berühre nicht die Mitte. Beim Sprinten bist du immun",
 	"Kül girdabı ısını çaldı. İpucu: girdabın kenarından geç, yaklaşınca sağa atıl.": "Der Aschewirbel hat dir die Wärme geraubt. Tipp: Flieg an seinem Rand vorbei und sprinte nach rechts, wenn er nah ist.",
+	"Kıl payı!": "Knapp!",
+	"Hızlanıyorsun!": "Du wirst schneller!",
+	"Alev gibi!": "Feuer und Flamme!",
+	"DURDURULAMAZ!": "UNAUFHALTSAM!",
 }

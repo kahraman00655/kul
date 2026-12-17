@@ -847,4 +847,8 @@ const DICT := {
 	"Kor çiçekleri!\nYere yakın uç, çiçeğe değ: ısıtır ve seni fırlatır": "Огненные цветы!\nЛети низко и коснись цветка: он согреет и подбросит тебя",
 	"Kül girdabı!\nSeni içine çeker, merkezine değme. Atılırsan etkilenmezsin": "Пепельный вихрь!\nОн затягивает. Не касайся центра. В рывке ты неуязвим",
 	"Kül girdabı ısını çaldı. İpucu: girdabın kenarından geç, yaklaşınca sağa atıl.": "Пепельный вихрь забрал твоё тепло. Совет: держись его края и делай рывок вправо, когда он близко.",
+	"Kıl payı!": "На волоске!",
+	"Hızlanıyorsun!": "Ускоряешься!",
+	"Alev gibi!": "Огонь!",
+	"DURDURULAMAZ!": "НЕУДЕРЖИМ!",
 }

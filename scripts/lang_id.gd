@@ -847,4 +847,8 @@ const DICT := {
 	"Kor çiçekleri!\nYere yakın uç, çiçeğe değ: ısıtır ve seni fırlatır": "Bunga bara!\nTerbang rendah dan sentuh bunga: menghangatkan dan melontarkanmu ke atas",
 	"Kül girdabı!\nSeni içine çeker, merkezine değme. Atılırsan etkilenmezsin": "Pusaran abu!\nMenarikmu masuk. Jangan sentuh pusatnya. Saat melesat kamu kebal",
 	"Kül girdabı ısını çaldı. İpucu: girdabın kenarından geç, yaklaşınca sağa atıl.": "Pusaran abu mencuri panasmu. Tips: lewati tepinya, melesat ke kanan saat ia mendekat.",
+	"Kıl payı!": "Nyaris!",
+	"Hızlanıyorsun!": "Makin cepat!",
+	"Alev gibi!": "Membara!",
+	"DURDURULAMAZ!": "TAK TERHENTIKAN!",
 }

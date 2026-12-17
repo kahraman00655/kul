@@ -385,6 +385,11 @@ var ember_timer := 1.0
 var ember_chain := 0
 var ember_chain_t := 0.0
 var rush := 0.0
+var thrill := 0           # heyecan serisi: kıl payı geçişler, temiz geçitler, halkalar (en çok 5)
+var thrill_t := 0.0       # seri bu süre içinde beslenmezse söner
+const THRILL_KEEP := 3.2
+const THRILL_SPEED := 0.07  # her basamak +%7 hız
+const EDGE_NEAR := 42.0     # kayaya bu kadar yakından temiz geçiş = kıl payı
 var orb_timer := 5.0
 var _banner_until := 0.0
 var _banner_next := ""
@@ -983,6 +988,8 @@ func _enter_ready() -> void:
 	segments.clear()
 	seg_kind = ""
 	rush = 0.0
+	thrill = 0
+	thrill_t = 0.0
 	comp_talk_t = 2.5
 	score_label.text = ""
 
@@ -1282,6 +1289,8 @@ func _start() -> void:
 	ember_timer = 0.8
 	ember_chain = 0
 	rush = 0.0
+	thrill = 0
+	thrill_t = 0.0
 	pace_phase = 0
 	pace_t = 0.0
 	gold_got = 0
@@ -1452,6 +1461,8 @@ func _start() -> void:
 
 ## Hasarın kaynağını kaydet: ısı biterse ölüm ekranı neden söndüğünü söyler
 func _hurt(src: String, count := true) -> void:
+	thrill = 0
+	thrill_t = 0.0
 	last_hit = src
 	last_hit_t = 0.0
 	fire.hurt()
@@ -2936,6 +2947,9 @@ func _process(delta: float) -> void:
 func _update_play(delta: float) -> void:
 	# Hız ve zorluk mesafeyle artar
 	speed = (SPEED_START + (SPEED_MAX - SPEED_START) * pow(_diff(), 0.8)) * ProgressScript.wk("speed")
+	if level_mode:
+		# Bölüm içinde tempo yükselir: başta +%10, bitişe doğru +%25
+		speed *= 1.1 + 0.15 * clampf((meters - start_m) / maxf(level_len, 1.0), 0.0, 1.0)
 	if level_mode and level_final:
 		speed *= FINAL_SPEED
 	if pw_time["slow"] > 0.0:
@@ -3341,6 +3355,10 @@ func _update_embers(delta: float) -> void:
 	if ember_chain_t <= 0.0 and ember_chain > 0:
 		ember_chain = 0
 	var want := clampf(ember_chain * RUSH_PER, 0.0, RUSH_MAX)
+	thrill_t -= delta
+	if thrill_t <= 0.0 and thrill > 0:
+		thrill = 0
+	want = maxf(want, float(thrill) * THRILL_SPEED)
 	rush = lerpf(rush, want, minf(1.0, delta * (2.0 if want > rush else 0.8)))
 	if meters - start_m >= EMBER_START_M and run_intro_t <= 0.0 and boss_t <= 0.0:
 		ember_timer -= delta * float(PACE_EMBER[pace_phase])
@@ -3636,6 +3654,7 @@ func _check_near_miss(h: HazardScript) -> void:
 		stats["near"] = int(stats["near"]) + 1
 		_popup(fire.position + Vector2(-70, -120), tr("Kıl payı! +%d") % pts, Color(0.85, 0.95, 1.0))
 		sfx.play("flare", -4.0, 0.0)
+		_add_thrill(Vector2.ZERO)
 
 
 ## Genel esinti: ara sıra tüm ekranda rüzgâr eser, ateşi aşağı bastırır ya da yukarı iter
@@ -3887,6 +3906,7 @@ func _update_beacons(delta: float) -> void:
 		light_chain = light_chain + 1 if light_chain_t > 0.0 else 1
 		light_chain_t = 3.5
 		stats["lit"] = int(stats["lit"]) + 1
+		_add_thrill(Vector2.ZERO)
 		var pts := LIGHT_SCORE * light_chain
 		bonus += pts
 		temp = minf(temp_max, temp + LIGHT_HEAT)
@@ -4046,9 +4066,11 @@ func _early_mult() -> float:
 ## İlk 3 tur biraz daha yavaş soğur: yeni oyuncu oyunu öğrenirken hemen sönmesin
 func _newbie_mult() -> float:
 	var runs := int(progress.life["runs"])
+	# İlk dünyada ısı kaybı yumuşak: odun toplamak zorunlu iş değil, hızlanmanın ödülü olsun
+	var w1 := 0.85 if level_mode and level_g < 5 else 1.0
 	if runs >= 3 or daily_run:
-		return 1.0
-	return 0.7 + runs * 0.1
+		return w1
+	return (0.7 + runs * 0.1) * w1
 
 
 func _update_biome_event(delta: float) -> void:
@@ -4628,6 +4650,7 @@ func _check_segment_hits() -> void:
 				fire.swell(0.4)
 				_burst(c, Color(1.0, 0.8, 0.35, 0.95), 10 if low_fx else 18, 200.0)
 				sfx.play("chime", -6.0, 0.0)
+				_add_thrill(Vector2.ZERO)
 				if seg_chain >= 3:
 					_popup(c + Vector2(-30, -90), "x%d" % mini(seg_chain, 5), Color(1.0, 0.9, 0.5))
 				_vibrate(12)
@@ -4643,6 +4666,8 @@ func _check_segment_hits() -> void:
 		# Kaya katıdır: alev içine giremez. Önden çarparsa kaya onu geri iter,
 		# boşluğun içindeyken tavana/tabana değerse kenarda kayar.
 		var touching := false
+		if absf(fx - px) < hw:
+			p["edge"] = minf(float(p.get("edge", 999.0)), minf(fy - top, bot - fy))
 		if absf(fx - px) < hw and (fy < top + 6.0 or fy > bot - 6.0):
 			touching = true
 			var rr := ROCK_R
@@ -4687,6 +4712,14 @@ func _check_segment_hits() -> void:
 				temp = minf(temp + GATE_HEAT, temp_max)
 				bonus += GATE_SCORE * mini(seg_chain, 5) * combo_mult()
 				sfx.play("chime", -9.0, 0.0)
+				if float(p.get("edge", 999.0)) < EDGE_NEAR:
+					# Kayaya sürtünür gibi geçti: kıl payı ödülü + heyecan serisi
+					bonus += GATE_SCORE * 2 * combo_mult()
+					temp = minf(temp + 4.0, temp_max)
+					stats["near"] = int(stats["near"]) + 1
+					_add_thrill(Vector2(px, p["gap_y"]))
+				else:
+					_add_thrill(Vector2.ZERO)
 				if seg_chain >= 2:
 					_popup(Vector2(px - 20.0, p["gap_y"] - 60.0), tr("Temiz x%d") % mini(seg_chain, 5), Color(0.95, 0.9, 1.0))
 
@@ -5170,3 +5203,20 @@ func _field_target_y() -> float:
 			var up: bool = f.position.y > view.y * 0.5
 			return f.position.y + (-1.0 if up else 1.0) * (FieldScript.VORTEX_PULL_R - 20.0)
 	return -1.0
+
+
+## Heyecan serisi: art arda iyi hamleler hızı ve ödülü büyütür; hasar alınca söner.
+## near_pos verilirse kayaya kıl payı geçiş yazısı orada çıkar.
+func _add_thrill(near_pos: Vector2) -> void:
+	thrill = mini(thrill + 1, 5)
+	thrill_t = THRILL_KEEP
+	if near_pos != Vector2.ZERO:
+		_popup(near_pos + Vector2(-70, -100), tr("Kıl payı!"), Color(0.85, 0.95, 1.0))
+		sfx.play("flare", -5.0, 0.0)
+		fire.swell(0.5)
+	if thrill >= 3:
+		var labels := ["", "", "", tr("Hızlanıyorsun!"), tr("Alev gibi!"), tr("DURDURULAMAZ!")]
+		_popup(fire.position + Vector2(-90, -170), "%s  x%d" % [labels[thrill], thrill], Color(1.0, 0.75, 0.3))
+		if thrill == 5:
+			juice.flash(Color(1.0, 0.7, 0.3), 0.18, 0.25)
+			_vibrate(20)
