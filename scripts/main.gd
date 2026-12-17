@@ -67,7 +67,7 @@ const EMBER_START_M := 6.0
 ## Toz zinciri sürdükçe hız biraz artar (akış hissi); zincir kopunca yavaşça normale döner
 const RUSH_PER := 0.012
 const RUSH_MAX := 0.18
-const IntroScript := preload("res://scripts/intro.gd")
+const SplashScript := preload("res://scripts/splash.gd")
 ## OYNA'dan sonra kısa nefes: soğuma ve engel yok, ilk dokunuşla ya da süre dolunca başlar
 const INTRO_GRACE := 2.2
 const TrialScript := preload("res://scripts/world_trial.gd")
@@ -674,10 +674,9 @@ func _ready() -> void:
 	menu.daily_pressed.connect(_start_daily)
 	menu.world_pressed.connect(_on_world_pressed)
 	menu.play_pressed.connect(_on_play_pressed)
-	# İlk açılış: kısa giriş sahnesi (dokununca geçilir)
-	if not progress.intro_seen and not autoplay and not OS.get_cmdline_user_args().has("--no-intro"):
-		_play_intro()
-	menu.story_pressed.connect(_play_intro)
+	# Her açılışta kısa açılış ekranı (dokununca geçilir)
+	if not autoplay and not OS.get_cmdline_user_args().has("--no-intro"):
+		_play_splash()
 	menu.level_pressed.connect(_start_level)
 	menu.free_pressed.connect(_on_free_pressed)
 	menu.companion_changed.connect(func(i: int) -> void: companion.kind = i)
@@ -4648,19 +4647,20 @@ func _dive() -> void:
 	stats["dive"] = int(stats.get("dive", 0)) + 1
 
 
-## Giriş hikâyesi: ilk açılışta bir kez, sonra Daha fazla > Hikâyeyi izle
-func _play_intro() -> void:
-	if state != State.READY:
-		return
+## Açılış ekranı: kıvılcım yükselir, alev olur, ASHBOUND yazısı gelir, ana ekrana açılır
+func _play_splash() -> void:
 	var il := CanvasLayer.new()
 	il.layer = 100
 	add_child(il)
-	var intro := IntroScript.new()
-	intro.sfx = sfx
-	il.add_child(intro)
-	intro.finished.connect(func() -> void:
-		progress.intro_seen = true
-		progress.save()
+	var sp := SplashScript.new()
+	sp.sfx = sfx
+	il.add_child(sp)
+	sp.position = Vector2.ZERO
+	sp.size = view
+	# Açılışta iki başlık üst üste görünmesin: ana ekran başlığı açılış bitince düşer
+	(func() -> void: title_logo.modulate.a = 0.0).call_deferred()
+	sp.finished.connect(func() -> void:
+		title_logo.modulate.a = 1.0
 		title_logo.play_in()
 		il.queue_free())
 

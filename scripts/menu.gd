@@ -11,7 +11,6 @@ signal play_pressed  # büyük OYNA düğmesi
 signal companion_changed(i: int)
 signal rate_pressed  # Daha fazla > Oyunu puanla
 signal endless_pressed  # Daha fazla > Sonsuz gece
-signal story_pressed  # Daha fazla > Hikâyeyi izle
 signal level_pressed(g: int)  # Bölümler haritası
 signal free_pressed  # Daha fazla > Serbest uçuş
 signal skin_pressed(i: int)  # Koleksiyon panelinde alev seçimi
@@ -343,11 +342,6 @@ func _build_more() -> void:
 	_box.add_child(_btn(tr("Kor Yolu") + ("  •  " + tr("ödül var") if progress.pass_claimable() else ""), func() -> void: open_panel("pass"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Ateş serisi") + ("  •  " + tr("ödül var") if progress.streak_pending() > 0 else ""), func() -> void: open_panel("streak"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Ayarlar"), func() -> void: open_panel("settings"), Vector2(0, 84)))
-	var sb := _btn(tr("Hikâyeyi izle"), func() -> void:
-		close()
-		story_pressed.emit(), Vector2(0, 84))
-	sb.add_theme_color_override("font_color", Color(1.0, 0.85, 0.6))
-	_box.add_child(sb)
 	_box.add_child(_btn(tr("Nasıl oynanır?"), func() -> void: open_panel("help"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Oyunu puanla"), func() -> void: rate_pressed.emit(), Vector2(0, 84)))
 
