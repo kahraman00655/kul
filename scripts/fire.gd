@@ -354,6 +354,14 @@ func _draw() -> void:
 		outer = outer.lerp(ice, _chill * 0.6)
 		mid = mid.lerp(ice, _chill * 0.5)
 		core = core.lerp(Color(0.9, 0.97, 1.0), _chill * 0.5)
+	# Kritik enerji: alev kızarır, dibinde kırmızı kor nabız gibi atar
+	var crit := clampf(1.0 - heat / 0.25, 0.0, 1.0) if not dead else 0.0
+	if crit > 0.0:
+		var hb := 0.5 + 0.5 * sin(_t * (6.0 + crit * 6.0))
+		var ember_red := Color(0.95, 0.18, 0.06)
+		outer = outer.lerp(Color(ember_red, 0.85), crit * (0.45 + 0.3 * hb))
+		mid = mid.lerp(Color(1.0, 0.35, 0.12, 0.9), crit * 0.4)
+		draw_circle(Vector2(0, 8.0 * s), (26.0 + 10.0 * hb) * s, Color(1.0, 0.15, 0.05, 0.16 * crit * (0.5 + hb)))
 	var base_h := 50.0 * s
 	# Esneme: pivot alevin dibinde; hacim korunsun diye en, boyun tersine değişir
 	var sy := 1.0 + _sq
@@ -386,6 +394,14 @@ func _draw() -> void:
 				5.5 * s * fade, 9.0 * s * fade, sway, Color(mid, mid.a * 0.85 * fade * heat))
 	if face and s > 0.3:
 		_draw_face(s, base_h, sway)
+	# Güçlü alev: tepesinde dönen parlak kıvılcımlar
+	if heat > 0.75 and not dead:
+		var st := clampf((heat - 0.75) / 0.25, 0.0, 1.0)
+		for i in 3:
+			var an := _t * 2.4 + TAU * float(i) / 3.0
+			var sp := Vector2(cos(an) * 30.0, -78.0 + sin(an) * 8.0) * s
+			draw_circle(sp, 3.2 * s, Color(1.0, 0.9, 0.55, 0.75 * st))
+			draw_circle(sp, 6.5 * s, Color(1.0, 0.7, 0.3, 0.18 * st))
 	# Seviye 10: efsanevi ateş, beyaz-altın parıldayan çekirdek
 	if level >= 10 and heat > 0.3:
 		var pulse := 0.5 + 0.5 * sin(_t * 4.0)
