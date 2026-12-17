@@ -844,4 +844,7 @@ const DICT := {
 	"Kalp: %d/%d": "Сердца: %d/%d",
 	"Yeni kalp: %s": "Новое сердце: %s",
 	"Bölümde sönünce 1 kalp gider. Kalpler zamanla kendiliğinden dolar.": "Если погаснешь на уровне, теряешь 1 сердце. Сердца восстанавливаются со временем.",
+	"Kor çiçekleri!\nYere yakın uç, çiçeğe değ: ısıtır ve seni fırlatır": "Огненные цветы!\nЛети низко и коснись цветка: он согреет и подбросит тебя",
+	"Kül girdabı!\nSeni içine çeker, merkezine değme. Atılırsan etkilenmezsin": "Пепельный вихрь!\nОн затягивает. Не касайся центра. В рывке ты неуязвим",
+	"Kül girdabı ısını çaldı. İpucu: girdabın kenarından geç, yaklaşınca sağa atıl.": "Пепельный вихрь забрал твоё тепло. Совет: держись его края и делай рывок вправо, когда он близко.",
 }

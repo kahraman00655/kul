@@ -846,6 +846,9 @@ const EN := {
 	"Kalp: %d/%d": "Hearts: %d/%d",
 	"Yeni kalp: %s": "Next heart: %s",
 	"Bölümde sönünce 1 kalp gider. Kalpler zamanla kendiliğinden dolar.": "Going out in a level costs 1 heart. Hearts refill over time.",
+	"Kor çiçekleri!\nYere yakın uç, çiçeğe değ: ısıtır ve seni fırlatır": "Ember blooms!\nFly low and touch a bloom: it warms you and launches you up",
+	"Kül girdabı!\nSeni içine çeker, merkezine değme. Atılırsan etkilenmezsin": "Ash vortex!\nIt pulls you in. Don't touch the center. Dashing makes you immune",
+	"Kül girdabı ısını çaldı. İpucu: girdabın kenarından geç, yaklaşınca sağa atıl.": "The ash vortex stole your heat. Tip: pass along its edge, dash right when it gets close.",
 }
 
 

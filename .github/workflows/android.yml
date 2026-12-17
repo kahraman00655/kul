@@ -79,6 +79,14 @@ jobs:
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/kaya_test.gd 2>&1 | tee kaya.log
           if grep -E "SCRIPT ERROR|Parse Error" kaya.log; then echo "Kaya testinde betik hatası"; exit 1; fi
           grep -q "KAYA PASS" kaya.log || { echo "Kaya testi başarısız"; exit 1; }
+          # İçerik testi: kor çiçeği ve kül girdabı (çarpışma, ödül, hasar, bağışıklık)
+          timeout 120 godot --headless --fixed-fps 60 -s res://tests/icerik_test.gd 2>&1 | tee icerik.log
+          if grep -E "SCRIPT ERROR|Parse Error" icerik.log; then echo "İçerik testinde betik hatası"; exit 1; fi
+          grep -q "ICERIK PASS" icerik.log || { echo "İçerik testi başarısız"; exit 1; }
+          # Kayıt testi: tüm ilerleme alanları yeniden açılışta korunur, bozuk kayıtta yedekten açılır
+          timeout 120 godot --headless -s res://tests/kayit_test.gd 2>&1 | tee kayit.log
+          if grep -E "SCRIPT ERROR|Parse Error" kayit.log; then echo "Kayıt testinde betik hatası"; exit 1; fi
+          grep -q "KAYIT PASS" kayit.log || { echo "Kayıt testi başarısız"; exit 1; }
           # Kalp testi: ilk dünya ücretsiz, sönünce kalp gider, reklamla gelir
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/kalp_test.gd 2>&1 | tee kalp.log
           if grep -E "SCRIPT ERROR|Parse Error" kalp.log; then echo "Kalp testinde betik hatası"; exit 1; fi

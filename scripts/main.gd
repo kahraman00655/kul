@@ -5,6 +5,7 @@ const FireScript := preload("res://scripts/fire.gd")
 const WoodScript := preload("res://scripts/wood.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const HazardScript := preload("res://scripts/hazard.gd")
+const FieldScript := preload("res://scripts/field_obj.gd")
 const AbilityBtn := preload("res://scripts/ability_btn.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
 const BackdropScript := preload("res://scripts/backdrop.gd")
@@ -336,6 +337,10 @@ var level_end_ui: Control = null
 var level_adv_t := 0.0
 var hearts_box: Control = null
 var ghosts: Node2D = null   # atılma/dalış izleri
+var fields: Array[Node2D] = []   # kor çiçekleri ve kül girdapları
+const BLOOM_HEAT := 12.0
+const BLOOM_LAUNCH := 560.0
+const VORTEX_HIT := 14.0
 var heart_row: Control = null
 var hearts_label: Label = null
 var hearts_ad_btn: Button = null
@@ -358,6 +363,8 @@ const SEG_BANNERS := {
 	"moths": "Güve sürüsü!\nIşığına doğru uçuyorlar, kaç",
 	"icefall": "Buz yağmuru!\nİşaretlerin altından çekil",
 	"orbs": "Kor yağmuru!\nPatlayan kor yumaklarını kap",
+	"blooms": "Kor çiçekleri!\nYere yakın uç, çiçeğe değ: ısıtır ve seni fırlatır",
+	"vortex": "Kül girdabı!\nSeni içine çeker, merkezine değme. Atılırsan etkilenmezsin",
 }
 var seg_last := ""
 var seg_spawn := 0.0
@@ -921,6 +928,7 @@ func _enter_ready() -> void:
 	for h in hazards:
 		h.queue_free()
 	hazards.clear()
+	_clear_fields()
 	hazard_timer = 4.0
 	in_rain = false
 	wind_now = Vector2.ZERO
@@ -1507,6 +1515,7 @@ func _start_finale() -> void:
 	for h in hazards:
 		h.queue_free()
 	hazards.clear()
+	_clear_fields()
 	finale = FinaleScript.new()
 	finale.sfx = sfx
 	finale.view = view
@@ -1544,6 +1553,8 @@ func _cause_text() -> String:
 			return tr("Güve ateşini söndürdü. İpucu: güveler senin yüksekliğine gelir, son anda yer değiştir.")
 		"ledge":
 			return tr("Dikenli dala çarptın. İpucu: dalların arasındaki boşluğu hedefle.")
+		"vortex":
+			return tr("Kül girdabı ısını çaldı. İpucu: girdabın kenarından geç, yaklaşınca sağa atıl.")
 		"rock":
 			return tr("Kaya sütununa çarptın. İpucu: parlayan boşluğu hedefle, aşağı hızlı kaydırırsan dalarsın.")
 		"rain":
@@ -2508,6 +2519,7 @@ func _revive() -> void:
 	for h in hazards:
 		h.queue_free()
 	hazards.clear()
+	_clear_fields()
 	hazard_timer = 3.0
 	# Devam edince ekrandaki kayalar ve halkalar da temizlenir (güneş parçaları kalır)
 	if segments != null:
@@ -2765,6 +2777,8 @@ func _autoplay_step() -> void:
 			if randf() < 0.01 or (chase_t > 0.0 and fire.position.x < chase.edge_x + 90.0):
 				_dash()
 			var ty := segments.next_target_y(fire.position.x)
+			if ty <= 0.0:
+				ty = _field_target_y()
 			if ty > 0.0:
 				if fire.position.y > ty + 20.0 and vel.y > -60.0:
 					_on_press()
@@ -2966,6 +2980,7 @@ func _update_play(delta: float) -> void:
 	elif resin_timer <= 0.0:
 		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * biome_rules.decay_mult() * _newbie_mult() * _early_mult() * RunCards.mult(cards, "decay") * delta * (1.15 if night_event == "frost" else 1.0)
 
+	_update_fields(delta)
 	# Engel bölgeleri
 	in_rain = false
 	var wind_target := Vector2.ZERO
@@ -3435,6 +3450,13 @@ func _scroll(delta: float, spd: float) -> void:
 				stats["cold_dodged"] = int(stats["cold_dodged"]) + 1
 			h.queue_free()
 			hazards.remove_at(i)
+
+	for i in range(fields.size() - 1, -1, -1):
+		var f := fields[i]
+		f.position.x -= spd * delta
+		if f.position.x < -FieldScript.VORTEX_PULL_R - 40.0:
+			f.queue_free()
+			fields.remove_at(i)
 
 
 ## Ekrandaki etkileşimli nesne sayısı (odun, engel, fener, güçlendirici, kor yumağı).
@@ -4529,7 +4551,7 @@ func _end_segment() -> void:
 		"moving", "zigzag":
 			if seg_seen > 0:
 				_popup(fire.position + Vector2(-110, -160), tr("Temiz geçiş: %d/%d") % [seg_good, seg_seen], Color(0.9, 0.85, 1.0))
-		"icefall", "moths", "rainband", "wind":
+		"icefall", "moths", "rainband", "wind", "vortex", "blooms":
 			bonus += 30
 			_popup(fire.position + Vector2(-90, -160), tr("Atlattın! +%d") % 30, Color(0.8, 0.9, 1.0))
 	seg_kind = ""
@@ -4539,7 +4561,7 @@ func _update_segment(delta: float) -> void:
 	if segments == null:
 		return
 	# Halka ve geçitte kor tozu dizisi yok: ekran sade, hedef net
-	if seg_kind == "rings" or seg_kind == "gates" or seg_kind == "moving" or seg_kind == "zigzag":
+	if seg_kind in ["rings", "gates", "moving", "zigzag", "blooms", "vortex"]:
 		ember_timer = maxf(ember_timer, 0.5)
 	# Üretim: bölüm sürerken (son 1.5 sn hariç, ekran temiz kapansın)
 	if pace_phase == 1 and _seg_open() and state == State.PLAYING:
@@ -4974,6 +4996,14 @@ func _sun_blast() -> void:
 		h.queue_free()
 		hazards.remove_at(i)
 		cleared += 1
+	for i in range(fields.size() - 1, -1, -1):
+		var f := fields[i]
+		if f.kind != FieldScript.Kind.VORTEX or f.position.x > view.x + FieldScript.VORTEX_PULL_R:
+			continue
+		_burst(f.position, Color(1.0, 0.85, 0.4), 20, 300.0)
+		f.queue_free()
+		fields.remove_at(i)
+		cleared += 1
 	cleared += boss_fx.clear_shots()
 	temp = minf(temp + temp_max * 0.12, temp_max)
 	ground_iframe = maxf(ground_iframe, 1.0)
@@ -5057,4 +5087,86 @@ func _spawn_new_segment() -> float:
 		"orbs":
 			embers.add_orb(Vector2(view.x + 60.0, randf_range(320.0, ground_y - 260.0)))
 			return 1.6
+		"blooms":
+			# Zemine yakın kor çiçekleri: alçalmayı ödüllendirir
+			_add_field(FieldScript.Kind.BLOOM, Vector2(view.x + 60.0, ground_y - 55.0))
+			return lerpf(440.0, 520.0, d) / spd
+		"vortex":
+			var vy := randf_range(380.0, ground_y - 320.0)
+			_add_field(FieldScript.Kind.VORTEX, Vector2(view.x + FieldScript.VORTEX_PULL_R, vy))
+			# Girdabın kenarından geçen yaya kor tozu: güvenli yolu gösterir
+			var side := -1.0 if vy > view.y * 0.5 else 1.0
+			embers.add_line(Vector2(view.x + FieldScript.VORTEX_PULL_R - 120.0, vy + side * (FieldScript.VORTEX_PULL_R - 30.0)), 6, 48.0, 0, 0.0, false)
+			return lerpf(2.4, 1.9, d)
 	return 99.0
+
+
+func _add_field(kind: int, pos: Vector2) -> void:
+	var f: Node2D = FieldScript.new()
+	f.kind = kind
+	f.position = pos
+	hazard_layer.add_child(f)
+	fields.append(f)
+
+
+func _clear_fields() -> void:
+	for f in fields:
+		f.queue_free()
+	fields.clear()
+
+
+## Kor çiçeği ve kül girdabı etkileşimi (gerçek çarpışma + ödül/ceza)
+func _update_fields(delta: float) -> void:
+	var fp := fire.position
+	for f in fields:
+		if f.kind == FieldScript.Kind.BLOOM:
+			if f.used or fp.distance_to(f.position) > FieldScript.BLOOM_R:
+				continue
+			f.pop()
+			temp = minf(temp_max, temp + BLOOM_HEAT)
+			bonus += 20
+			vel.y = minf(vel.y, -BLOOM_LAUNCH)
+			stats["blooms"] = int(stats.get("blooms", 0)) + 1
+			fire.kick(-4.0)
+			_burst(f.position, Color(1.0, 0.7, 0.3), 20, 280.0)
+			_popup(fp + Vector2(-40, -120), "+%d°" % int(BLOOM_HEAT), Color(1.0, 0.8, 0.4))
+			sfx.play("pickup", -2.0)
+			combo = combo + 1 if combo_timer > 0.0 else 1
+			combo_timer = 2.4 + (0.4 if skin == 4 else 0.0) + RunCards.mult(cards, "combo")
+			best_combo = maxi(best_combo, combo)
+			if combo >= 2:
+				sfx.play_combo(combo)
+		else:
+			if dash_t > 0.0 or gate_iframe > 0.0:
+				continue
+			vel += f.pull_at(fp) * delta
+			if f.hit_cd <= 0.0 and fp.distance_to(f.position) < FieldScript.VORTEX_CORE_R + 18.0:
+				f.hit_cd = 0.8
+				temp -= VORTEX_HIT
+				_hurt("vortex")
+				world_hit = true
+				# Merkezden dışarı it
+				var out := (fp - f.position).normalized()
+				if out == Vector2.ZERO:
+					out = Vector2.UP
+				vel = out * 520.0
+				shake = 0.3
+				hud.flash = 1.0
+				_popup(fp, "-%d°" % int(VORTEX_HIT), Color(0.8, 0.7, 1.0))
+				_burst(fp, Color(0.5, 0.45, 0.55, 0.9), 16, 220.0)
+				sfx.play("hiss", -4.0)
+
+
+## Test oyuncusu için: önündeki çiçeğe in, girdabın kenarından geç
+func _field_target_y() -> float:
+	for f in fields:
+		var dx: float = f.position.x - fire.position.x
+		if dx < -40.0 or dx > 420.0:
+			continue
+		if f.kind == FieldScript.Kind.BLOOM:
+			if not f.used:
+				return f.position.y - 10.0
+		else:
+			var up: bool = f.position.y > view.y * 0.5
+			return f.position.y + (-1.0 if up else 1.0) * (FieldScript.VORTEX_PULL_R - 20.0)
+	return -1.0

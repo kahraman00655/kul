@@ -844,4 +844,7 @@ const DICT := {
 	"Kalp: %d/%d": "Corazones: %d/%d",
 	"Yeni kalp: %s": "Próximo corazón: %s",
 	"Bölümde sönünce 1 kalp gider. Kalpler zamanla kendiliğinden dolar.": "Si te apagas en un nivel, pierdes 1 corazón. Los corazones se recargan con el tiempo.",
+	"Kor çiçekleri!\nYere yakın uç, çiçeğe değ: ısıtır ve seni fırlatır": "¡Flores de brasa!\nVuela bajo y toca una flor: te calienta y te impulsa hacia arriba",
+	"Kül girdabı!\nSeni içine çeker, merkezine değme. Atılırsan etkilenmezsin": "¡Remolino de ceniza!\nTe atrae. No toques el centro. Al embestir eres inmune",
+	"Kül girdabı ısını çaldı. İpucu: girdabın kenarından geç, yaklaşınca sağa atıl.": "El remolino de ceniza te robó el calor. Consejo: pasa por su borde y embiste a la derecha cuando esté cerca.",
 }

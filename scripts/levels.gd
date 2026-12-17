@@ -14,10 +14,10 @@ const SHARDS := 3         # her bölümde saklı hatıra sayısı
 ## Böylece her dünya iki yeni şey getirir; sonraki dünyalar bunları yeni birleşimlerle sınar.
 const NEW_AT := {
 	1: "lanterns", 2: "gates", 3: "fireflies",
-	5: "wind", 6: "updraft",
+	5: "wind", 6: "updraft", 8: "blooms",
 	11: "moving", 13: "zigzag",
 	15: "rainband", 17: "moths",
-	20: "icefall", 23: "orbs",
+	20: "icefall", 23: "orbs", 26: "vortex",
 }
 
 const WORLDS := [
@@ -43,7 +43,7 @@ const WORLDS := [
 	], "outro": "Hanın duvarında küçük bir alev resmi vardı. Senden önceki kıvılcım burada da durmuş.",
 	#   2-1 yeni biyom: rüzgâr  2-2 gizli rota: sıcak hava seni tepedeki altın rotaya taşır
 	#   2-3 karışık: fener + geçit  2-4 zor: fırtına, hiç hasar alma  2-5 final: bekçi ve özel ödül
-	"segs": [["wind", "rings"], ["updraft"], ["lanterns", "gates"], ["storm", "wind"], ["updraft", "gates"]],
+	"segs": [["wind", "rings"], ["updraft"], ["lanterns", "gates"], ["blooms", "wind"], ["updraft", "gates"]],
 	"len": [310, 340, 360, 390, 360],
 	"goal3": [{"kind": "hits", "n": 1}, {"kind": "collect", "n": 32}, {"kind": "flow", "n": 12}, {"kind": "nohit", "n": 0}, {"kind": "hits", "n": 1}]},
 	{"intro": [
@@ -53,7 +53,7 @@ const WORLDS := [
 		"Kum fırtınası! Önünü zor görüyorsun, dikkatli ol.",
 		"Çölün bekçisi Kum Solucanı uyandı. 12 saniye dayan.",
 	], "outro": "Bir taşa oyulmuş resim buldun: bir kıvılcım büyük bir ocağa giriyor ve gökte güneş doğuyor.",
-	"segs": [["updraft", "rings"], ["moving"], ["rings", "moving"], ["zigzag", "storm"], ["moving", "zigzag"]],
+	"segs": [["updraft", "rings"], ["moving"], ["rings", "moving"], ["zigzag", "blooms"], ["moving", "zigzag"]],
 	"len": [320, 350, 380, 400, 360]},
 	{"intro": [
 		"Bataklığa geldin. Yağmur seni hızla söndürür, altında oyalanma.",
@@ -80,7 +80,7 @@ const WORLDS := [
 		"Yol daralıyor ve Soğuk arkanda. Durma!",
 		"Harabenin bekçisi Taş Bekçi tapınağın kapısında. 12 saniye dayan.",
 	], "outro": "Tapınağın duvarında yüzlerce küçük alev çizilmiş. Her biri ayrı bir Uzun Gece. Hepsinin yolu aynı yerde bitiyor: Güneş Ocağı.",
-	"segs": [["lanterns", "icefall"], ["moths", "moving"], ["orbs", "zigzag"], ["chase", "rainband", "icefall"], ["moving", "moths"]],
+	"segs": [["lanterns", "icefall"], ["vortex", "moving"], ["orbs", "zigzag"], ["chase", "rainband", "icefall"], ["moving", "moths"]],
 	"len": [360, 390, 420, 440, 400]},
 	{"intro": [
 		"Toprak ısınmaya başladı. Güneş Ocağı artık çok yakın.",
@@ -89,7 +89,7 @@ const WORLDS := [
 		"Soğuk son kez karşına çıktı. Ondan kaç!",
 		"Ayaz, Güneş Ocağı'nın önünde seni bekliyor. Güneş parçalarıyla onu yen!",
 	], "outro": "",
-	"segs": [["wind", "moving", "icefall"], ["zigzag", "moths", "lanterns"], ["rainband", "updraft", "orbs"], ["chase", "icefall", "zigzag"], ["moving", "rings", "moths", "icefall"]],
+	"segs": [["wind", "moving", "icefall"], ["zigzag", "moths", "lanterns"], ["rainband", "vortex", "orbs"], ["chase", "icefall", "zigzag"], ["moving", "rings", "moths", "icefall"]],
 	"len": [390, 420, 440, 470, 460]},
 ]
 
