@@ -836,6 +836,9 @@ const EN := {
 	"Yağmur yine bastırdı ve geçitler kayıyor. Kuru boşlukları kolla.": "The rain is back and the gates are sliding. Watch for dry gaps.",
 	"Harabede güveler uçuşuyor, taş kapılar kayıyor. Zamanlamana dikkat et.": "Moths flutter in the ruins and stone gates slide. Mind your timing.",
 	"Tapınağın derinliğinde kor yumakları patlıyor. Hepsini kap, sonra zikzak geçitten geç.": "Ember orbs burst deep in the temple. Grab them all, then weave through the zigzag gates.",
+	"Bölüm %s tamam!": "Level %s cleared!",
+	"Sıradaki: Bölüm %s": "Next: Level %s",
+	"En fazla 1 hasar al": "Take 1 hit at most",
 }
 
 

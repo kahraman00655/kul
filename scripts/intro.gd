@@ -72,7 +72,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	_last_tap = now
 	# Sağ üst köşe: tamamen atla
-	if p.x > size.x - 170.0 and p.y < 150.0:
+	if p.x > size.x - 260.0 and p.y < 150.0:
 		_finish()
 		return
 	# İlk dokunuş yazıyı hemen gösterir, ikincisi sonraki sahneye geçer
@@ -185,7 +185,7 @@ func _draw_top(c: CanvasItem) -> void:
 		Cine.grad(c, Rect2(0, h - 420.0, w, 200.0), Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.55 * ta))
 		c.draw_rect(Rect2(0, h - 220.0, w, 220.0), Color(0, 0, 0, 0.55 * ta))
 		Cine.story_text(c, _texts[si], w, h - 250.0, 33, ta)
-	draw_string_safe(c, Vector2(w - 150.0, 62.0), tr("Atla") + "  ›", HORIZONTAL_ALIGNMENT_RIGHT, 120.0, 26, Color(1, 1, 1, 0.55))
+	draw_string_safe(c, Vector2(w - 250.0, 62.0), tr("Atla") + "  ›", HORIZONTAL_ALIGNMENT_RIGHT, 220.0, 26, Color(1, 1, 1, 0.55))
 	if si < 5 and lt > 2.5:
 		draw_string_safe(c, Vector2(0, h - 34.0), tr("Dokun: devam"), HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(1, 1, 1, 0.3 + 0.15 * sin(_t * 3.0)))
 

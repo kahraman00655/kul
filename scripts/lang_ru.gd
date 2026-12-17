@@ -834,4 +834,7 @@ const DICT := {
 	"Yağmur yine bastırdı ve geçitler kayıyor. Kuru boşlukları kolla.": "Снова дождь, а ворота движутся. Ищи сухие промежутки.",
 	"Harabede güveler uçuşuyor, taş kapılar kayıyor. Zamanlamana dikkat et.": "В руинах порхают мотыльки, каменные ворота движутся. Следи за моментом.",
 	"Tapınağın derinliğinde kor yumakları patlıyor. Hepsini kap, sonra zikzak geçitten geç.": "В глубине храма лопаются шары углей. Собери их и пройди зигзаг.",
+	"Bölüm %s tamam!": "Уровень %s пройден!",
+	"Sıradaki: Bölüm %s": "Далее: уровень %s",
+	"En fazla 1 hasar al": "Не больше 1 удара",
 }

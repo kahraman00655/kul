@@ -834,4 +834,7 @@ const DICT := {
 	"Yağmur yine bastırdı ve geçitler kayıyor. Kuru boşlukları kolla.": "Der Regen ist zurück und die Tore gleiten. Achte auf trockene Lücken.",
 	"Harabede güveler uçuşuyor, taş kapılar kayıyor. Zamanlamana dikkat et.": "Motten flattern in den Ruinen, Steintore gleiten. Achte aufs Timing.",
 	"Tapınağın derinliğinde kor yumakları patlıyor. Hepsini kap, sonra zikzak geçitten geç.": "Tief im Tempel platzen Glutkugeln. Schnapp sie alle, dann durch die Zickzack-Tore.",
+	"Bölüm %s tamam!": "Level %s geschafft!",
+	"Sıradaki: Bölüm %s": "Weiter: Level %s",
+	"En fazla 1 hasar al": "Höchstens 1 Treffer",
 }

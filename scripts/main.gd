@@ -45,7 +45,7 @@ const PACE_HAZARD := [0.45, 1.3, 0.0]     # engel sayacının akış hızı
 ## Halkalar (nişan al, geç), geçit (boşluktan geç, dal), fırtına (engel yağmuru), kovalamaca.
 const SegmentsScript := preload("res://scripts/segments.gd")
 const Levels := preload("res://scripts/levels.gd")
-const LevelEndScript := preload("res://scripts/levelend.gd")
+const LevelToastScript := preload("res://scripts/level_toast.gd")
 const SEG_KINDS := ["rings", "gates", "storm", "chase", "lanterns"]
 const RING_HEAT := 6.0
 const RING_SCORE := 12
@@ -315,6 +315,8 @@ var level_w := 0
 var level_len := 500.0
 var level_info: Dictionary = {}
 var level_seg_i := 0
+var level_seg_a1 := 0.0     # bölüm olaylarının bittiği mesafe (son düzlük ya da Bekçi'den önce)
+var level_seg_open := false
 var level_hits := 0
 var level_embers := 0       # bölümde toplanan kor tozu
 var level_chain := 0        # bölümdeki en uzun kor tozu zinciri
@@ -327,6 +329,10 @@ const FinishScript := preload("res://scripts/finishline.gd")
 var level_shards := 0
 var level_shard_next := 0
 var level_end_ui: Control = null
+var level_adv_t := 0.0
+const LEVEL_ADV_T := 2.6
+const LV_MOTHS := 17
+const LV_WIND := 5        # macerada güveler bu bölümde tanıtılır, öncesinde çıkmaz
 var seg_lit0 := 0
 var seg_kind := ""
 var seg_flip := false      # zikzak geçitte sıradaki boşluk üstte mi
@@ -848,6 +854,7 @@ func _on_theme_changed(theme_name: String) -> void:
 
 func _enter_ready() -> void:
 	level_mode = false
+	level_adv_t = 0.0
 	_clear_finish_gate()
 	_close_level_end()
 	state = State.READY
@@ -1051,12 +1058,13 @@ func _update_boss(delta: float) -> void:
 	var lead := BOSS_LEN * speed / PX_PER_METER + 5.0
 	if meters < boss_next - lead:
 		return
-	if meters >= boss_next:
+	if meters >= boss_next and not level_mode:
 		boss_next += 300.0
 		return
 	if chase_t > 0.0 or chase_warn > 0.0 or bev_t > 0.0:
 		return
-	boss_next += 300.0
+	# Macerada her bölümde tek Bekçi: bitişte ikincisi doğmasın
+	boss_next = 1.0e9 if level_mode else boss_next + 300.0
 	boss_t = BOSS_LEN
 	boss_wood_t = 0.5
 	var nm: String = BOSS_NAMES[clampi(w_idx, 0, 6)]
@@ -1376,6 +1384,8 @@ func _start() -> void:
 	level_mode = pending_level >= 0 and not daily_run and not finale_test
 	if level_mode:
 		_setup_level(pending_level)
+		# Bölümün kendi 3. yıldız hedefi var: serbest uçuş görevi araya girmesin
+		run_goal = {}
 	pending_level = -1
 	# Rekor yolu yalnızca baştan başlayan normal turlarda kaydedilir (arkadaşa kod olarak gider)
 	ghost_rec = start_m == 0.0 and not endless and not daily_run and not finale_test and not level_mode
@@ -1385,7 +1395,7 @@ func _start() -> void:
 	fghost.visible = ghost_rec and fghost.best.size() > 20
 	friend_beaten = false
 	# Kart haftası: tura rastgele bir kor kartıyla başla
-	if ProgressScript.wk("start_card") > 1.0 and not finale_test:
+	if ProgressScript.wk("start_card") > 1.0 and not finale_test and not level_mode:
 		var first: Array = RunCards.roll(cards)
 		if not first.is_empty():
 			var cd: Dictionary = RunCards.CARDS[first[0]]
@@ -1416,10 +1426,10 @@ func _start() -> void:
 
 
 ## Hasarın kaynağını kaydet: ısı biterse ölüm ekranı neden söndüğünü söyler
-func _hurt(src: String) -> void:
+func _hurt(src: String, count := true) -> void:
 	last_hit = src
 	last_hit_t = 0.0
-	if level_mode:
+	if level_mode and count:
 		level_hits += 1
 
 
@@ -1534,7 +1544,7 @@ func _finalize_run() -> void:
 	revive_box.hide()
 	dead_time = minf(dead_time, 0.3)
 	var score := _score()
-	var new_best := score > best
+	var new_best := score > best and not level_mode
 	stats["meters"] = int(meters - start_m) if level_mode else int(meters)
 	stats["combo"] = best_combo
 	stats["score"] = score
@@ -1599,7 +1609,7 @@ func _finalize_run() -> void:
 		else:
 			others.append(l)
 	rewards.append_array(others)
-	var gap := run_start_best_m - int(meters)
+	var gap := (run_start_best_m - int(meters)) if not level_mode else 0
 	var rec_text := ""
 	var rec_col := Color(1.0, 0.9, 0.78, 0.85)
 	if new_best and score > 0:
@@ -1609,6 +1619,8 @@ func _finalize_run() -> void:
 	elif gap > 0 and gap <= 120 and death_cause != "quit":
 		rec_text = tr("Rekora %d m kaldı!") % gap
 		rec_col = Color(1.0, 0.72, 0.4)
+	elif level_mode:
+		rec_text = tr("Bölüm %s") % Levels.title(level_g)
 	else:
 		rec_text = tr("En iyi: %d m") % progress.best_m
 	var goal := progress.next_goal(score)
@@ -2071,7 +2083,7 @@ func _update_atmosphere(delta: float) -> void:
 	for k: String in ["shield", "magnet", "slow"]:
 		if float(pw_time[k]) > 0.0 and state == State.PLAYING:
 			parts.append("%s %d" % [{"shield": tr("Koruma"), "magnet": tr("Mıknatıs"), "slow": tr("Yavaş")}[k], int(ceilf(pw_time[k]))])
-	if meters >= FINAL_M - 600.0 and state == State.PLAYING:
+	if meters >= FINAL_M - 600.0 and state == State.PLAYING and not level_mode:
 		parts.append(tr("Güneş Ocağı'na %d m") % int(FINAL_M - meters))
 	if night_event != "" and state == State.PLAYING:
 		parts.append(tr(NIGHT_EVENTS[night_event]["name"]))
@@ -2246,6 +2258,8 @@ func _set_paused(on: bool) -> void:
 	crashlog.note("duraklat" if on else "devam et")
 	paused = on
 	pressing = false
+	# Duraklatınca dünya donar: güveler, sarkıtlar, odunlar yerinde kalır
+	world.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 	pause_box.visible = on
 	pause_btn.visible = not on and state == State.PLAYING
 
@@ -2272,7 +2286,7 @@ func _tutorial(key: String, text: String) -> void:
 	_show_banner(text)
 
 
-func _show_banner(text: String) -> void:
+func _show_banner(text: String, important := false) -> void:
 	# Aynı anda tek yazı: biri ekrandayken yenisi sıraya girer (en yenisi kalır)
 	var now := Time.get_ticks_msec() / 1000.0
 	# Dünya/bölüm kartı ekrandayken yazı üstüne binmesin: kart bitene kadar bekle
@@ -2280,7 +2294,7 @@ func _show_banner(text: String) -> void:
 		var left: float = maxf(float(world_card._dur) - float(world_card._t), 0.0) + 0.1
 		_banner_until = maxf(_banner_until, now + left)
 	# Ekranda tek yazı: bir yazıdan sonra 4 sn boyunca yenisi gösterilmez (sıraya girmez, düşer)
-	if now < _banner_until + 4.0 and now >= _banner_until and banner_label.text != text:
+	if not important and now < _banner_until + 4.0 and now >= _banner_until and banner_label.text != text:
 		return
 	if now < _banner_until and banner_label.text != text:
 		if _banner_next == "":
@@ -2288,7 +2302,7 @@ func _show_banner(text: String) -> void:
 				var nx := _banner_next
 				_banner_next = ""
 				if nx != "" and state == State.PLAYING:
-					_show_banner(nx))
+					_show_banner(nx, true))
 		_banner_next = text
 		return
 	_banner_until = now + 2.6
@@ -2368,6 +2382,12 @@ func _revive() -> void:
 		h.queue_free()
 	hazards.clear()
 	hazard_timer = 3.0
+	# Devam edince ekrandaki kayalar ve halkalar da temizlenir (güneş parçaları kalır)
+	if segments != null:
+		segments.pillars.clear()
+		segments.rings.clear()
+		segments.queue_redraw()
+	gate_iframe = 1.0
 	state = State.PLAYING
 	fire.reset()
 	fire.set_skin(skin)
@@ -2473,7 +2493,10 @@ func _on_press() -> void:
 		State.PLAYING:
 			_tap()
 		State.DEAD:
-			if awaiting_revive:
+			if level_adv_t > 0.0:
+				if dead_time > 0.6:
+					_advance_level()
+			elif awaiting_revive:
 				if dead_time > 0.8 and not services.is_busy():
 					_finalize_run()
 			elif dead_time > 0.8:
@@ -2614,7 +2637,7 @@ func _autoplay_step() -> void:
 				var rname := "result_f.png" if finale_test else ("result_tab.png" if OS.get_cmdline_user_args().has("--tab") else "result.png")
 				img.save_png("user://shots/" + rname)
 				print("SHOT ", rname)
-			if dead_time > 1.0 and not awaiting_revive:
+			if dead_time > 1.0 and not awaiting_revive and level_adv_t <= 0.0:
 				_autoplay_runs += 1
 				print("AUTOPLAY run over: score=%d meters=%d theme=%s" % [_score(), int(meters), backdrop.current_name()])
 				_on_press()
@@ -2665,13 +2688,21 @@ func _process(delta: float) -> void:
 					_update_tutorial(delta)
 		State.DEAD:
 			dead_time += delta
-			if awaiting_revive and not services.is_busy():
-				revive_timer -= delta
-				revive_label.text = tr("Devam etmek ister misin? %d") % int(ceilf(revive_timer))
-				revive_bar.value = maxf(revive_timer, 0.0)
-				if revive_timer <= 0.0:
-					_finalize_run()
-			_scroll(delta, speed * maxf(0.0, 1.0 - dead_time * 1.5))
+			if level_adv_t > 0.0:
+				# Bölüm bitti: alev süzülerek uçmaya devam eder, kart kapanınca sıradaki bölüm
+				level_adv_t -= delta
+				_scroll(delta, speed * 0.45)
+				fire.position.y = lerpf(fire.position.y, view.y * 0.46 + sin(dead_time * 2.4) * 18.0, minf(1.0, delta * 2.5))
+				if level_adv_t <= 0.0:
+					_advance_level()
+			else:
+				if awaiting_revive and not services.is_busy():
+					revive_timer -= delta
+					revive_label.text = tr("Devam etmek ister misin? %d") % int(ceilf(revive_timer))
+					revive_bar.value = maxf(revive_timer, 0.0)
+					if revive_timer <= 0.0:
+						_finalize_run()
+				_scroll(delta, speed * maxf(0.0, 1.0 - dead_time * 1.5))
 
 	if result_panel.visible and result_panel.size.y > result_panel.get_combined_minimum_size().y + 1.0:
 		_fit_result_panel()
@@ -2743,7 +2774,9 @@ func _update_play(delta: float) -> void:
 	dive_cd = maxf(0.0, dive_cd - delta)
 	dive_t = maxf(0.0, dive_t - delta)
 	gate_iframe = maxf(0.0, gate_iframe - delta)
-	if not dash_announced and meters > 70.0:
+	if not dash_announced and level_mode and level_g > 3:
+		dash_announced = true   # hamle ilk bölümlerde öğretildi, her bölüm başında tekrar etmez
+	if not dash_announced and meters - start_m > 70.0:
 		dash_announced = true
 		_show_banner(tr("Yeni hamle: sağa hızlı kaydır, atıl!\nIsı harcar, kısa süre buzdan etkilenmezsin"))
 	if fever_t > 0.0:
@@ -2782,7 +2815,9 @@ func _update_play(delta: float) -> void:
 			HazardScript.Kind.RAIN:
 				in_rain = true
 				if last_hit_t > 1.0:
-					_hurt("rain")
+					# Bir yağmur bandı yıldız hedefinde tek hasar sayılır
+					_hurt("rain", not h.has_meta("hurt"))
+					h.set_meta("hurt", true)
 			HazardScript.Kind.LEDGE:
 				# Dikenli dala çarpınca geri seker
 				if h.used:
@@ -2980,7 +3015,7 @@ func _update_play(delta: float) -> void:
 	_update_ghosts(delta)
 	if aura.update_stage(meters - start_m):
 		_on_aura_up()
-	var rev := revents.update(delta, meters, finale_test or trial.active or chase_t > 0.0 or bev_name != "" or spirit != null or meters > FINAL_M - 250.0)
+	var rev := revents.update(delta, meters, level_mode or finale_test or trial.active or chase_t > 0.0 or bev_name != "" or spirit != null or meters > FINAL_M - 250.0)
 	if rev != "":
 		_start_random_event(rev)
 	_update_run_goal()
@@ -3033,6 +3068,9 @@ func _show_upgrade_gain() -> void:
 
 ## Tempo: sakin (az engel) -> yoğun (sık engel) -> ödül (engel yok, altın rota)
 func _update_pace(delta: float) -> void:
+	if level_mode:
+		_update_level_pace(delta)
+		return
 	if meters - start_m < HAZARD_START_M + 10.0 or boss_t > 0.0 or trial.active or chase_t > 0.0 or finale_test:
 		return
 	pace_t += delta
@@ -3046,6 +3084,38 @@ func _update_pace(delta: float) -> void:
 		_begin_segment()
 	elif pace_phase == 2:
 		_spawn_gold_route()
+
+
+## Macera bölümü: bölümün kendi olay listesi yola eşit dilimlerle yayılır, her olay
+## sırası gelince bir kez çalar. Aralarda kısa sakin nefes; serbest uçuşun dönen döngüsü yok.
+func _update_level_pace(delta: float) -> void:
+	pace_t += delta
+	var lst: Array = level_info["segs"]
+	var n := maxi(1, lst.size())
+	var a0 := HAZARD_START_M + 6.0
+	var slice := maxf(20.0, (level_seg_a1 - a0) / float(n))
+	var x := (meters - start_m - a0) / slice
+	var k := int(floorf(x))
+	var f := x - float(k)
+	var want := x >= 0.0 and k < n and f >= 0.06 and f < 0.9 and boss_t <= 0.0 and not trial.active and not finale_test
+	if pace_phase == 1:
+		level_seg_open = f < 0.8 and want
+		if not want:
+			_end_segment()
+			pace_phase = 0
+			pace_t = 0.0
+	elif want and level_seg_i <= k and f < 0.6:
+		level_seg_i = k
+		pace_phase = 1
+		pace_t = 0.0
+		level_seg_open = true
+		_begin_segment()
+
+
+func _seg_open() -> bool:
+	if level_mode:
+		return level_seg_open
+	return pace_t < float(PACE_LEN[1]) - 1.5
 
 
 func _pace_hazard() -> float:
@@ -3377,7 +3447,8 @@ func _check_near_miss(h: HazardScript) -> void:
 
 ## Genel esinti: ara sıra tüm ekranda rüzgâr eser, ateşi aşağı bastırır ya da yukarı iter
 func _update_gust(delta: float) -> Vector2:
-	if meters < GUST_START_M:
+	# Macerada esinti, rüzgâr bölümüyle tanıtıldıktan sonra gelir
+	if meters < GUST_START_M or (level_mode and level_g < LV_WIND):
 		gust.strength = 0.0
 		return Vector2.ZERO
 	if gust_time <= 0.0:
@@ -3481,7 +3552,7 @@ func _spawn_hazard(delta: float) -> void:
 		if not icicle_announced:
 			icicle_announced = true
 			_show_banner(tr("Düşen taş! İşaretin altından çekil") if h.stone else tr("Buz sarkıtı! İşaretin altından çekil"))
-	elif meters > MOTH_START_M and randf() < 0.22 + prog * 0.13:
+	elif meters > MOTH_START_M and (not level_mode or level_g >= LV_MOTHS) and randf() < 0.22 + prog * 0.13:
 		h.setup_moth(randf_range(280.0, ground_y - 160.0))
 		h.target_y = fire.position.y
 		if not moth_announced:
@@ -3608,7 +3679,7 @@ func _update_beacons(delta: float) -> void:
 	light_chain_t -= delta
 	if light_chain_t <= 0.0:
 		light_chain = 0
-	if meters > BEACON_START_M and pace_phase != 1 and boss_t <= 0.0:
+	if meters > BEACON_START_M and pace_phase != 1 and boss_t <= 0.0 and not level_mode:
 		beacon_timer -= delta
 		if beacon_timer <= 0.0 and _screen_busy() >= 2:
 			beacon_timer = 1.0
@@ -3708,7 +3779,7 @@ func _update_run_goal() -> void:
 		Analytics.event(Analytics.TASK_COMPLETE, {"kind": "run_goal", "stat": str(run_goal.get("stat", ""))})
 		progress.kor += RUN_GOAL_KOR
 		progress.kor_lifetime += RUN_GOAL_KOR
-		_goal_toast(tr("Görev tamamlandı!"), tr(run_goal["name"]) + "   +%d Kor" % RUN_GOAL_KOR)
+		_goal_toast(tr("Görev tamamlandı!"), tr(run_goal["name"]) + "   " + tr("+%d Kor") % RUN_GOAL_KOR)
 		_burst(fire.position, Color(1.0, 0.85, 0.4, 1.0), 30, 300.0)
 		sfx.play("chime", -2.0, 0.0)
 		_vibrate(40)
@@ -3790,7 +3861,7 @@ func _newbie_mult() -> float:
 func _update_biome_event(delta: float) -> void:
 	event_overlay.size = view
 	if bev_name == "":
-		if bev_at > 0.0 and meters >= bev_at and chase_t <= 0.0 and backdrop.theme_index != backdrop.FINAL_THEME:
+		if bev_at > 0.0 and meters >= bev_at and chase_t <= 0.0 and not (level_mode and (pace_phase == 1 or boss_t > 0.0)) and backdrop.theme_index != backdrop.FINAL_THEME:
 			bev_at = -1.0
 			_start_biome_event()
 		return
@@ -3942,7 +4013,8 @@ func _end_biome_event() -> void:
 
 
 func _update_split(delta: float) -> void:
-	if meters < SPLIT_START_M or chase_t > 0.0:
+	# Dikenli dal yalnızca serbest uçuşta: bölümlerin her biri kendi olaylarıyla gelir
+	if level_mode or meters < SPLIT_START_M or chase_t > 0.0:
 		return
 	split_timer -= delta
 	if split_timer > 0.0:
@@ -4242,26 +4314,26 @@ func _begin_segment() -> void:
 	crashlog.note("bölüm " + seg_kind)
 	match seg_kind:
 		"rings":
-			_show_banner(tr("Sönmüş ocakların sıcaklığı!\nHalkaların ortasından geç, ısın"))
+			_show_banner(tr("Sönmüş ocakların sıcaklığı!\nHalkaların ortasından geç, ısın"), true)
 		"gates":
 			if not dive_told:
 				dive_told = true
-				_show_banner(tr("Dar geçit!\nBoşluktan geç. Aşağı hızlı kaydır: dalış"))
+				_show_banner(tr("Dar geçit!\nBoşluktan geç. Aşağı hızlı kaydır: dalış"), true)
 			else:
-				_show_banner(tr("Dar geçit!\nParlayan boşluktan geç"))
+				_show_banner(tr("Dar geçit!\nParlayan boşluktan geç"), true)
 		"storm":
-			_show_banner(tr("Fırtına!\nEngeller sıklaşıyor, dayan"))
+			_show_banner(tr("Fırtına!\nEngeller sıklaşıyor, dayan"), true)
 		"chase":
 			chase_timer = 0.0
 		"lanterns":
 			seg_lit0 = int(stats["lit"])
-			_show_banner(tr("Fenerleri yak!\nDeğdiğin her şey tutuşur, art arda yakarsan zincir"))
+			_show_banner(tr("Fenerleri yak!\nDeğdiğin her şey tutuşur, art arda yakarsan zincir"), true)
 			lantern_announced = true
 		_:
 			var txt: String = SEG_BANNERS.get(seg_kind, "")
 			if txt != "":
 				var fresh := level_mode and str(level_info.get("new", "")) == seg_kind
-				_show_banner((tr("YENİ!") + " " if fresh else "") + tr(txt))
+				_show_banner((tr("YENİ!") + " " if fresh else "") + tr(txt), true)
 	seg_flip = false
 	sfx.play("world", -10.0, 0.1)
 
@@ -4299,7 +4371,7 @@ func _update_segment(delta: float) -> void:
 	if seg_kind == "rings" or seg_kind == "gates" or seg_kind == "moving" or seg_kind == "zigzag":
 		ember_timer = maxf(ember_timer, 0.5)
 	# Üretim: bölüm sürerken (son 1.5 sn hariç, ekran temiz kapansın)
-	if pace_phase == 1 and pace_t < float(PACE_LEN[1]) - 1.5 and state == State.PLAYING:
+	if pace_phase == 1 and _seg_open() and state == State.PLAYING:
 		seg_spawn -= delta
 		if seg_spawn <= 0.0:
 			match seg_kind:
@@ -4493,13 +4565,18 @@ func _setup_level(g: int) -> void:
 		next_camp_m += CAMP_EVERY_M
 	speed = (SPEED_START + (SPEED_MAX - SPEED_START) * pow(_diff(), 0.8)) * ProgressScript.wk("speed")
 	backdrop.update_meters(level_w * backdrop.THEME_LENGTH + 150.0)
-	boss_next = start_m + level_len * 0.5 if level_info["boss"] else 1.0e9
+	# Bekçi bölümün sonlarına doğru: önce bölümün olayları, sonra Bekçi, sonra bitiş
+	boss_next = start_m + level_len * 0.72 if level_info["boss"] else 1.0e9
+	level_seg_a1 = level_len * FINAL_AT
+	if level_info["boss"]:
+		level_seg_a1 = minf(level_seg_a1, level_len * 0.72 - (BOSS_LEN * speed / PX_PER_METER + 5.0) - 8.0)
+	level_seg_open = false
 	bev_at = start_m + level_len * 0.6 if int(level_info["index"]) == 2 else -1.0
 	chase_timer = 1.0e9
 	spirit_at = -1.0
 	_world_card_args = []
 	var wname := tr(str(backdrop.current()["name"])).to_upper()
-	var goal := tr("Hedef: sona ulaş · 3 güneş parçası · %s") % _goal3_text().to_lower()
+	var goal := tr("Hedef: sona ulaş · 3 güneş parçası · %s") % _goal3_text()
 	world_card.show_world(wname, tr("Bölüm %s") % Levels.title(g), goal, WORLD_COLS[clampi(level_w, 0, 6)], tr(str(level_info["intro"])))
 	crashlog.note("bölüm " + Levels.title(g))
 
@@ -4514,7 +4591,7 @@ func _goal3_text() -> String:
 			return tr("%d'lik akış zinciri yap") % n
 		"nohit":
 			return tr("Hiç hasar alma")
-	return tr("Hasarsız")
+	return tr("En fazla 1 hasar al")
 
 
 func _goal3_done() -> bool:
@@ -4538,7 +4615,7 @@ func _goal3_result() -> String:
 			return tr("En uzun akış %d/%d") % [mini(level_chain, n), n]
 		"nohit":
 			return tr("Hiç hasar alma") if level_hits == 0 else tr("Hasar: %d") % level_hits
-	return tr("Hasarsız") if level_hits <= 1 else tr("Hasar: %d (en fazla 1)") % level_hits
+	return tr("En fazla 1 hasar al") if level_hits <= 1 else tr("Hasar: %d (en fazla 1)") % level_hits
 
 
 func _update_level() -> void:
@@ -4548,7 +4625,9 @@ func _update_level() -> void:
 	# Güneş parçaları: 1. kolay (alevin hizasında), 2. beceri ister (tavana yakın),
 	# 3. gizli ve riskli (zemine çok yakın, soğuk toprağın hemen üstünde)
 	var marks := [0.25, 0.55, 0.85]
-	if level_shard_next < marks.size() and done >= level_len * float(marks[level_shard_next]) - 14.0:
+	# Hareketli kayaların arasında parça taşın içine düşebilir: o geçit bitince gelir
+	var rocky := (seg_kind == "moving" or seg_kind == "zigzag") and pace_phase == 1
+	if level_shard_next < marks.size() and done >= level_len * float(marks[level_shard_next]) - 14.0 and not rocky:
 		var y := 0.0
 		match level_shard_next:
 			0:
@@ -4625,7 +4704,7 @@ func _complete_level() -> void:
 	if autoplay:
 		print("AUTOPLAY level done ", Levels.title(level_g), " mask=", mask)
 	if level_info["final"]:
-		level_mode = false
+		# level_mode açık kalır: sonuçta bölüm mesafesi sayılır, serbest uçuş rekoruna 2400 m yazılmaz
 		_start_finale()
 		return
 	state = State.DEAD
@@ -4641,49 +4720,43 @@ func _complete_level() -> void:
 	if _banner_tw != null and _banner_tw.is_valid():
 		_banner_tw.kill()
 	banner_label.modulate.a = 0.0
-	var ui := LevelEndScript.new()
+	var lscore := _score()
+	progress.level_score(level_g, lscore)
+	var unlock := ""
+	if bool(res[2]) and level_g + 1 < Levels.COUNT and (level_g + 1) % Levels.PER_WORLD == 0:
+		var nw := Levels.world_of(level_g + 1)
+		unlock = tr("Yeni dünya açıldı: %s") % tr(str(backdrop.THEMES[clampi(nw, 0, backdrop.THEMES.size() - 1)]["name"]))
+	var parts := PackedStringArray()
+	if int(res[1]) > 0:
+		parts.append(tr("+%d Kor") % int(res[1]))
+	if unlock != "":
+		parts.append(unlock)
+	var outro := tr(str(level_info["outro"])) if str(level_info["outro"]) != "" else ""
+	var nx := level_g + 1
+	var sub := (tr("Sıradaki: Bölüm %s") % Levels.title(nx)) if nx < Levels.COUNT else ""
+	# Ekran yok, düğme yok: kısa bir kart, sonra kendiliğinden sıradaki bölüm
+	level_adv_t = LEVEL_ADV_T + (2.2 if outro != "" else 0.0)
+	var ui := LevelToastScript.new()
 	ui.view = view
 	ui_layer.add_child(ui)
-	ui.setup(Levels.title(level_g), int(progress.level_stars[level_g]), mask, int(res[1]), level_shards, level_hits,
-		tr(str(level_info["outro"])) if str(level_info["outro"]) != "" else "", level_g + 1 < Levels.COUNT)
-	var lscore := _score()
-	var prev_best: int = progress.level_score(level_g, lscore)
-	var unlock := ""
-	if bool(res[2]) and level_g + 1 < Levels.COUNT:
-		if (level_g + 1) % Levels.PER_WORLD == 0:
-			var nw := Levels.world_of(level_g + 1)
-			unlock = tr("Yeni dünya açıldı: %s") % tr(str(backdrop.THEMES[clampi(nw, 0, backdrop.THEMES.size() - 1)]["name"]))
-		else:
-			unlock = tr("Açıldı: Bölüm %s") % Levels.title(level_g + 1)
-	if int(shard_res[0]) > 0:
-		var sr := tr("Güneş parçası ödülü: +%d Kor") % int(shard_res[0])
-		unlock = sr if unlock == "" else unlock + " · " + sr
-	ui.set_result(lscore, prev_best, unlock)
-	ui.set_goal3(_goal3_result(), _goal3_done())
+	ui.setup(Levels.title(level_g), int(progress.level_stars[level_g]), mask, "  ·  ".join(parts), sub, outro, level_adv_t)
 	ui.star_pop.connect(func(i: int) -> void:
 		sfx.play("star", -4.0 + i * 1.5, 0.0)
 		_vibrate(20 + i * 10))
 	progress.save()
 	level_end_ui = ui
-	ui.next_pressed.connect(func() -> void:
-		_close_level_end()
-		var nx := level_g + 1
-		_enter_ready()
-		pending_level = nx
-		_start())
-	ui.retry_pressed.connect(func() -> void:
-		_close_level_end()
-		var g := level_g
-		_enter_ready()
-		pending_level = g
-		_start())
-	ui.menu_pressed.connect(func() -> void:
-		_close_level_end()
-		_go_menu())
-	if autoplay:
-		get_tree().create_timer(1.2).timeout.connect(func() -> void:
-			if level_end_ui == ui and is_instance_valid(ui):
-				ui.next_pressed.emit())
+
+
+## Bölüm bitti kartından sonra (ya da dokununca) sıradaki bölüm hemen başlar
+func _advance_level() -> void:
+	level_adv_t = 0.0
+	_close_level_end()
+	var nx := level_g + 1
+	_enter_ready()
+	if nx >= Levels.COUNT:
+		return
+	pending_level = nx
+	_start()
 
 
 func _close_level_end() -> void:
