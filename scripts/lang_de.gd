@@ -837,4 +837,11 @@ const DICT := {
 	"Bölüm %s tamam!": "Level %s geschafft!",
 	"Sıradaki: Bölüm %s": "Weiter: Level %s",
 	"En fazla 1 hasar al": "Höchstens 1 Treffer",
+	"Kalplerin bitti": "Keine Herzen mehr",
+	"Reklam izle: +1 kalp": "Werbung ansehen: +1 Herz",
+	"Serbest uçuş (kalp harcamaz)": "Freier Flug (kostet keine Herzen)",
+	"Tamam": "OK",
+	"Kalp: %d/%d": "Herzen: %d/%d",
+	"Yeni kalp: %s": "Nächstes Herz: %s",
+	"Bölümde sönünce 1 kalp gider. Kalpler zamanla kendiliğinden dolar.": "Erlischst du in einem Level, verlierst du 1 Herz. Herzen füllen sich mit der Zeit wieder auf.",
 }

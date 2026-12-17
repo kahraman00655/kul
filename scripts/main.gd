@@ -46,6 +46,7 @@ const PACE_HAZARD := [0.45, 1.3, 0.0]     # engel sayacının akış hızı
 const SegmentsScript := preload("res://scripts/segments.gd")
 const Levels := preload("res://scripts/levels.gd")
 const LevelToastScript := preload("res://scripts/level_toast.gd")
+const HeartRowScript := preload("res://scripts/heart_row.gd")
 const SEG_KINDS := ["rings", "gates", "storm", "chase", "lanterns"]
 const RING_HEAT := 6.0
 const RING_SCORE := 12
@@ -330,6 +331,12 @@ var level_shards := 0
 var level_shard_next := 0
 var level_end_ui: Control = null
 var level_adv_t := 0.0
+var hearts_box: Control = null
+var heart_row: Control = null
+var hearts_label: Label = null
+var hearts_ad_btn: Button = null
+var hearts_g := -1          # kalp bekleyen bölüm
+var _hearts_tick := 0.0
 const LEVEL_ADV_T := 2.6
 const LV_MOTHS := 17
 const LV_WIND := 5        # macerada güveler bu bölümde tanıtılır, öncesinde çıkmaz
@@ -970,6 +977,7 @@ func _refresh_ready_text() -> void:
 		return
 	# Sade ana ekran: Kor, ateş seviyesi, rekor ve unvan; ayrıntılar panellerde
 	var top_line := tr("Kor: %d") % progress.kor + "  ·  " + tr("Ateş seviyesi %d") % progress.fire_level()
+	_update_heart_row()
 	if progress.best_m > 0:
 		top_line += "\n" + tr("En iyi: %d m") % progress.best_m + "  ·  " + progress.rank_name()
 	# Hikâye: Uzun Gece sürüyor, hedef Kaynak. Final görüldüyse sır açık, gece yine gelebilir
@@ -1247,6 +1255,8 @@ func _start() -> void:
 		next_mile = FINAL_M + 100.0
 		next_camp_m = FINAL_M + 1000.0
 	state = State.PLAYING
+	if heart_row != null:
+		heart_row.hide()
 	center_label.hide()
 	hint_label.hide()
 	title_logo.hide()
@@ -1544,6 +1554,9 @@ func _finalize_run() -> void:
 	revive_box.hide()
 	dead_time = minf(dead_time, 0.3)
 	var score := _score()
+	# Macerada sönmek 1 kalbe mal olur (ilk dünya ve final hariç)
+	if level_mode and death_cause != "finale" and ProgressScript.heart_costs(level_g) and not autoplay:
+		progress.use_heart()
 	var new_best := score > best and not level_mode
 	stats["meters"] = int(meters - start_m) if level_mode else int(meters)
 	stats["combo"] = best_combo
@@ -1621,6 +1634,8 @@ func _finalize_run() -> void:
 		rec_col = Color(1.0, 0.72, 0.4)
 	elif level_mode:
 		rec_text = tr("Bölüm %s") % Levels.title(level_g)
+		if ProgressScript.heart_costs(level_g) and death_cause != "finale":
+			rec_text += "  ·  " + tr("Kalp: %d/%d") % [progress.hearts_now(), ProgressScript.HEART_MAX]
 	else:
 		rec_text = tr("En iyi: %d m") % progress.best_m
 	var goal := progress.next_goal(score)
@@ -2056,6 +2071,110 @@ func _build_revive_box() -> void:
 	revive_btn_ad.pressed.connect(_revive_with_ad)
 	revive_box.add_child(revive_btn_ad)
 	revive_box.hide()
+	_build_hearts_box()
+
+
+## Kalpler bitti kutusu: sıradaki kalbe kalan süre, reklamla +1, serbest uçuş
+func _build_hearts_box() -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.015, 0.03, 0.93)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.size = view
+	ui_layer.add_child(dim)
+	hearts_box = dim
+	var box := VBoxContainer.new()
+	box.theme = menu.theme
+	box.add_theme_constant_override("separation", 18)
+	box.size = Vector2(560, 0)
+	box.position = Vector2((view.x - 560.0) * 0.5, view.y * 0.3)
+	dim.add_child(box)
+	var title := Label.new()
+	title.text = tr("Kalplerin bitti")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 46)
+	title.add_theme_color_override("font_color", Color(1.0, 0.82, 0.5))
+	box.add_child(title)
+	hearts_label = Label.new()
+	hearts_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hearts_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hearts_label.add_theme_font_size_override("font_size", 28)
+	hearts_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.82))
+	box.add_child(hearts_label)
+	hearts_ad_btn = Button.new()
+	hearts_ad_btn.text = tr("Reklam izle: +1 kalp")
+	hearts_ad_btn.custom_minimum_size = Vector2(0, 88)
+	hearts_ad_btn.focus_mode = Control.FOCUS_NONE
+	hearts_ad_btn.pressed.connect(func() -> void:
+		if not services.is_busy():
+			services.show_rewarded_ad("heart"))
+	box.add_child(hearts_ad_btn)
+	var free_btn := Button.new()
+	free_btn.text = tr("Serbest uçuş (kalp harcamaz)")
+	free_btn.custom_minimum_size = Vector2(0, 80)
+	free_btn.focus_mode = Control.FOCUS_NONE
+	free_btn.add_theme_font_size_override("font_size", 26)
+	free_btn.pressed.connect(func() -> void:
+		_hide_hearts_box()
+		_on_free_pressed())
+	box.add_child(free_btn)
+	var close_btn := Button.new()
+	close_btn.text = tr("Tamam")
+	close_btn.custom_minimum_size = Vector2(0, 72)
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.add_theme_font_size_override("font_size", 26)
+	close_btn.pressed.connect(_hide_hearts_box)
+	box.add_child(close_btn)
+	dim.hide()
+
+
+func _show_hearts_box(g: int) -> void:
+	hearts_g = g
+	_update_hearts_box()
+	hearts_box.show()
+	menu.show_buttons(false)
+	sfx.play("cold", -8.0, 0.0)
+
+
+func _hide_hearts_box() -> void:
+	if hearts_box == null or not hearts_box.visible:
+		return
+	hearts_box.hide()
+	hearts_g = -1
+	if state == State.READY:
+		menu.show_buttons(true, int(progress.life["runs"]) < FIRST_RUNS_SIMPLE)
+		_refresh_ready_text()
+
+
+func _update_hearts_box() -> void:
+	var n := progress.hearts_now()
+	hearts_label.text = tr("Kalp: %d/%d") % [n, ProgressScript.HEART_MAX] + "\n" + tr("Yeni kalp: %s") % ProgressScript.mmss(progress.heart_wait()) + "\n\n" + tr("Bölümde sönünce 1 kalp gider. Kalpler zamanla kendiliğinden dolar.")
+	hearts_ad_btn.visible = services.ads_on()
+	# Kalp dolduysa bekleyen bölüm hemen başlar
+	if n > 0 and hearts_g >= 0 and hearts_box.visible:
+		var g := hearts_g
+		_hide_hearts_box()
+		_start_level(g)
+
+
+## Ana ekrandaki kalp sırası: ilk dünya bitince görünür
+func _update_heart_row() -> void:
+	if heart_row == null:
+		heart_row = HeartRowScript.new()
+		heart_row.size = Vector2(view.x, 44.0)
+		ui_layer.add_child(heart_row)
+	heart_row.position = Vector2(0.0, view.y - 400.0)
+	var on := state == State.READY and not launching and not menu.is_open() and progress.level_unlocked(ProgressScript.HEART_FREE_LEVELS) and not (hearts_box != null and hearts_box.visible)
+	heart_row.visible = on
+	if on:
+		heart_row.n = progress.hearts_now()
+		var wt := progress.heart_wait()
+		heart_row.wait_text = (tr("Yeni kalp: %s") % ProgressScript.mmss(wt)) if wt > 0 else ""
+		heart_row.queue_redraw()
+
+
+## Bu bölüm kalp ister mi, kalp var mı
+func _hearts_block(g: int) -> bool:
+	return ProgressScript.heart_costs(g) and not autoplay and progress.hearts_now() <= 0
 
 
 ## Karanlık (derinlik, biyom, görüş yükseltmesi) ve düşük sıcaklık aciliyeti
@@ -2418,6 +2537,13 @@ func _on_ad_finished(placement: String, rewarded: bool) -> void:
 		if rewarded and state == State.READY and _pending_world > 0:
 			_start_from_world(_pending_world)
 		_pending_world = 0
+	elif placement == "heart":
+		if rewarded:
+			progress.add_heart(1)
+			sfx.play("pickup", 0.0, 0.0)
+			if hearts_box.visible:
+				_update_hearts_box()
+		_refresh_ready_text()
 	elif placement == "kor" and rewarded:
 		progress.reward_kor_ad()
 		menu.refresh()
@@ -2484,7 +2610,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_press() -> void:
-	if menu.is_open() or paused or spirit != null or (share_card != null and is_instance_valid(share_card)):
+	if (hearts_box != null and hearts_box.visible) or menu.is_open() or paused or spirit != null or (share_card != null and is_instance_valid(share_card)):
 		return
 	match state:
 		State.READY:
@@ -2514,7 +2640,9 @@ func _retry() -> void:
 	var was_endless := endless
 	var was_level := level_g if level_mode else -1
 	_enter_ready()
-	if was_level >= 0:
+	if was_level >= 0 and _hearts_block(was_level):
+		_show_hearts_box(was_level)
+	elif was_level >= 0:
 		pending_level = was_level
 		_start()
 	elif was_daily:
@@ -2666,6 +2794,13 @@ func _process(delta: float) -> void:
 	match state:
 		State.READY:
 			ready_t += delta
+			# Kalp sayacı saniyede bir yenilenir
+			_hearts_tick -= delta
+			if _hearts_tick <= 0.0:
+				_hearts_tick = 1.0
+				if hearts_box.visible:
+					_update_hearts_box()
+			_update_heart_row()
 			# Ana ekranda ateş büyük ve ortada, yavaşça süzülür
 			fire.position = Vector2(view.x * 0.5, view.y * 0.56 + sin(ready_t * 2.0) * 14.0)
 			fire.scale = fire.scale.lerp(Vector2.ONE * READY_FIRE_SCALE, minf(1.0, delta * 4.0))
@@ -4533,6 +4668,9 @@ func _play_intro() -> void:
 ## --- Macera ---
 func _start_level(g: int) -> void:
 	if state != State.READY or not progress.level_unlocked(g):
+		return
+	if _hearts_block(g):
+		_show_hearts_box(g)
 		return
 	menu.close()
 	daily_run = false

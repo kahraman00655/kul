@@ -66,8 +66,8 @@ func show_privacy_options() -> void:
 func _on_admob_finished(placement: String, rewarded: bool) -> void:
 	_busy = false
 	# "world" (dünyadan başla) AdMob'da "kor" birimini kullanır; asıl isteği geri ver
-	if placement == "kor" and _pending_placement == "world":
-		placement = "world"
+	if placement == "kor" and (_pending_placement == "world" or _pending_placement == "heart"):
+		placement = _pending_placement
 	_pending_placement = ""
 	ad_finished.emit(placement, rewarded)
 

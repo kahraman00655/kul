@@ -839,6 +839,13 @@ const EN := {
 	"Bölüm %s tamam!": "Level %s cleared!",
 	"Sıradaki: Bölüm %s": "Next: Level %s",
 	"En fazla 1 hasar al": "Take 1 hit at most",
+	"Kalplerin bitti": "Out of hearts",
+	"Reklam izle: +1 kalp": "Watch an ad: +1 heart",
+	"Serbest uçuş (kalp harcamaz)": "Free flight (no hearts needed)",
+	"Tamam": "OK",
+	"Kalp: %d/%d": "Hearts: %d/%d",
+	"Yeni kalp: %s": "Next heart: %s",
+	"Bölümde sönünce 1 kalp gider. Kalpler zamanla kendiliğinden dolar.": "Going out in a level costs 1 heart. Hearts refill over time.",
 }
 
 

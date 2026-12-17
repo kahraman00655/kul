@@ -185,6 +185,12 @@ var last_ad_unix := 0      # son reklamın zamanı
 var paid := false          # bir şey satın aldıysa ara reklam gösterilmez
 var trail := 0             # seçili alev izi
 var trails_owned: Array = [0]
+## Kalpler: macerada sönünce 1 gider, zamanla dolar (ilk dünya ücretsiz)
+const HEART_MAX := 5
+const HEART_SEC := 1500        # 25 dakikada 1 kalp
+const HEART_FREE_LEVELS := 5   # 1-1..1-5 kalp harcamaz
+var hearts := HEART_MAX
+var hearts_t := 0              # son dolum zamanı (unix sn)
 var streak_day := 0        # serinin kaçıncı günü alındı (1..7)
 var streak_last := ""      # son ödül alınan gün
 var achieved: Array = []
@@ -261,6 +267,8 @@ func load_data() -> void:
 	trails_owned = cfg.get_value("look", "trails", [0])
 	if not trails_owned.has(trail):
 		trail = 0
+	hearts = clampi(int(cfg.get_value("hearts", "n", HEART_MAX)), 0, HEART_MAX)
+	hearts_t = int(cfg.get_value("hearts", "t", 0))
 	streak_day = int(cfg.get_value("streak", "day", 0))
 	streak_last = str(cfg.get_value("streak", "last", ""))
 	lang = str(cfg.get_value("settings", "lang", "auto"))
@@ -325,6 +333,8 @@ func save() -> void:
 	cfg.set_value("ads", "paid", paid)
 	cfg.set_value("look", "trail", trail)
 	cfg.set_value("look", "trails", trails_owned)
+	cfg.set_value("hearts", "n", hearts)
+	cfg.set_value("hearts", "t", hearts_t)
 	cfg.set_value("streak", "day", streak_day)
 	cfg.set_value("streak", "last", streak_last)
 	cfg.set_value("settings", "lang", lang)
@@ -1146,3 +1156,53 @@ func finish_level(g: int, mask: int) -> Array:
 	kor_lifetime += gain
 	save()
 	return [new_stars, gain, first]
+
+
+static func heart_costs(g: int) -> bool:
+	return g >= HEART_FREE_LEVELS
+
+
+func _now_unix() -> int:
+	return int(Time.get_unix_time_from_system())
+
+
+## Geçen süreye göre kalpleri doldurur, güncel sayıyı verir
+func hearts_now() -> int:
+	var now := _now_unix()
+	if hearts >= HEART_MAX:
+		hearts_t = now
+		return hearts
+	if hearts_t <= 0 or hearts_t > now + 60:
+		hearts_t = now   # saat geri alınırsa sayaç baştan başlar
+	var gained := (now - hearts_t) / HEART_SEC
+	if gained > 0:
+		hearts = mini(HEART_MAX, hearts + gained)
+		hearts_t += gained * HEART_SEC
+		if hearts >= HEART_MAX:
+			hearts_t = now
+	return hearts
+
+
+## Sıradaki kalbe kalan saniye (kalpler doluysa 0)
+func heart_wait() -> int:
+	if hearts_now() >= HEART_MAX:
+		return 0
+	return maxi(0, HEART_SEC - (_now_unix() - hearts_t))
+
+
+func use_heart() -> void:
+	hearts_now()
+	if hearts >= HEART_MAX:
+		hearts_t = _now_unix()
+	hearts = maxi(0, hearts - 1)
+	save()
+
+
+func add_heart(n: int) -> void:
+	hearts_now()
+	hearts = mini(HEART_MAX, hearts + n)
+	save()
+
+
+static func mmss(sec: int) -> String:
+	return "%d:%02d" % [sec / 60, sec % 60]
