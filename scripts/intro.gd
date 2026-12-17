@@ -16,6 +16,7 @@ var _t := 0.0
 var _done := false
 var _played := {}
 var _texts: Array = []
+var _last_tap := 0
 
 
 func _ready() -> void:
@@ -40,9 +41,20 @@ func _gui_input(event: InputEvent) -> void:
 	else:
 		return
 	accept_event()
+	# Telefonda bir dokunuş hem dokunma hem fare olayı olarak gelir: ikincisini yok say
+	var now := Time.get_ticks_msec()
+	if now - _last_tap < 350:
+		return
+	_last_tap = now
 	# Sağ üst köşe: tamamen atla
 	if p.x > size.x - 170.0 and p.y < 150.0:
 		_finish()
+		return
+	# İlk dokunuş yazıyı hemen gösterir, ikincisi sonraki sahneye geçer
+	var si := _scene()
+	var start: float = SCENES[si]
+	if _t - start < 2.2:
+		_t = start + 2.2
 		return
 	for s: float in SCENES:
 		if s > _t + 0.3:

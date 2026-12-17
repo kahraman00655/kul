@@ -23,6 +23,7 @@ var view := Vector2(720, 1280)
 var flame_col := Color(1.0, 0.55, 0.2)
 var _t := -1.2          # baştaki karartma
 var _done := false
+var _last_tap := 0
 var sfx: Node = null
 var _played := {}
 
@@ -45,9 +46,19 @@ func _gui_input(event: InputEvent) -> void:
 	if not tap:
 		return
 	accept_event()
+	var now := Time.get_ticks_msec()
+	if now - _last_tap < 350:
+		return
+	_last_tap = now
 	if _t >= END_T + 1.0:
 		_finish()
 		return
+	# İlk dokunuş yazıyı hemen gösterir, ikincisi sonraki sahneye geçer
+	if _t >= 0.0:
+		var start := float(SCENES[_scene_index()][0])
+		if _t - start < 2.2 and _t < END_T:
+			_t = start + 2.2
+			return
 	for sc: Array in SCENES:
 		if float(sc[0]) > _t + 0.3:
 			_t = float(sc[0])
