@@ -795,6 +795,9 @@ const DICT := {
 	"Köyde ocaklar birer birer yandı.\nNine gökyüzüne bakıp gülümsedi.": "Di desa, perapian menyala satu per satu.\nNenek menatap langit dan tersenyum.",
 	"Artık her akşam Nine'nin fenerinde\nküçük bir kıvılcım yanar. O kıvılcım sensin.": "Kini setiap malam, di lentera Nenek\nmenyala sebuah percikan kecil. Percikan itu adalah kamu.",
 	"Teşekkürler, küçük kıvılcım!": "Terima kasih, percikan kecil!",
-	"Ayaz, Güneş Ocağı'nın önünde seni bekliyor. 12 saniye dayan!": "Si Beku menunggumu di depan Sang Sumber. Bertahan 12 detik!",
 	"Ayaz güneşi parçaladı. Parçaları topla, sakın sönme!": "Si Beku memecahkan matahari. Kumpulkan kepingannya, jangan padam!",
+	"Ayaz, Güneş Ocağı'nın önünde seni bekliyor. Güneş parçalarıyla onu yen!": "Si Beku menunggumu di depan Sang Sumber. Kalahkan dengan kepingan matahari!",
+	"Işık isabet etti!": "Cahaya kena!",
+	"Ayaz'ı yendin!": "Kamu mengalahkan Si Beku!",
+	"Güneş parçalarına dokun, Ayaz'a ışık fırlat!": "Sentuh kepingan matahari untuk menembakkan cahaya ke Si Beku!",
 }

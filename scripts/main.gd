@@ -266,6 +266,9 @@ var buddy_cd := 4.0
 ## Patron anı: her dünyanın sonunda 12 saniyelik sınav
 const BOSS_LEN := 12.0
 const BOSS_KOR := 15
+const AYAZ_KOR := 100
+const AYAZ_LEN := 20.0
+var boss_hp_seen := 0
 const BOSS_NAMES := ["Kıvılcım fırtınası", "Hortum geçidi", "Kum duvarı", "Güve sürüsü", "Buz devi", "Çöken kule", "Karanlık dalgası"]
 var boss_t := 0.0
 var boss_next := 300.0
@@ -980,6 +983,16 @@ func _update_boss(delta: float) -> void:
 		return
 	_boss_attacks(delta)
 	if boss_t > 0.0:
+		if boss_fx.max_hp > 0 and boss_fx.hp != boss_hp_seen:
+			boss_hp_seen = boss_fx.hp
+			_popup(boss_fx.boss_pos() + Vector2(-160, 40), tr("Işık isabet etti!"), Color(1.0, 0.9, 0.5))
+			juice.flash(Color(1.0, 0.85, 0.4), 0.22, 0.3)
+			shake = maxf(shake, 0.35)
+			sfx.play("flare", -2.0, 0.0)
+			fire.cheer(1.0)
+			_vibrate(40)
+		if boss_fx.defeated:
+			boss_t = minf(boss_t, 0.0001)
 		boss_t -= delta
 		# Patron saldırırken olağan engeller durur: sınav patronun kendisi
 		hazard_timer = maxf(hazard_timer, 1.5)
@@ -1000,6 +1013,12 @@ func _update_boss(delta: float) -> void:
 				progress.kor_lifetime += BOSS_CLEAN_KOR
 				stats["boss_clean"] = int(stats.get("boss_clean", 0)) + 1
 				_popup(fire.position + Vector2(-110, -200), tr("Kusursuz patron! +%d Kor") % BOSS_CLEAN_KOR, Color(1.0, 0.95, 0.6))
+			if boss_fx.defeated:
+				progress.kor += AYAZ_KOR
+				progress.kor_lifetime += AYAZ_KOR
+				stats["ayaz_down"] = int(stats.get("ayaz_down", 0)) + 1
+				_show_banner(tr("Ayaz'ı yendin!") + "\n" + tr("+%d Kor") % AYAZ_KOR)
+				_burst(boss_fx.boss_pos(), Color(0.7, 0.9, 1.0, 1.0), 60, 420.0)
 			boss_fx.finish()
 			trial.show_guardian = true
 		return
@@ -1020,8 +1039,13 @@ func _update_boss(delta: float) -> void:
 	boss_wood_t = 0.5
 	var nm: String = BOSS_NAMES[clampi(w_idx, 0, 6)]
 	var creature := boss_fx.start(w_idx if not endless else (6 if randf() < 0.3 else w_idx))
+	boss_hp_seen = boss_fx.hp
 	trial.show_guardian = false
-	_show_banner(tr(creature) + "\n" + tr("12 saniye dayan!"))
+	if boss_fx.max_hp > 0:
+		boss_t = AYAZ_LEN
+		_show_banner(tr(creature) + "\n" + tr("Güneş parçalarına dokun, Ayaz'a ışık fırlat!"))
+	else:
+		_show_banner(tr(creature) + "\n" + tr("12 saniye dayan!"))
 	juice.flash(Color(1.0, 0.3, 0.25), 0.18, 0.4)
 	sfx.play("boss", -3.0, 0.0)
 	_start_trial(w_idx)

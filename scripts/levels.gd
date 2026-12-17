@@ -77,7 +77,7 @@ const WORLDS := [
 		"Güneş Ocağı'nın çevresinde bütün tehlikeler bir arada. Dikkatli ol.",
 		"Güneş Ocağı'nın içinde çok zayıf bir ışık titriyor. Acele et!",
 		"Soğuk son kez karşına çıktı. Ondan kaç!",
-		"Ayaz, Güneş Ocağı'nın önünde seni bekliyor. 12 saniye dayan!",
+		"Ayaz, Güneş Ocağı'nın önünde seni bekliyor. Güneş parçalarıyla onu yen!",
 	], "outro": "",
 	"segs": [["rings", "gates", "storm"], ["gates", "lanterns", "chase"], ["storm", "rings", "gates"], ["chase", "gates", "storm"], ["gates", "rings", "chase", "storm"]],
 	"len": [390, 420, 440, 470, 460]},
