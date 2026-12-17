@@ -329,6 +329,19 @@ var level_shard_next := 0
 var level_end_ui: Control = null
 var seg_lit0 := 0
 var seg_kind := ""
+var seg_flip := false      # zikzak geçitte sıradaki boşluk üstte mi
+## Yeni bölüm türlerinin açılış yazıları (her biri ayrı bir oyun biçimi)
+const SEG_BANNERS := {
+	"fireflies": "Ateş böceği yolu!\nIşıklı yolu izle, her biri ısıtır",
+	"wind": "Rüzgâr tüneli!\nRüzgâr seni yukarı aşağı savurur, boşlukta dur",
+	"updraft": "Sıcak hava sütunları!\nİçine gir, yüksel, tepedeki altını topla",
+	"moving": "Kayan geçit!\nBoşluk yukarı aşağı kayıyor, zamanla",
+	"zigzag": "Zikzak geçit!\nBoşluk bir üstte bir altta, ritmi yakala",
+	"rainband": "Yağmur bulutları!\nBulutların arasındaki kuru boşlukta kal",
+	"moths": "Güve sürüsü!\nIşığına doğru uçuyorlar, kaç",
+	"icefall": "Buz yağmuru!\nİşaretlerin altından çekil",
+	"orbs": "Kor yağmuru!\nPatlayan kor yumaklarını kap",
+}
 var seg_last := ""
 var seg_spawn := 0.0
 var seg_ring_i := 0
@@ -3052,6 +3065,8 @@ func _pace_hazard() -> float:
 				return 0.0
 			"lanterns":
 				return 0.0
+			_:
+				return 0.0
 	return float(PACE_HAZARD[pace_phase])
 
 
@@ -4242,6 +4257,12 @@ func _begin_segment() -> void:
 			seg_lit0 = int(stats["lit"])
 			_show_banner(tr("Fenerleri yak!\nDeğdiğin her şey tutuşur, art arda yakarsan zincir"))
 			lantern_announced = true
+		_:
+			var txt: String = SEG_BANNERS.get(seg_kind, "")
+			if txt != "":
+				var fresh := level_mode and str(level_info.get("new", "")) == seg_kind
+				_show_banner((tr("YENİ!") + " " if fresh else "") + tr(txt))
+	seg_flip = false
 	sfx.play("world", -10.0, 0.1)
 
 
@@ -4262,6 +4283,12 @@ func _end_segment() -> void:
 			_popup(fire.position + Vector2(-90, -160), tr("Fırtınayı atlattın +%d") % 40, Color(0.8, 0.9, 1.0))
 		"lanterns":
 			_popup(fire.position + Vector2(-90, -160), tr("Yaktığın fener: %d") % (int(stats["lit"]) - seg_lit0), Color(1.0, 0.85, 0.45))
+		"moving", "zigzag":
+			if seg_seen > 0:
+				_popup(fire.position + Vector2(-110, -160), tr("Temiz geçiş: %d/%d") % [seg_good, seg_seen], Color(0.9, 0.85, 1.0))
+		"icefall", "moths", "rainband", "wind":
+			bonus += 30
+			_popup(fire.position + Vector2(-90, -160), tr("Atlattın! +%d") % 30, Color(0.8, 0.9, 1.0))
 	seg_kind = ""
 
 
@@ -4269,7 +4296,7 @@ func _update_segment(delta: float) -> void:
 	if segments == null:
 		return
 	# Halka ve geçitte kor tozu dizisi yok: ekran sade, hedef net
-	if seg_kind == "rings" or seg_kind == "gates":
+	if seg_kind == "rings" or seg_kind == "gates" or seg_kind == "moving" or seg_kind == "zigzag":
 		ember_timer = maxf(ember_timer, 0.5)
 	# Üretim: bölüm sürerken (son 1.5 sn hariç, ekran temiz kapansın)
 	if pace_phase == 1 and pace_t < float(PACE_LEN[1]) - 1.5 and state == State.PLAYING:
@@ -4295,7 +4322,7 @@ func _update_segment(delta: float) -> void:
 					_spawn_beacons()
 					seg_spawn = 3.0
 				_:
-					seg_spawn = 99.0
+					seg_spawn = _spawn_new_segment()
 	_check_segment_hits()
 
 
@@ -4717,3 +4744,69 @@ func _sun_blast() -> void:
 	_vibrate(70)
 	if crashlog != null:
 		crashlog.note("güneş patlaması %d" % cleared)
+
+
+## Yeni bölüm türlerinin üretimi. Bir sonraki üretime kalan süreyi döndürür.
+func _seg_hazard() -> HazardScript:
+	var h: HazardScript = HazardScript.new()
+	hazard_layer.add_child(h)
+	h.position.x = view.x + 40.0
+	hazards.append(h)
+	return h
+
+
+func _spawn_new_segment() -> float:
+	var spd := maxf(speed, 1.0)
+	var d := _diff()
+	match seg_kind:
+		"fireflies":
+			_spawn_firefly_path()
+			return 2.6
+		"wind":
+			var h := _seg_hazard()
+			h.setup_band(HazardScript.Kind.WIND, 300.0, 170.0, ground_y)
+			seg_flip = not seg_flip
+			h.dir = Vector2(-0.2, -1.0 if seg_flip else 1.0).normalized()
+			h.strength = lerpf(WIND_MIN, WIND_MAX, 0.5 + 0.3 * d)
+			return (300.0 + 300.0) / spd
+		"updraft":
+			var h := _seg_hazard()
+			h.setup_band(HazardScript.Kind.THERMAL, 180.0, 170.0, ground_y)
+			embers.add_line(Vector2(view.x + 190.0, 230.0), 7, 40.0, 0, 0.0, true)
+			return (180.0 + 560.0) / spd
+		"moving":
+			var gap := lerpf(400.0, 330.0, d)
+			var base := clampf(view.y * 0.5 + randf_range(-120.0, 120.0), 360.0, ground_y - 330.0)
+			segments.add_moving_pillar(view.x + 80.0, base, gap, lerpf(90.0, 140.0, d), lerpf(1.3, 1.9, d))
+			if randf() < 0.5:
+				_add_wood(view.x + 80.0 + 200.0, base, _pick_fuel(view.x + 300.0))
+			return (520.0 + spd * 0.35) / spd
+		"zigzag":
+			seg_flip = not seg_flip
+			var gap := lerpf(400.0, 340.0, d)
+			var gy := 380.0 if seg_flip else ground_y - 300.0
+			segments.add_pillar(view.x + 80.0, gy, gap)
+			return (380.0 + spd * 0.3) / spd
+		"rainband":
+			var h := _seg_hazard()
+			h.setup_band(HazardScript.Kind.RAIN, 260.0, 170.0, ground_y)
+			# Kuru boşlukta bir odun: ödül ama dikkat ister
+			_add_wood(view.x + 40.0 + 260.0 + 150.0, randf_range(360.0, ground_y - 260.0), _pick_fuel(view.x + 450.0))
+			return (260.0 + 330.0) / spd
+		"moths":
+			var h := _seg_hazard()
+			h.position.x = view.x + 60.0
+			h.setup_moth(randf_range(300.0, ground_y - 180.0))
+			h.target_y = fire.position.y
+			return lerpf(1.5, 1.1, d)
+		"icefall":
+			var h := _seg_hazard()
+			h.position.x = fire_home_x + spd * (HazardScript.ICICLE_WARN + 0.35) * randf_range(0.7, 1.3) + randf_range(-60.0, 60.0)
+			h.setup_icicle(150.0, ground_y)
+			h.stone = biome_rules.is_stone_world()
+			sfx.play("cold", -14.0)
+			return lerpf(1.4, 1.0, d)
+		"orbs":
+			embers.add_orb(Vector2(view.x + 60.0, randf_range(320.0, ground_y - 260.0)))
+			return 1.6
+	return 99.0

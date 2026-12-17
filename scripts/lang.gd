@@ -821,6 +821,21 @@ const EN := {
 	"Köyde ocaklar birer birer yanmış.\nNine gökyüzüne bakıp gülümsemiş.": "One by one, the village hearths came alight.\nGrandma looked up at the sky and smiled.",
 	"O günden sonra her akşam Nine'nin fenerinde\nküçük bir kıvılcım yanarmış. O kıvılcım sensin.": "From that day on, every evening, a little spark\nglows in Grandma's lantern. That spark is you.",
 	"Gökten üç elma düşmüş:\nbiri sana, biri Nine'ye, biri de dinleyenlere.": "And three apples fell from the sky:\none for you, one for Grandma, one for all who listened.",
+	"YENİ!": "NEW!",
+	"Atlattın! +%d": "You made it! +%d",
+	"Ateş böceği yolu!\nIşıklı yolu izle, her biri ısıtır": "Firefly trail!\nFollow the glowing path, each one warms you",
+	"Rüzgâr tüneli!\nRüzgâr seni yukarı aşağı savurur, boşlukta dur": "Wind tunnel!\nThe wind throws you up and down, hold steady",
+	"Sıcak hava sütunları!\nİçine gir, yüksel, tepedeki altını topla": "Hot air columns!\nRide them up and grab the gold on top",
+	"Kayan geçit!\nBoşluk yukarı aşağı kayıyor, zamanla": "Sliding gates!\nThe gap moves up and down, time it",
+	"Zikzak geçit!\nBoşluk bir üstte bir altta, ritmi yakala": "Zigzag gates!\nThe gap flips high and low, catch the rhythm",
+	"Yağmur bulutları!\nBulutların arasındaki kuru boşlukta kal": "Rain clouds!\nStay in the dry gaps between them",
+	"Güve sürüsü!\nIşığına doğru uçuyorlar, kaç": "Moth swarm!\nThey fly toward your light, dodge",
+	"Buz yağmuru!\nİşaretlerin altından çekil": "Icefall!\nMove out from under the marks",
+	"Kor yağmuru!\nPatlayan kor yumaklarını kap": "Ember shower!\nGrab the bursting ember orbs",
+	"Güveler ışığına üşüşüyor. Sütunların arasından geçerken onlardan kaç.": "Moths swarm to your light. Dodge them as you pass the pillars.",
+	"Yağmur yine bastırdı ve geçitler kayıyor. Kuru boşlukları kolla.": "The rain is back and the gates are sliding. Watch for dry gaps.",
+	"Harabede güveler uçuşuyor, taş kapılar kayıyor. Zamanlamana dikkat et.": "Moths flutter in the ruins and stone gates slide. Mind your timing.",
+	"Tapınağın derinliğinde kor yumakları patlıyor. Hepsini kap, sonra zikzak geçitten geç.": "Ember orbs burst deep in the temple. Grab them all, then weave through the zigzag gates.",
 }
 
 

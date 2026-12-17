@@ -34,11 +34,21 @@ func add_pillar(x: float, gap_y: float, gap: float) -> void:
 	pillars.append({"x": x, "gap_y": gap_y, "gap": gap, "done": false, "hit": false})
 
 
+## Boşluğu yukarı aşağı kayan geçit
+func add_moving_pillar(x: float, base_y: float, gap: float, amp: float, spd: float) -> void:
+	var ph := randf() * TAU
+	pillars.append({"x": x, "gap_y": base_y + sin(_t * spd + ph) * amp, "gap": gap, "done": false, "hit": false,
+		"base": base_y, "amp": amp, "spd": spd, "ph": ph})
+
+
 func scroll(dx: float) -> void:
 	for r in rings:
 		r["pos"].x -= dx
 	for p in pillars:
 		p["x"] -= dx
+		# Hareketli geçit: boşluk yukarı aşağı kayar
+		if p.has("amp"):
+			p["gap_y"] = float(p["base"]) + sin(_t * float(p["spd"]) + float(p["ph"])) * float(p["amp"])
 	for sh in shards:
 		sh["pos"].x -= dx
 	shards = shards.filter(func(d: Dictionary) -> bool: return d["pos"].x > -120.0 and not (d["got"] and d["t"] > 0.6))
@@ -194,6 +204,14 @@ func _draw_pillar(p: Dictionary) -> void:
 	draw_line(Vector2(x - hw - 8.0, bot), Vector2(x + hw + 8.0, bot), hot, 4.0)
 	draw_circle(Vector2(x, top), 18.0, Color(1.0, 0.55, 0.2, 0.18 * g))
 	draw_circle(Vector2(x, bot), 18.0, Color(1.0, 0.55, 0.2, 0.18 * g))
+	# Kayan geçit: boşluğun hareket yönünü gösteren ok ve zincir
+	if p.has("amp") and not p["done"]:
+		var vy := cos(_t * float(p["spd"]) + float(p["ph"]))
+		var ay := float(p["gap_y"]) + (-1.0 if vy < 0.0 else 1.0) * 26.0
+		var dir := -1.0 if vy < 0.0 else 1.0
+		var ac := Color(1.0, 0.85, 0.5, 0.75)
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 14.0, ay - dir * 8.0), Vector2(x, ay + dir * 10.0), Vector2(x + 14.0, ay - dir * 8.0)]), ac)
+		draw_line(Vector2(x, -40.0), Vector2(x, top - 22.0), Color(0.75, 0.7, 0.65, 0.35), 3.0)
 	# Kaya çatlakları, içlerinde sönük kor
 	for i in 4:
 		var yy := top - 70.0 - i * 120.0
