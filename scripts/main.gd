@@ -385,6 +385,7 @@ var ember_timer := 1.0
 var ember_chain := 0
 var ember_chain_t := 0.0
 var rush := 0.0
+var thrill_label: Label = null
 var thrill := 0           # heyecan serisi: kıl payı geçişler, temiz geçitler, halkalar (en çok 5)
 var thrill_t := 0.0       # seri bu süre içinde beslenmezse söner
 const THRILL_KEEP := 3.2
@@ -644,6 +645,9 @@ func _ready() -> void:
 	banner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # uzun duyurular ekrandan taşmasın
 	power_label = _make_label(22, HORIZONTAL_ALIGNMENT_CENTER)
 	power_label.add_theme_color_override("font_color", Color(0.75, 0.9, 1.0))
+	thrill_label = _make_label(30, HORIZONTAL_ALIGNMENT_CENTER)
+	thrill_label.add_theme_font_override("font", FontBold)
+	thrill_label.add_theme_color_override("font_color", Color(1.0, 0.7, 0.28))
 	combo_label = _make_label(30, HORIZONTAL_ALIGNMENT_LEFT)
 	combo_label.add_theme_font_override("font", FontBold)
 	combo_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
@@ -792,6 +796,9 @@ func _on_resize() -> void:
 	power_label.position = Vector2(40, 168.0 + top_inset)
 	power_label.size.x = view.x - 80.0
 	combo_label.position = Vector2(124, 118.0 + top_inset)
+	thrill_label.position = Vector2(40, 200.0 + top_inset)
+	thrill_label.size.x = view.x - 80.0
+	thrill_label.pivot_offset = Vector2(thrill_label.size.x * 0.5, 20.0)
 	combo_label.size.x = 300.0
 	for l: Label in [temp_label, score_label, center_label, hint_label, banner_label]:
 		l.size.x = view.x - 80.0
@@ -1488,6 +1495,7 @@ func _die() -> void:
 	last_hit_t = 99.0
 	temp = 0.0
 	combo_label.text = ""
+	thrill_label.text = ""
 	fire.extinguish()
 	crashlog.note("kül")
 	sfx.play("die", 0.0, 0.03)
@@ -1522,6 +1530,7 @@ func _start_finale() -> void:
 	pause_btn.hide()
 	pressing = false
 	combo_label.text = ""
+	thrill_label.text = ""
 	gust.strength = 0.0
 	for h in hazards:
 		h.queue_free()
@@ -2841,6 +2850,8 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 1.0 / 30.0)
+	if state != State.PLAYING and thrill_label != null and thrill_label.text != "":
+		thrill_label.text = ""
 	if autoplay:
 		_autoplay_step()
 	match state:
@@ -2986,6 +2997,13 @@ func _update_play(delta: float) -> void:
 		if combo_timer <= 0.0:
 			combo = 0
 	combo_label.text = (tr("Seri %d  x%d") % [combo, combo_mult()]) if combo >= 3 else ""
+	# Heyecan serisi skorun altında ortalı: ortadaki duyurularla çakışmaz
+	if thrill >= 3:
+		var tl := [tr("Hızlanıyorsun!"), tr("Alev gibi!"), tr("DURDURULAMAZ!")]
+		thrill_label.text = "%s  x%d" % [tl[thrill - 3], thrill]
+		thrill_label.modulate.a = clampf(thrill_t / 0.8, 0.0, 1.0)
+	else:
+		thrill_label.text = ""
 	combo_label.modulate.a = clampf(combo_timer / 0.8, 0.3, 1.0)
 	var decay := DECAY_BASE + DECAY_RANGE * _diff()
 	var theme_decay: float = backdrop.current()["decay"]
@@ -5217,8 +5235,7 @@ func _add_thrill(near_pos: Vector2) -> void:
 		sfx.play("flare", -5.0, 0.0)
 		fire.swell(0.5)
 	if thrill >= 3:
-		var labels := ["", "", "", tr("Hızlanıyorsun!"), tr("Alev gibi!"), tr("DURDURULAMAZ!")]
-		_popup(fire.position + Vector2(-90, -170), "%s  x%d" % [labels[thrill], thrill], Color(1.0, 0.75, 0.3))
+		_bump(thrill_label, 1.3)
 		if thrill == 5:
 			juice.flash(Color(1.0, 0.7, 0.3), 0.18, 0.25)
 			_vibrate(20)
