@@ -237,136 +237,165 @@ static func flakes(ci: CanvasItem, w: float, h: float, t: float, n: int, col: Co
 		ci.draw_circle(Vector2(x, y), size * (0.6 + r2 * 0.8), Color(col.r, col.g, col.b, col.a * (0.4 + r1 * 0.6)))
 
 
-## Ayaz: buzdan dev kurt. dir = 1 sağa, -1 sola bakar. jaw = ağız açıklığı 0..1, a = görünürlük
-const WOLF := [
-	Vector2(-0.98, 0.02), Vector2(-0.86, -0.10), Vector2(-0.70, -0.17), Vector2(-0.50, -0.20),
-	Vector2(-0.25, -0.20), Vector2(0.00, -0.24), Vector2(0.15, -0.30), Vector2(0.24, -0.40),
-	Vector2(0.30, -0.50), Vector2(0.33, -0.63), Vector2(0.385, -0.53), Vector2(0.42, -0.64),
-	Vector2(0.47, -0.50), Vector2(0.60, -0.46), Vector2(0.76, -0.42), Vector2(0.80, -0.39),
-	Vector2(0.66, -0.35), Vector2(0.76, -0.30), Vector2(0.58, -0.28), Vector2(0.48, -0.24),
-	Vector2(0.40, -0.12), Vector2(0.40, 0.0), Vector2(0.48, 0.14), Vector2(0.56, 0.30),
-	Vector2(0.62, 0.35), Vector2(0.52, 0.37), Vector2(0.44, 0.21), Vector2(0.32, 0.07),
-	Vector2(0.27, 0.30), Vector2(0.30, 0.37), Vector2(0.19, 0.38), Vector2(0.17, 0.10),
-	Vector2(0.0, 0.06), Vector2(-0.25, 0.05), Vector2(-0.36, 0.16), Vector2(-0.32, 0.34),
-	Vector2(-0.26, 0.39), Vector2(-0.37, 0.40), Vector2(-0.45, 0.23), Vector2(-0.52, 0.31),
-	Vector2(-0.50, 0.39), Vector2(-0.61, 0.40), Vector2(-0.63, 0.18), Vector2(-0.67, 0.03),
-	Vector2(-0.80, 0.07), Vector2(-0.92, 0.10),
-]
-const WOLF_SHARP := [9, 11, 15, 17, 24, 29, 36, 40]
+## Yerel koordinattan ekrana (dir = 1 sağa bakar)
+static func _wp(c: Vector2, s: float, dir: float, q: Vector2) -> Vector2:
+	return c + Vector2(q.x * dir, q.y) * s
 
 
+## Kapalı yumuşak eğri (Catmull-Rom), yerel noktalar
+static func _smooth(pts: Array, steps := 5) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var n := pts.size()
+	for i in n:
+		var p0: Vector2 = pts[(i - 1 + n) % n]
+		var p1: Vector2 = pts[i]
+		var p2: Vector2 = pts[(i + 1) % n]
+		var p3: Vector2 = pts[(i + 2) % n]
+		for k in steps:
+			var u := float(k) / float(steps)
+			out.append(0.5 * ((2.0 * p1) + (-p0 + p2) * u + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * u * u + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * u * u * u))
+	return out
+
+
+## Yerel noktalardan dikey renk geçişli dolgu
+static func _wfill(ci: CanvasItem, c: Vector2, s: float, dir: float, loc: PackedVector2Array, top: Color, bot: Color, y0: float, y1: float) -> void:
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	for q in loc:
+		pts.append(_wp(c, s, dir, q))
+		cols.append(top.lerp(bot, clampf((q.y - y0) / (y1 - y0), 0.0, 1.0)))
+	ci.draw_polygon(pts, cols)
+
+
+## Bacak: eklem noktaları boyunca incelen şerit + pati
+static func _wleg(ci: CanvasItem, c: Vector2, s: float, dir: float, j: Array, wd: Array, top: Color, bot: Color) -> void:
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	for i in j.size():
+		var a: Vector2 = j[maxi(i - 1, 0)]
+		var b: Vector2 = j[mini(i + 1, j.size() - 1)]
+		var tg := (b - a).normalized()
+		var nr := Vector2(-tg.y, tg.x)
+		left.append(j[i] + nr * float(wd[i]) * 0.5)
+		right.append(j[i] - nr * float(wd[i]) * 0.5)
+	right.reverse()
+	left.append_array(right)
+	_wfill(ci, c, s, dir, left, top, bot, -0.1, 0.4)
+	var paw: Vector2 = j[j.size() - 1]
+	var pp := PackedVector2Array()
+	for i in 12:
+		var an := PI + PI * float(i) / 11.0
+		pp.append(paw + Vector2(0.025 + cos(an) * 0.045, sin(an) * 0.028))
+	pp.append(paw + Vector2(0.07, 0.012))
+	pp.append(paw + Vector2(-0.02, 0.012))
+	_wfill(ci, c, s, dir, pp, top.lerp(bot, 0.6), bot, -0.1, 0.4)
+
+
+## Ayaz: buzdan dev kurt, yandan. dir = 1 sağa, -1 sola bakar. jaw = ağız açıklığı 0..1, a = görünürlük.
+## Parça parça çizilir: arka bacaklar, kuyruk, gövde, yele, ön bacaklar, baş (alt çene ayrı döner).
 static func wolf(ci: CanvasItem, c: Vector2, s: float, dir: float, jaw: float, a: float, t: float) -> void:
 	if a <= 0.0:
 		return
-	var ctrl: Array[Vector2] = []
-	for i in WOLF.size():
-		var q: Vector2 = WOLF[i]
-		if i == 17:
-			q += Vector2(-0.03, 0.07) * jaw    # alt çene iner
-		elif i == 16:
-			q += Vector2(-0.03, 0.02) * jaw
-		if i <= 2 or i >= 44:
-			q.y += sin(t * 2.5 + i * 0.7) * 0.012   # kuyruk sallanır
-		# Nefes: göğüs hafifçe kabarır
-		if i >= 19 and i <= 22:
-			q.x += sin(t * 2.0) * 0.008
-		ctrl.append(q)
-	# Yumuşak siluet: köşelerde (kulak, burun, pençe) keskin kalır, aralar Catmull-Rom ile yuvarlanır
-	var loc := PackedVector2Array()
-	var n := ctrl.size()
-	for i in n:
-		var p0: Vector2 = ctrl[(i - 1 + n) % n]
-		var p1: Vector2 = ctrl[i]
-		var p2: Vector2 = ctrl[(i + 1) % n]
-		var p3: Vector2 = ctrl[(i + 2) % n]
-		var sharp: bool = WOLF_SHARP.has(i) or WOLF_SHARP.has((i + 1) % n)
-		var steps := 1 if sharp else 4
-		for k in steps:
-			var u := float(k) / float(steps)
-			var q: Vector2
-			if sharp:
-				q = p1.lerp(p2, u)
-			else:
-				q = 0.5 * ((2.0 * p1) + (-p0 + p2) * u + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * u * u + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * u * u * u)
-			loc.append(q)
-	var pts := PackedVector2Array()
-	var cols := PackedColorArray()
-	var top_c := Color(0.62, 0.8, 1.0, a)
-	var bot_c := Color(0.07, 0.1, 0.24, a)
-	for q in loc:
-		pts.append(c + Vector2(q.x * dir, q.y) * s)
-		cols.append(top_c.lerp(bot_c, clampf((q.y + 0.55) / 0.85, 0.0, 1.0)))
-	# Soğuk hale
-	glow(ci, c + Vector2(0.1 * dir, -0.1) * s, s * 0.95, Color(0.45, 0.7, 1.0, 0.22 * a), 14)
-	# Sırt ve ense tüyleri: buz dikenleri (gövdenin arkasında, uçları dışarı taşar)
-	for i in range(2, 13):
-		var qa: Vector2 = ctrl[i - 1]
-		var qb: Vector2 = ctrl[i]
-		var qc: Vector2 = ctrl[i + 1]
-		if i == 9 or i == 10 or i == 11:
-			continue    # kulaklar
-		var tang := (qc - qa).normalized()
-		var nrm := Vector2(tang.y, -tang.x)
-		if nrm.y > 0.0:
-			nrm = -nrm
-		var ln := 0.05 + 0.025 * sin(float(i) * 2.1) + 0.006 * sin(t * 3.0 + i)
-		var b0 := qb - tang * 0.035
-		var b1 := qb + tang * 0.035
-		var tip := qb + nrm * ln - tang * 0.03
-		var tri := PackedVector2Array([c + Vector2(b0.x * dir, b0.y) * s, c + Vector2(tip.x * dir, tip.y) * s, c + Vector2(b1.x * dir, b1.y) * s])
-		ci.draw_colored_polygon(tri, Color(0.7, 0.86, 1.0, 0.9 * a))
-	# Ağız içi (çene açıkken)
-	if jaw > 0.15:
-		var m0: Vector2 = ctrl[15]
-		var m1: Vector2 = ctrl[16]
-		var m2: Vector2 = ctrl[17]
-		ci.draw_colored_polygon(PackedVector2Array([c + Vector2(m0.x * dir, m0.y) * s, c + Vector2(m1.x * dir, m1.y) * s, c + Vector2(m2.x * dir, m2.y) * s]), Color(0.05, 0.03, 0.1, a))
-		# Buz dişler
-		for k in 3:
-			var u := 0.2 + k * 0.28
-			var up := m0.lerp(m1, u)
-			var dn := m2.lerp(m1, u)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2((up.x - 0.012) * dir, up.y) * s, c + Vector2(up.x * dir, up.y + 0.03 * jaw) * s, c + Vector2((up.x + 0.012) * dir, up.y) * s]), Color(0.92, 0.97, 1.0, a))
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2((dn.x - 0.012) * dir, dn.y) * s, c + Vector2(dn.x * dir, dn.y - 0.025 * jaw) * s, c + Vector2((dn.x + 0.012) * dir, dn.y) * s]), Color(0.92, 0.97, 1.0, a))
-	ci.draw_polygon(pts, cols)
-	# Buz kristali yüzeyler: omuz ve kalçada açık renk keskin yansımalar
-	for facet: Array in [[Vector2(0.18, -0.2), Vector2(0.3, -0.3), Vector2(0.34, -0.12), Vector2(0.22, -0.04)],
-			[Vector2(-0.5, -0.14), Vector2(-0.34, -0.17), Vector2(-0.36, 0.02), Vector2(-0.5, 0.0)],
-			[Vector2(0.4, -0.44), Vector2(0.56, -0.46), Vector2(0.5, -0.36)]]:
-		var fp := PackedVector2Array()
-		for q: Vector2 in facet:
-			fp.append(c + Vector2(q.x * dir, q.y) * s)
-		ci.draw_colored_polygon(fp, Color(0.85, 0.95, 1.0, 0.16 * a))
-	# Gövde çizgileri: kaburga ve bacak kasları (koyu, ince)
-	for seg: Array in [[Vector2(-0.12, -0.12), Vector2(-0.04, 0.0)], [Vector2(-0.02, -0.15), Vector2(0.06, -0.02)], [Vector2(0.36, 0.05), Vector2(0.46, 0.2)], [Vector2(-0.52, 0.08), Vector2(-0.48, 0.25)]]:
-		var s0: Vector2 = seg[0]
-		var s1: Vector2 = seg[1]
-		ci.draw_line(c + Vector2(s0.x * dir, s0.y) * s, c + Vector2(s1.x * dir, s1.y) * s, Color(0.05, 0.08, 0.2, 0.45 * a), maxf(2.0, s * 0.008), true)
-	# Kenar ışığı: yalnız üst hat (sırt, baş) ay ışığı alır
-	var rim := PackedVector2Array()
-	for i in pts.size():
-		if loc[i].y < -0.15 and loc[i].x < 0.78:
-			rim.append(pts[i])
-		elif rim.size() > 1:
-			ci.draw_polyline(rim, Color(0.9, 0.97, 1.0, 0.8 * a), maxf(2.0, s * 0.008), true)
-			rim = PackedVector2Array()
-		else:
-			rim = PackedVector2Array()
-	if rim.size() > 1:
-		ci.draw_polyline(rim, Color(0.9, 0.97, 1.0, 0.8 * a), maxf(2.0, s * 0.008), true)
-	# Parlayan göz: badem biçimli, kısık ve öfkeli
-	var eye := c + Vector2(0.56 * dir, -0.43) * s
-	glow(ci, eye, s * 0.13, Color(0.35, 0.9, 1.0, 0.85 * a), 8)
-	var ew := s * 0.034
-	var eh := s * 0.012
-	ci.draw_colored_polygon(PackedVector2Array([eye + Vector2(-ew * dir, eh * 0.6), eye + Vector2(0, -eh), eye + Vector2(ew * dir, -eh * 0.4), eye + Vector2(0, eh)]), Color(0.85, 1.0, 1.0, a))
-	ci.draw_line(eye + Vector2(-ew * 1.3 * dir, -eh * 2.4), eye + Vector2(ew * 1.2 * dir, -eh * 0.9), Color(0.05, 0.08, 0.2, a), maxf(2.0, s * 0.009), true)
+	var br := sin(t * 2.0) * 0.006          # nefes
+	var tw := sin(t * 2.4) * 0.05            # kuyruk sallanır
+	var lite := Color(0.74, 0.88, 1.0, a)
+	var mid := Color(0.36, 0.52, 0.8, a)
+	var deep := Color(0.08, 0.11, 0.26, a)
+	var far_top := Color(0.3, 0.42, 0.68, a)
+	var far_bot := Color(0.05, 0.07, 0.18, a)
+	glow(ci, _wp(c, s, dir, Vector2(0.0, -0.12)), s * 0.9, Color(0.45, 0.7, 1.0, 0.22 * a), 14)
+	# Uzak bacaklar (koyu, biraz geride)
+	_wleg(ci, c, s, dir, [Vector2(0.24, -0.07), Vector2(0.25, 0.07), Vector2(0.27, 0.272), Vector2(0.29, 0.38)], [0.1, 0.075, 0.05, 0.045], far_top, far_bot)
+	_wleg(ci, c, s, dir, [Vector2(-0.28, -0.01), Vector2(-0.38, 0.218), Vector2(-0.34, 0.38)], [0.08, 0.055, 0.045], far_top, far_bot)
+	# Kuyruk: gür, aşağı ve geriye kıvrılan buz fırçası
+	var tail := [Vector2(-0.44, -0.27), Vector2(-0.6, -0.27 + tw * 0.3), Vector2(-0.78, -0.17 + tw), Vector2(-0.94, 0.01 + tw),
+		Vector2(-0.88, 0.1 + tw), Vector2(-0.73, 0.02 + tw * 0.6), Vector2(-0.57, -0.07), Vector2(-0.44, -0.12)]
+	_wfill(ci, c, s, dir, _smooth(tail), lite.lerp(mid, 0.25), deep, -0.25, 0.17)
+	# Gövde: yuvarlak sağrı, derin göğüs, içe çekik karın
+	var body := [Vector2(-0.5, -0.15), Vector2(-0.46, -0.29), Vector2(-0.3, -0.34), Vector2(-0.08, -0.36 - br), Vector2(0.12, -0.4 - br),
+		Vector2(0.3, -0.37), Vector2(0.42, -0.21), Vector2(0.4, -0.03), Vector2(0.28, 0.06 + br), Vector2(0.12, 0.03),
+		Vector2(-0.05, -0.05), Vector2(-0.25, -0.07), Vector2(-0.42, -0.01)]
+	_wfill(ci, c, s, dir, _smooth(body), lite, deep, -0.39, 0.05)
+	# Tüy dokusu: gövdede kısa koyu çizgiler
+	for i in 10:
+		var fx := -0.4 + i * 0.075
+		var fy := -0.23 + 0.07 * sin(i * 2.3)
+		ci.draw_line(_wp(c, s, dir, Vector2(fx, fy)), _wp(c, s, dir, Vector2(fx - 0.05, fy + 0.03)), Color(deep, 0.35 * a), maxf(1.5, s * 0.006), true)
+	# Yakın arka bacak: güçlü uyluk, geriye kırılan topuk
+	var thigh := [Vector2(-0.52, -0.17), Vector2(-0.38, -0.28), Vector2(-0.22, -0.17), Vector2(-0.24, 0.01), Vector2(-0.33, 0.09), Vector2(-0.48, 0.01)]
+	_wleg(ci, c, s, dir, [Vector2(-0.32, 0.01), Vector2(-0.44, 0.218), Vector2(-0.4, 0.38)], [0.13, 0.075, 0.055], mid, deep)
+	_wfill(ci, c, s, dir, _smooth(thigh), lite, deep, -0.39, 0.05)
+	# Yele: boyun ve göğüste katman katman buz tüyleri
+	var ruff := PackedVector2Array()
+	var rc := Vector2(0.36, -0.27)
+	var nr := 26
+	for i in nr:
+		var an := -PI * 0.9 + PI * 1.45 * float(i) / float(nr - 1)
+		var rr := (0.2 if i % 2 == 0 else 0.18) + 0.006 * sin(t * 3.0 + i)
+		ruff.append(rc + Vector2(cos(an) * rr, sin(an) * rr * 1.05) + Vector2(0.02 if i % 2 == 0 else 0.0, 0.0))
+	ruff.append(Vector2(0.3, -0.01))
+	ruff.append(Vector2(0.16, -0.19))
+	_wfill(ci, c, s, dir, ruff, lite, mid, -0.42, 0.06)
+	for i in 6:
+		var an := -PI * 0.6 + i * 0.4
+		var q0 := rc + Vector2(cos(an), sin(an)) * 0.08
+		ci.draw_line(_wp(c, s, dir, q0), _wp(c, s, dir, q0 + Vector2(cos(an), sin(an)) * 0.08 + Vector2(-0.03, 0.02)), Color(mid, 0.6 * a), maxf(1.5, s * 0.007), true)
+	# Yakın ön bacak
+	_wleg(ci, c, s, dir, [Vector2(0.3, -0.09), Vector2(0.31, 0.07), Vector2(0.33, 0.272), Vector2(0.36, 0.38)], [0.14, 0.1, 0.065, 0.055], mid, deep)
+	# Baş: alçak ve ileri uzanmış, kafa + üst çene; alt çene menteşede döner
+	var hinge := Vector2(0.58, -0.33)
+	var ja := jaw * 0.5
+	var low := [Vector2(0.5, -0.32), Vector2(0.62, -0.33), Vector2(0.8, -0.325), Vector2(0.79, -0.28), Vector2(0.62, -0.26), Vector2(0.5, -0.27)]
+	var lowr: Array = []
+	for q: Vector2 in low:
+		lowr.append(hinge + (q - hinge).rotated(ja))
+	if jaw > 0.1:
+		var tip_up := Vector2(0.86, -0.34)
+		var tip_lo: Vector2 = lowr[2]
+		_wfill(ci, c, s, dir, PackedVector2Array([hinge, tip_up, tip_lo]), Color(0.3, 0.05, 0.12, a), Color(0.1, 0.02, 0.08, a), -0.3, -0.15)
+		for k in 4:
+			var u := 0.3 + k * 0.18
+			var up := hinge.lerp(tip_up, u)
+			var lo := hinge.lerp(tip_lo, u)
+			_wfill(ci, c, s, dir, PackedVector2Array([up + Vector2(-0.012, 0.0), up + Vector2(0.0, 0.035), up + Vector2(0.012, 0.0)]), Color(0.95, 0.98, 1.0, a), Color(0.8, 0.9, 1.0, a), -0.3, -0.2)
+			_wfill(ci, c, s, dir, PackedVector2Array([lo + Vector2(-0.01, 0.0), lo + Vector2(0.0, -0.028), lo + Vector2(0.01, 0.0)]), Color(0.95, 0.98, 1.0, a), Color(0.8, 0.9, 1.0, a), -0.3, -0.15)
+	_wfill(ci, c, s, dir, _smooth(lowr, 3), mid, deep, -0.27, -0.18)
+	# Kulaklar (uzak kulak koyu)
+	_wfill(ci, c, s, dir, PackedVector2Array([Vector2(0.42, -0.45), Vector2(0.41, -0.59), Vector2(0.49, -0.48)]), far_top, far_bot, -0.52, -0.38)
+	var head := [Vector2(0.4, -0.37), Vector2(0.43, -0.47), Vector2(0.53, -0.51), Vector2(0.63, -0.46), Vector2(0.76, -0.405),
+		Vector2(0.86, -0.375), Vector2(0.865, -0.34), Vector2(0.72, -0.32), Vector2(0.58, -0.315), Vector2(0.48, -0.28), Vector2(0.4, -0.31)]
+	_wfill(ci, c, s, dir, _smooth(head, 4), lite, mid, -0.44, -0.22)
+	_wfill(ci, c, s, dir, PackedVector2Array([Vector2(0.47, -0.48), Vector2(0.49, -0.63), Vector2(0.57, -0.49)]), lite, mid, -0.56, -0.4)
+	_wfill(ci, c, s, dir, PackedVector2Array([Vector2(0.495, -0.49), Vector2(0.505, -0.58), Vector2(0.54, -0.49)]), Color(0.15, 0.2, 0.4, a), Color(0.25, 0.35, 0.6, a), -0.51, -0.42)
+	# Yanak tüyleri
+	for k in 3:
+		var bq := Vector2(0.45 + k * 0.03, -0.24)
+		ci.draw_line(_wp(c, s, dir, bq), _wp(c, s, dir, bq + Vector2(-0.05, 0.05)), Color(lite, 0.9 * a), maxf(2.0, s * 0.01), true)
 	# Burun
-	var nose := c + Vector2(0.79 * dir, -0.395) * s
-	ci.draw_circle(nose, s * 0.013, Color(0.05, 0.06, 0.15, a))
+	ci.draw_circle(_wp(c, s, dir, Vector2(0.855, -0.36)), s * 0.022, Color(0.03, 0.04, 0.1, a))
+	ci.draw_circle(_wp(c, s, dir, Vector2(0.85, -0.367)), s * 0.007, Color(1, 1, 1, 0.5 * a))
+	# Göz: kısık, öfkeli, parlayan; üstünde çatık kaş
+	var eye := _wp(c, s, dir, Vector2(0.635, -0.425))
+	glow(ci, eye, s * 0.07, Color(0.35, 0.9, 1.0, 0.9 * a), 8)
+	ci.draw_colored_polygon(PackedVector2Array([_wp(c, s, dir, Vector2(0.6, -0.42)), _wp(c, s, dir, Vector2(0.635, -0.438)), _wp(c, s, dir, Vector2(0.672, -0.432)), _wp(c, s, dir, Vector2(0.64, -0.415))]), Color(0.85, 1.0, 1.0, a))
+	ci.draw_line(_wp(c, s, dir, Vector2(0.585, -0.455)), _wp(c, s, dir, Vector2(0.68, -0.436)), Color(0.06, 0.1, 0.24, a), maxf(2.0, s * 0.011), true)
+	# Ay ışığı: sırt ve kafa üstü
+	var rim := PackedVector2Array()
+	for q: Vector2 in [Vector2(-0.46, -0.29), Vector2(-0.3, -0.34), Vector2(-0.08, -0.36 - br), Vector2(0.12, -0.4)]:
+		rim.append(_wp(c, s, dir, q))
+	ci.draw_polyline(rim, Color(0.92, 0.98, 1.0, 0.7 * a), maxf(2.0, s * 0.008), true)
+	var rim2 := PackedVector2Array()
+	for q: Vector2 in [Vector2(0.43, -0.47), Vector2(0.53, -0.51), Vector2(0.63, -0.46), Vector2(0.76, -0.405), Vector2(0.855, -0.38)]:
+		rim2.append(_wp(c, s, dir, q))
+	ci.draw_polyline(rim2, Color(0.92, 0.98, 1.0, 0.75 * a), maxf(2.0, s * 0.008), true)
+	# Buz parıltıları
+	for i in 6:
+		var gq := Vector2(-0.38 + i * 0.13, -0.27 + 0.04 * sin(i * 2.0))
+		var gl := 0.5 + 0.5 * sin(t * 3.0 + i * 1.7)
+		ci.draw_circle(_wp(c, s, dir, gq), s * 0.006 * (0.6 + gl), Color(1, 1, 1, 0.7 * gl * a))
 	# Soluk: ağzından çıkan soğuk buhar
 	if jaw > 0.1:
-		var m := c + Vector2(0.76 * dir, -0.33) * s
+		var m := _wp(c, s, dir, Vector2(0.86, -0.33))
 		for k in 6:
 			var ph := fposmod(t * 1.2 + k * 0.17, 1.0)
 			ci.draw_circle(m + Vector2((0.05 + ph * 0.35) * dir, -ph * 0.06 + sin(k * 3.0) * 0.04) * s, s * (0.02 + ph * 0.05), Color(0.85, 0.95, 1.0, 0.35 * (1.0 - ph) * jaw * a))
