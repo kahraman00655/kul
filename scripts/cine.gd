@@ -267,9 +267,12 @@ static func wolf(ci: CanvasItem, c: Vector2, s: float, dir: float, jaw: float, a
 			q += Vector2(-0.03, 0.02) * jaw
 		if i <= 2 or i >= 44:
 			q.y += sin(t * 2.5 + i * 0.7) * 0.012   # kuyruk sallanır
+		# Nefes: göğüs hafifçe kabarır
+		if i >= 19 and i <= 22:
+			q.x += sin(t * 2.0) * 0.008
 		ctrl.append(q)
 	# Yumuşak siluet: köşelerde (kulak, burun, pençe) keskin kalır, aralar Catmull-Rom ile yuvarlanır
-	var pts := PackedVector2Array()
+	var loc := PackedVector2Array()
 	var n := ctrl.size()
 	for i in n:
 		var p0: Vector2 = ctrl[(i - 1 + n) % n]
@@ -285,28 +288,82 @@ static func wolf(ci: CanvasItem, c: Vector2, s: float, dir: float, jaw: float, a
 				q = p1.lerp(p2, u)
 			else:
 				q = 0.5 * ((2.0 * p1) + (-p0 + p2) * u + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * u * u + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * u * u * u)
-			pts.append(c + Vector2(q.x * dir, q.y) * s)
+			loc.append(q)
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var top_c := Color(0.62, 0.8, 1.0, a)
+	var bot_c := Color(0.07, 0.1, 0.24, a)
+	for q in loc:
+		pts.append(c + Vector2(q.x * dir, q.y) * s)
+		cols.append(top_c.lerp(bot_c, clampf((q.y + 0.55) / 0.85, 0.0, 1.0)))
 	# Soğuk hale
-	glow(ci, c + Vector2(0.1 * dir, -0.1) * s, s * 0.95, Color(0.5, 0.75, 1.0, 0.25 * a), 14)
-	ci.draw_colored_polygon(pts, Color(0.62, 0.8, 1.0, 0.55 * a))
-	var inner := PackedVector2Array()
-	var ctr := c + Vector2(0.05 * dir, -0.05) * s
-	for p in pts:
-		inner.append(ctr + (p - ctr) * 0.9)
-	ci.draw_colored_polygon(inner, Color(0.16, 0.27, 0.48, 0.72 * a))
-	# Boyun yelesi: buz telleri
-	for k in 7:
-		var b := c + Vector2((0.12 + k * 0.035) * dir, -0.24 - k * 0.025) * s
-		var tip := b + Vector2(-0.07 * dir, 0.05 + 0.02 * sin(t * 3.0 + k)) * s
-		ci.draw_line(b, tip, Color(0.8, 0.92, 1.0, 0.55 * a), maxf(2.0, s * 0.008), true)
-	# Kenar ışığı
-	var rim := pts.duplicate()
-	rim.append(pts[0])
-	ci.draw_polyline(rim, Color(0.85, 0.95, 1.0, 0.65 * a), maxf(2.0, s * 0.007), true)
-	# Parlayan göz
+	glow(ci, c + Vector2(0.1 * dir, -0.1) * s, s * 0.95, Color(0.45, 0.7, 1.0, 0.22 * a), 14)
+	# Sırt ve ense tüyleri: buz dikenleri (gövdenin arkasında, uçları dışarı taşar)
+	for i in range(2, 13):
+		var qa: Vector2 = ctrl[i - 1]
+		var qb: Vector2 = ctrl[i]
+		var qc: Vector2 = ctrl[i + 1]
+		if i == 9 or i == 10 or i == 11:
+			continue    # kulaklar
+		var tang := (qc - qa).normalized()
+		var nrm := Vector2(tang.y, -tang.x)
+		if nrm.y > 0.0:
+			nrm = -nrm
+		var ln := 0.05 + 0.025 * sin(float(i) * 2.1) + 0.006 * sin(t * 3.0 + i)
+		var b0 := qb - tang * 0.035
+		var b1 := qb + tang * 0.035
+		var tip := qb + nrm * ln - tang * 0.03
+		var tri := PackedVector2Array([c + Vector2(b0.x * dir, b0.y) * s, c + Vector2(tip.x * dir, tip.y) * s, c + Vector2(b1.x * dir, b1.y) * s])
+		ci.draw_colored_polygon(tri, Color(0.7, 0.86, 1.0, 0.9 * a))
+	# Ağız içi (çene açıkken)
+	if jaw > 0.15:
+		var m0: Vector2 = ctrl[15]
+		var m1: Vector2 = ctrl[16]
+		var m2: Vector2 = ctrl[17]
+		ci.draw_colored_polygon(PackedVector2Array([c + Vector2(m0.x * dir, m0.y) * s, c + Vector2(m1.x * dir, m1.y) * s, c + Vector2(m2.x * dir, m2.y) * s]), Color(0.05, 0.03, 0.1, a))
+		# Buz dişler
+		for k in 3:
+			var u := 0.2 + k * 0.28
+			var up := m0.lerp(m1, u)
+			var dn := m2.lerp(m1, u)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2((up.x - 0.012) * dir, up.y) * s, c + Vector2(up.x * dir, up.y + 0.03 * jaw) * s, c + Vector2((up.x + 0.012) * dir, up.y) * s]), Color(0.92, 0.97, 1.0, a))
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2((dn.x - 0.012) * dir, dn.y) * s, c + Vector2(dn.x * dir, dn.y - 0.025 * jaw) * s, c + Vector2((dn.x + 0.012) * dir, dn.y) * s]), Color(0.92, 0.97, 1.0, a))
+	ci.draw_polygon(pts, cols)
+	# Buz kristali yüzeyler: omuz ve kalçada açık renk keskin yansımalar
+	for facet: Array in [[Vector2(0.18, -0.2), Vector2(0.3, -0.3), Vector2(0.34, -0.12), Vector2(0.22, -0.04)],
+			[Vector2(-0.5, -0.14), Vector2(-0.34, -0.17), Vector2(-0.36, 0.02), Vector2(-0.5, 0.0)],
+			[Vector2(0.4, -0.44), Vector2(0.56, -0.46), Vector2(0.5, -0.36)]]:
+		var fp := PackedVector2Array()
+		for q: Vector2 in facet:
+			fp.append(c + Vector2(q.x * dir, q.y) * s)
+		ci.draw_colored_polygon(fp, Color(0.85, 0.95, 1.0, 0.16 * a))
+	# Gövde çizgileri: kaburga ve bacak kasları (koyu, ince)
+	for seg: Array in [[Vector2(-0.12, -0.12), Vector2(-0.04, 0.0)], [Vector2(-0.02, -0.15), Vector2(0.06, -0.02)], [Vector2(0.36, 0.05), Vector2(0.46, 0.2)], [Vector2(-0.52, 0.08), Vector2(-0.48, 0.25)]]:
+		var s0: Vector2 = seg[0]
+		var s1: Vector2 = seg[1]
+		ci.draw_line(c + Vector2(s0.x * dir, s0.y) * s, c + Vector2(s1.x * dir, s1.y) * s, Color(0.05, 0.08, 0.2, 0.45 * a), maxf(2.0, s * 0.008), true)
+	# Kenar ışığı: yalnız üst hat (sırt, baş) ay ışığı alır
+	var rim := PackedVector2Array()
+	for i in pts.size():
+		if loc[i].y < -0.15 and loc[i].x < 0.78:
+			rim.append(pts[i])
+		elif rim.size() > 1:
+			ci.draw_polyline(rim, Color(0.9, 0.97, 1.0, 0.8 * a), maxf(2.0, s * 0.008), true)
+			rim = PackedVector2Array()
+		else:
+			rim = PackedVector2Array()
+	if rim.size() > 1:
+		ci.draw_polyline(rim, Color(0.9, 0.97, 1.0, 0.8 * a), maxf(2.0, s * 0.008), true)
+	# Parlayan göz: badem biçimli, kısık ve öfkeli
 	var eye := c + Vector2(0.56 * dir, -0.43) * s
-	glow(ci, eye, s * 0.1, Color(0.4, 0.9, 1.0, 0.9 * a), 8)
-	ci.draw_circle(eye, s * 0.016, Color(0.9, 1.0, 1.0, a))
+	glow(ci, eye, s * 0.13, Color(0.35, 0.9, 1.0, 0.85 * a), 8)
+	var ew := s * 0.034
+	var eh := s * 0.012
+	ci.draw_colored_polygon(PackedVector2Array([eye + Vector2(-ew * dir, eh * 0.6), eye + Vector2(0, -eh), eye + Vector2(ew * dir, -eh * 0.4), eye + Vector2(0, eh)]), Color(0.85, 1.0, 1.0, a))
+	ci.draw_line(eye + Vector2(-ew * 1.3 * dir, -eh * 2.4), eye + Vector2(ew * 1.2 * dir, -eh * 0.9), Color(0.05, 0.08, 0.2, a), maxf(2.0, s * 0.009), true)
+	# Burun
+	var nose := c + Vector2(0.79 * dir, -0.395) * s
+	ci.draw_circle(nose, s * 0.013, Color(0.05, 0.06, 0.15, a))
 	# Soluk: ağzından çıkan soğuk buhar
 	if jaw > 0.1:
 		var m := c + Vector2(0.76 * dir, -0.33) * s
@@ -381,3 +438,108 @@ static func shard(ci: CanvasItem, p: Vector2, s: float, a: float, t: float) -> v
 		pts.append(p + Vector2(cos(ang), sin(ang)) * r)
 	ci.draw_colored_polygon(pts, Color(1.0, 0.86, 0.4, a))
 	ci.draw_circle(p, 2.6 * s, Color(1.0, 1.0, 0.9, a))
+
+
+## Elips noktaları (a0..a1 açı aralığı)
+static func _ell(c: Vector2, rx: float, ry: float, a0: float, a1: float, n: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in n + 1:
+		var a := lerpf(a0, a1, float(i) / float(n))
+		out.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	return out
+
+
+## Nine yakın çekim (önden): başörtülü, gözlüklü, aşağıdan fener ışığıyla aydınlanan yüz.
+## look_down 0..1 göz kapakları iner, smile 0..1 gülümser (1 = gözler ^ ^), warm = fener ışığı
+static func grandma_face(ci: CanvasItem, c: Vector2, s: float, t: float, look_down: float, smile: float, warm: float, blink := 0.0) -> void:
+	var scarf := Color(0.56, 0.13, 0.1)
+	var scarf_lit := Color(0.85, 0.32, 0.16)
+	var gold := Color(0.95, 0.72, 0.3)
+	var skin_d := Color(0.36, 0.22, 0.2)
+	var skin_l := Color(0.98, 0.72, 0.52)
+	var ink := Color(0.22, 0.1, 0.08)
+	var breath := sin(t * 1.6) * 2.0 * s
+	# Omuzlar / palto ve sarkan başörtüsü
+	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-150, 90) * s, c + Vector2(-330, 420) * s, c + Vector2(330, 420) * s, c + Vector2(150, 90) * s]), Color(0.16, 0.07, 0.07))
+	var drape := PackedVector2Array([c + Vector2(-150, -10) * s, c + Vector2(-215, 330) * s, c + Vector2(-60, 300) * s, c + Vector2(0, 170) * s, c + Vector2(60, 300) * s, c + Vector2(215, 330) * s, c + Vector2(150, -10) * s])
+	var dcols := PackedColorArray()
+	for p in drape:
+		dcols.append(scarf.lerp(scarf_lit, clampf((p.y - c.y) / (300.0 * s), 0.0, 1.0) * warm))
+	ci.draw_polygon(drape, dcols)
+	# Başörtüsünün arkası (baş çevresi)
+	var back := _ell(c + Vector2(0, -12) * s + Vector2(0, breath), 168.0 * s, 186.0 * s, 0.0, TAU, 40)
+	back.remove_at(back.size() - 1)
+	ci.draw_colored_polygon(back, scarf)
+	# Desen: altın benekler
+	for i in 14:
+		var a := PI * 0.95 + float(i) * PI * 1.1 / 13.0
+		ci.draw_circle(c + Vector2(cos(a) * 150.0, sin(a) * 168.0 - 12.0) * s, 6.0 * s, Color(gold, 0.85))
+	# Yüz: üst gölgede, alt fenerle aydınlık
+	var fc := c + Vector2(0, 10) * s
+	var face := _ell(fc, 112.0 * s, 138.0 * s, 0.0, TAU, 44)
+	face.remove_at(face.size() - 1)
+	var fcol := PackedColorArray()
+	for p in face:
+		fcol.append(skin_d.lerp(skin_l, clampf(0.25 + (p.y - fc.y) / (138.0 * s) * 0.55 + 0.35 * warm, 0.0, 1.0)))
+	ci.draw_polygon(face, fcol)
+	# Alttan sıcak ışık parıltısı (çene ve yanaklar)
+	glow(ci, fc + Vector2(0, 110) * s, 140.0 * s, Color(1.0, 0.6, 0.25, 0.22 * warm), 10)
+	# Alın bandı: başörtüsü alnı örter
+	var band := _ell(fc + Vector2(0, -6) * s, 124.0 * s, 150.0 * s, PI, TAU, 24)
+	var inner := _ell(fc + Vector2(0, -30) * s, 104.0 * s, 70.0 * s, TAU, PI, 24)
+	band.append_array(inner)
+	ci.draw_colored_polygon(band, scarf.lerp(scarf_lit, 0.25 * warm))
+	ci.draw_polyline(_ell(fc + Vector2(0, -30) * s, 104.0 * s, 70.0 * s, PI * 1.05, PI * 1.95, 20), Color(gold, 0.9), 4.0 * s, true)
+	# Gri saç telleri alnın altından görünür
+	for k in 5:
+		var hx := -60.0 + k * 30.0
+		ci.draw_arc(fc + Vector2(hx, -86) * s, 18.0 * s, PI * 0.1, PI * 0.9, 8, Color(0.82, 0.8, 0.78), 5.0 * s, true)
+	# Yanaklar
+	for side: float in [-1.0, 1.0]:
+		glow(ci, fc + Vector2(side * 62.0, 34.0) * s, 34.0 * s, Color(1.0, 0.45, 0.4, 0.35 + 0.15 * smile), 8)
+	# Kaşlar (gri, yumuşak)
+	for side: float in [-1.0, 1.0]:
+		var bc := fc + Vector2(side * 44.0, -36.0 - 4.0 * smile) * s
+		ci.draw_arc(bc, 26.0 * s, PI * 1.2, PI * 1.8, 10, Color(0.75, 0.72, 0.7), 6.0 * s, true)
+	# Gözler
+	var lid := clampf(maxf(look_down * 0.55, blink), 0.0, 1.0)
+	for side: float in [-1.0, 1.0]:
+		var ec := fc + Vector2(side * 44.0, -6.0) * s
+		if smile > 0.6 and blink < 0.5:
+			ci.draw_arc(ec + Vector2(0, 6) * s, 15.0 * s, PI * 1.15, PI * 1.85, 10, ink, 4.5 * s, true)
+		else:
+			var ry := 11.0 * s * (1.0 - lid * 0.85)
+			var eye := _ell(ec, 17.0 * s, ry, 0.0, TAU, 18)
+			eye.remove_at(eye.size() - 1)
+			ci.draw_colored_polygon(eye, Color(0.97, 0.94, 0.9))
+			if ry > 2.0 * s:
+				var ip := ec + Vector2(0, (look_down * 4.0) * s)
+				ci.draw_circle(ip, minf(8.5 * s, ry), Color(0.32, 0.2, 0.12))
+				ci.draw_circle(ip, minf(4.5 * s, ry * 0.6), ink)
+				ci.draw_circle(ip + Vector2(-3, -3) * s, 2.2 * s, Color(1, 1, 1, 0.9))
+			# Üst kapak çizgisi
+			ci.draw_polyline(_ell(ec, 18.0 * s, ry + 1.0 * s, PI * 1.05, PI * 1.95, 12), ink, 3.5 * s, true)
+		# Kaz ayağı kırışıklıkları
+		for k in 3:
+			var wa := (-0.35 + k * 0.35)
+			var w0 := ec + Vector2(side * 24.0, wa * 10.0) * s
+			ci.draw_line(w0, w0 + Vector2(side * 12.0, wa * 9.0) * s, Color(ink, 0.35), 2.0 * s, true)
+	# Yuvarlak gözlük: fener ışığını yansıtır
+	for side: float in [-1.0, 1.0]:
+		var gc := fc + Vector2(side * 44.0, -4.0) * s
+		ci.draw_arc(gc, 30.0 * s, 0.0, TAU, 28, Color(0.85, 0.65, 0.3, 0.95), 3.5 * s, true)
+		ci.draw_arc(gc, 24.0 * s, PI * 0.15, PI * 0.45, 6, Color(1.0, 0.85, 0.55, 0.5 * warm), 3.0 * s, true)
+	ci.draw_arc(fc + Vector2(0, -2) * s, 15.0 * s, PI * 1.2, PI * 1.8, 8, Color(0.85, 0.65, 0.3, 0.95), 3.0 * s, true)
+	# Burun
+	ci.draw_arc(fc + Vector2(6, 22) * s, 14.0 * s, -PI * 0.1, PI * 0.6, 8, Color(ink, 0.45), 3.0 * s, true)
+	ci.draw_circle(fc + Vector2(0, 38) * s, 11.0 * s, skin_l.lerp(skin_d, 0.15))
+	ci.draw_circle(fc + Vector2(-4, 34) * s, 3.5 * s, Color(1, 1, 1, 0.25))
+	# Gülümseme çizgileri ve ağız
+	for side: float in [-1.0, 1.0]:
+		ci.draw_arc(fc + Vector2(side * 40.0, 52.0) * s, 30.0 * s, PI * (0.5 - side * 0.25) - 0.4, PI * (0.5 - side * 0.25) + 0.4, 8, Color(ink, 0.25), 2.5 * s, true)
+	var mw := 26.0 + 10.0 * smile
+	ci.draw_arc(fc + Vector2(0, 62.0 - 6.0 * smile) * s, mw * s, PI * (0.25 - 0.05 * smile), PI * (0.75 + 0.05 * smile), 14, Color(0.5, 0.15, 0.12), 5.0 * s, true)
+	# Çene altındaki düğüm
+	ci.draw_colored_polygon(PackedVector2Array([fc + Vector2(-20, 130) * s, fc + Vector2(0, 148) * s, fc + Vector2(20, 130) * s, fc + Vector2(0, 118) * s]), scarf.lerp(scarf_lit, 0.5 * warm))
+	ci.draw_colored_polygon(PackedVector2Array([fc + Vector2(-6, 142) * s, fc + Vector2(-34, 210) * s, fc + Vector2(-8, 200) * s]), scarf.lerp(scarf_lit, 0.6 * warm))
+	ci.draw_colored_polygon(PackedVector2Array([fc + Vector2(6, 142) * s, fc + Vector2(30, 214) * s, fc + Vector2(8, 198) * s]), scarf.lerp(scarf_lit, 0.6 * warm))

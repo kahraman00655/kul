@@ -282,7 +282,7 @@ func load_data() -> void:
 		if int(level_stars[i]) & 2:
 			level_shard_best[i] = maxi(int(level_shard_best[i]), 3)
 	shard_claimed = int(cfg.get_value("stats", "shard_claimed", 0))
-	intro_seen = bool(cfg.get_value("stats", "intro3", false))  # 1.59: "Güneşin Parçaları" herkese bir kez
+	intro_seen = bool(cfg.get_value("stats", "intro4", false))  # 1.67: yeni sinematik giriş herkese bir kez
 	rate_later_run = int(cfg.get_value("stats", "rate_later", 0))
 	xmas_gifts = int(cfg.get_value("event", "xmas_gifts", 0))
 	endless_best = int(cfg.get_value("endless", "best", 0))
@@ -336,7 +336,7 @@ func save() -> void:
 	cfg.set_value("stats", "level_best", level_best)
 	cfg.set_value("stats", "level_shard_best", level_shard_best)
 	cfg.set_value("stats", "shard_claimed", shard_claimed)
-	cfg.set_value("stats", "intro3", intro_seen)
+	cfg.set_value("stats", "intro4", intro_seen)
 	cfg.set_value("stats", "rate_later", rate_later_run)
 	cfg.set_value("event", "xmas_gifts", xmas_gifts)
 	cfg.set_value("endless", "best", endless_best)
