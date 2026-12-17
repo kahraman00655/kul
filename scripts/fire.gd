@@ -204,6 +204,15 @@ var _cheer := 0.0
 func cheer(t: float) -> void:
 	_cheer = maxf(_cheer, t)
 var face := true
+var shield_t := 0.0   # koruma kalan süre (main verir): alevin çevresinde kalkan
+var magnet_t := 0.0   # mıknatıs kalan süre: çekim halkaları
+var _hurt := 0.0      # hasar anı: kırmızı titreşim
+
+
+## Hasar alınca kısa kırmızı titreşim ve geri sekme
+func hurt() -> void:
+	_hurt = 1.0
+	kick(-4.0)
 var _look := Vector2(1.0, 0.0)
 var _blink := 0.0
 var _blink_in := 2.5
@@ -276,6 +285,8 @@ func _process(delta: float) -> void:
 	_sv += (-_sq * 260.0 - _sv * 13.0) * delta
 	_sq = clampf(_sq + _sv * delta, -0.45, 0.45)
 	_cheer = maxf(0.0, _cheer - delta)
+	_hurt = maxf(0.0, _hurt - delta * 3.5)
+	self_modulate = Color.WHITE.lerp(Color(1.0, 0.4, 0.35), _hurt * (0.55 + 0.45 * sin(_t * 45.0)))
 	_look = _look.lerp(look, minf(1.0, delta * 8.0))
 	_blink_in -= delta
 	if _blink_in <= 0.0:
@@ -407,6 +418,27 @@ func _draw() -> void:
 		var pulse := 0.5 + 0.5 * sin(_t * 4.0)
 		draw_circle(Vector2(0, base_h * 0.55), 7.0 * s, Color(1.0, 0.97, 0.85, 0.35 + 0.3 * pulse))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_powers(s)
+
+
+## Etkin güçlendiricilerin görüntüsü: kalkan baloncuğu ve mıknatıs halkaları (bitmeye yakın yanıp söner)
+func _draw_powers(s: float) -> void:
+	if dead:
+		return
+	var c := Vector2(0, -14.0 * s)
+	if shield_t > 0.0:
+		var a := 1.0 if shield_t > 2.0 else (0.35 + 0.65 * absf(sin(_t * 10.0)))
+		var r := 62.0 * s * (1.0 + 0.03 * sin(_t * 5.0))
+		draw_circle(c, r, Color(0.55, 0.85, 1.0, 0.1 * a))
+		draw_arc(c, r, 0.0, TAU, 48, Color(0.7, 0.92, 1.0, 0.75 * a), 3.0, true)
+		for i in 3:
+			var a0 := _t * 1.6 + TAU * i / 3.0
+			draw_arc(c, r - 6.0, a0, a0 + 0.9, 12, Color(1, 1, 1, 0.55 * a), 2.0, true)
+	if magnet_t > 0.0:
+		var a2 := 1.0 if magnet_t > 2.0 else (0.35 + 0.65 * absf(sin(_t * 10.0)))
+		for i in 2:
+			var k := fmod(_t * 0.9 + i * 0.5, 1.0)
+			draw_arc(c, lerpf(120.0, 50.0, k) * s, 0.0, TAU, 40, Color(1.0, 0.85, 0.4, 0.35 * (1.0 - k) * a2), 2.0, true)
 
 
 func _draw_face(s: float, base_h: float, sway: float) -> void:

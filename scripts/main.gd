@@ -68,6 +68,7 @@ const EMBER_START_M := 6.0
 const RUSH_PER := 0.012
 const RUSH_MAX := 0.18
 const SplashScript := preload("res://scripts/splash.gd")
+const AfterimageScript := preload("res://scripts/afterimage.gd")
 ## OYNA'dan sonra kısa nefes: soğuma ve engel yok, ilk dokunuşla ya da süre dolunca başlar
 const INTRO_GRACE := 2.2
 const TrialScript := preload("res://scripts/world_trial.gd")
@@ -334,6 +335,7 @@ var level_shard_next := 0
 var level_end_ui: Control = null
 var level_adv_t := 0.0
 var hearts_box: Control = null
+var ghosts: Node2D = null   # atılma/dalış izleri
 var heart_row: Control = null
 var hearts_label: Label = null
 var hearts_ad_btn: Button = null
@@ -536,6 +538,8 @@ func _ready() -> void:
 	hazard_layer = Node2D.new()
 	world.add_child(hazard_layer)
 
+	ghosts = AfterimageScript.new()
+	world.add_child(ghosts)
 	fire = FireScript.new()
 	aura = FireAura.new()
 	fire.add_child(aura)
@@ -862,6 +866,8 @@ func _on_theme_changed(theme_name: String) -> void:
 
 func _enter_ready() -> void:
 	level_mode = false
+	fire.shield_t = 0.0
+	fire.magnet_t = 0.0
 	level_adv_t = 0.0
 	_clear_finish_gate()
 	_close_level_end()
@@ -1440,6 +1446,7 @@ func _start() -> void:
 func _hurt(src: String, count := true) -> void:
 	last_hit = src
 	last_hit_t = 0.0
+	fire.hurt()
 	if level_mode and count:
 		level_hits += 1
 
@@ -2923,6 +2930,10 @@ func _update_play(delta: float) -> void:
 		pw_time[k] = maxf(0.0, float(pw_time[k]) - delta)
 	resin_timer = maxf(0.0, resin_timer - delta)
 	dash_t = maxf(0.0, dash_t - delta)
+	# Güçlendirici ve hareket görselleri
+	fire.shield_t = float(pw_time["shield"])
+	fire.magnet_t = float(pw_time["magnet"])
+	ghosts.feed(delta, dash_t > 0.0 or dive_t > 0.0, fire.position, fire.scale.x, Color(fire.SKINS[skin]["outer"]))
 	perfect.tick(delta)
 	run_seconds += delta
 	dash_cd = maxf(0.0, dash_cd - delta)
@@ -3390,6 +3401,8 @@ func _scroll(delta: float, spd: float) -> void:
 			backdrop.update_meters(fmod(meters, FINAL_M - 300.0) if endless else meters)
 	backdrop.scroll(spd * delta)
 	fg.scroll(spd * delta)
+	if ghosts != null:
+		ghosts.scroll(spd * delta)
 	if embers != null:
 		embers.scroll(spd * delta)
 	if segments != null:
