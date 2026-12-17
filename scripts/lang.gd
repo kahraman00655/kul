@@ -802,6 +802,7 @@ const EN := {
 	"Işık isabet etti!": "Light hit!",
 	"Ayaz'ı yendin!": "You beat Frost!",
 	"Güneş parçalarına dokun, Ayaz'a ışık fırlat!": "Touch the sun pieces to shoot light at Frost!",
+	"Görev tamamlandı!": "Task complete!",
 }
 
 

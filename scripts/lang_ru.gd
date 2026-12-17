@@ -800,4 +800,5 @@ const DICT := {
 	"Işık isabet etti!": "Попадание светом!",
 	"Ayaz'ı yendin!": "Ты победил Мороза!",
 	"Güneş parçalarına dokun, Ayaz'a ışık fırlat!": "Касайся осколков солнца, чтобы бить Мороза светом!",
+	"Görev tamamlandı!": "Задание выполнено!",
 }

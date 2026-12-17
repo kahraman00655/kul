@@ -245,6 +245,7 @@ var res_cause: Label
 var res_dist: Label
 var res_record: Label
 var res_stats: HBoxContainer
+var res_extra: Label
 var res_rewards: Label
 var res_goal: Label
 var res_share: Button
@@ -1657,6 +1658,10 @@ func _build_result_panel() -> void:
 		cell.add_child(_rl(34, true, Color(1.0, 0.92, 0.8)))
 		cell.add_child(_rl(20, false, Color(1.0, 0.9, 0.78, 0.6)))
 		res_stats.add_child(cell)
+	# İkinci satır: bu turda yakılan fenerler ve toplanan güneş parçaları (tek satır, yer kaplamasın)
+	res_extra = _rl(24, true, Color(1.0, 0.85, 0.45))
+	res_extra.autowrap_mode = TextServer.AUTOWRAP_OFF
+	box.add_child(res_extra)
 	res_pass = PassBar.new()
 	res_pass.tier_up.connect(func(_t: int) -> void: sfx.play("chime", -4.0, 0.0))
 	box.add_child(res_pass)
@@ -1958,6 +1963,13 @@ func _show_result(score: int, kor_gain: int, rec_text: String, rec_col: Color, r
 		var cell := res_stats.get_child(i)
 		(cell.get_child(0) as Label).text = vals[i]
 		(cell.get_child(1) as Label).text = caps[i]
+	var extra := PackedStringArray()
+	if int(stats.get("lit", 0)) > 0:
+		extra.append("%s: %d" % [tr("Fener"), int(stats.get("lit", 0))])
+	if level_mode and level_shards > 0:
+		extra.append("%s: %d" % [tr("Güneş parçaları"), level_shards])
+	res_extra.text = "   ·   ".join(extra)
+	res_extra.visible = extra.size() > 0
 	var shown := PackedStringArray()
 	for i in mini(rewards.size(), RESULT_MAX_REWARDS):
 		shown.append(rewards[i])
@@ -3658,9 +3670,51 @@ func _update_run_goal() -> void:
 		Analytics.event(Analytics.TASK_COMPLETE, {"kind": "run_goal", "stat": str(run_goal.get("stat", ""))})
 		progress.kor += RUN_GOAL_KOR
 		progress.kor_lifetime += RUN_GOAL_KOR
-		_popup(fire.position + Vector2(-90, -170), tr("Tur görevi tamam! +%d Kor") % RUN_GOAL_KOR, Color(1.0, 0.85, 0.4))
-		sfx.play("pickup", -2.0, 0.0)
+		_goal_toast(tr("Görev tamamlandı!"), tr(run_goal["name"]) + "   +%d Kor" % RUN_GOAL_KOR)
+		_burst(fire.position, Color(1.0, 0.85, 0.4, 1.0), 30, 300.0)
+		sfx.play("chime", -2.0, 0.0)
 		_vibrate(40)
+
+
+## Görev tamamlanınca ekranın üst-ortasında kısa, parlak bir kart: büyüyerek gelir, 1,8 sn kalır, kaybolur
+func _goal_toast(title: String, sub: String) -> void:
+	var pc := PanelContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.12, 0.06, 0.03, 0.9)
+	st.border_color = Color(1.0, 0.8, 0.4, 0.9)
+	st.set_border_width_all(3)
+	st.set_corner_radius_all(26)
+	st.content_margin_left = 34
+	st.content_margin_right = 34
+	st.content_margin_top = 14
+	st.content_margin_bottom = 16
+	st.shadow_color = Color(1.0, 0.6, 0.2, 0.35)
+	st.shadow_size = 18
+	pc.add_theme_stylebox_override("panel", st)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 2)
+	pc.add_child(v)
+	v.add_child(_rl(34, true, Color(1.0, 0.88, 0.45)))
+	v.add_child(_rl(22, false, Color(1.0, 0.95, 0.88)))
+	for l in v.get_children():
+		(l as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
+	(v.get_child(0) as Label).text = title
+	(v.get_child(1) as Label).text = sub
+	ui_layer.add_child(pc)
+	pc.reset_size()
+	pc.position = Vector2((view.x - pc.size.x) * 0.5, view.y * 0.24)
+	pc.pivot_offset = pc.size * 0.5
+	pc.scale = Vector2(0.6, 0.6)
+	pc.modulate.a = 0.0
+	var tw := pc.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(pc, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pc, "modulate:a", 1.0, 0.18)
+	tw.chain().tween_interval(1.8)
+	tw.chain().tween_property(pc, "modulate:a", 0.0, 0.35)
+	tw.chain().tween_callback(pc.queue_free)
 
 
 func _run_goal_text() -> String:
