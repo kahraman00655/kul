@@ -855,4 +855,7 @@ const DICT := {
 	"Kütük barikatı!\nSağa kaydır, atıl ve yakıp geç": "Баррикада из брёвен!\nСвайп вправо, рывок — и сожги её",
 	"Engellere çarptın. İpucu: yukarı/aşağı kaydırıp şerit değiştir, kütükleri sağa kaydırıp yak.": "Ты врезался в препятствия. Совет: свайп вверх/вниз меняет полосу, вправо — сжигает брёвна.",
 	"Yandı! +%d": "Сожжено! +%d",
+	"Yukarı ya da aşağı kaydır: şerit değiştir": "Свайп вверх или вниз: смени полосу",
+	"Sağa kaydır: atıl, kütükleri yak": "Свайп вправо: рывок, сожги брёвна",
+	"Kaydır: şerit değiştir · Sağa kaydır: atıl\nEngellerden kaç, kor tozlarını topla!\n\nBaşlamak için dokun": "Свайп: смена полосы · Вправо: рывок\nУклоняйся, собирай угольки!\n\nНажми, чтобы начать",
 }

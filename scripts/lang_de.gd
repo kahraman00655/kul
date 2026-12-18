@@ -855,4 +855,7 @@ const DICT := {
 	"Kütük barikatı!\nSağa kaydır, atıl ve yakıp geç": "Baumstamm-Barrikade!\nWische nach rechts, sprinte und brenne dich durch",
 	"Engellere çarptın. İpucu: yukarı/aşağı kaydırıp şerit değiştir, kütükleri sağa kaydırıp yak.": "Du bist gegen Hindernisse geprallt. Tipp: Wische hoch/runter für die Spur, nach rechts, um Stämme zu verbrennen.",
 	"Yandı! +%d": "Verbrannt! +%d",
+	"Yukarı ya da aşağı kaydır: şerit değiştir": "Nach oben oder unten wischen: Spur wechseln",
+	"Sağa kaydır: atıl, kütükleri yak": "Nach rechts wischen: sprinten, Stämme verbrennen",
+	"Kaydır: şerit değiştir · Sağa kaydır: atıl\nEngellerden kaç, kor tozlarını topla!\n\nBaşlamak için dokun": "Wischen: Spur wechseln · Nach rechts: sprinten\nWeiche Hindernissen aus, sammle Glut!\n\nTippe zum Starten",
 }

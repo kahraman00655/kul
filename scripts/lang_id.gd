@@ -855,4 +855,7 @@ const DICT := {
 	"Kütük barikatı!\nSağa kaydır, atıl ve yakıp geç": "Barikade kayu!\nGeser ke kanan, melesat dan bakar",
 	"Engellere çarptın. İpucu: yukarı/aşağı kaydırıp şerit değiştir, kütükleri sağa kaydırıp yak.": "Kamu menabrak rintangan. Tips: geser atas/bawah untuk pindah jalur, ke kanan untuk membakar kayu.",
 	"Yandı! +%d": "Terbakar! +%d",
+	"Yukarı ya da aşağı kaydır: şerit değiştir": "Geser ke atas atau bawah: pindah jalur",
+	"Sağa kaydır: atıl, kütükleri yak": "Geser ke kanan: melesat, bakar kayu",
+	"Kaydır: şerit değiştir · Sağa kaydır: atıl\nEngellerden kaç, kor tozlarını topla!\n\nBaşlamak için dokun": "Geser: pindah jalur · Ke kanan: melesat\nHindari rintangan, kumpulkan bara!\n\nKetuk untuk mulai",
 }

@@ -857,6 +857,9 @@ const EN := {
 	"Kütük barikatı!\nSağa kaydır, atıl ve yakıp geç": "Log barricade!\nSwipe right, dash and burn through",
 	"Engellere çarptın. İpucu: yukarı/aşağı kaydırıp şerit değiştir, kütükleri sağa kaydırıp yak.": "You hit obstacles. Tip: swipe up/down to change lanes, swipe right to burn logs.",
 	"Yandı! +%d": "Burned! +%d",
+	"Yukarı ya da aşağı kaydır: şerit değiştir": "Swipe up or down: change lanes",
+	"Sağa kaydır: atıl, kütükleri yak": "Swipe right: dash, burn the logs",
+	"Kaydır: şerit değiştir · Sağa kaydır: atıl\nEngellerden kaç, kor tozlarını topla!\n\nBaşlamak için dokun": "Swipe: change lanes · Swipe right: dash\nDodge obstacles, collect embers!\n\nTap to start",
 }
 
 

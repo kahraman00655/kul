@@ -23,5 +23,6 @@ func _draw() -> void:
 	var pulse := fmod(_t * 1.4, 1.0)
 	var col := Color(1.0, 0.85, 0.6)
 	# Sade ipucu: yalnızca yazı (halka ve ok ekranı kalabalıklaştırıyordu)
-	var txt := tr("Dokun: alevi yukarı it") if phase == 0 else tr("Basılı tut: daha güçlü yüksel")
+	var txts := [tr("Dokun: alevi yukarı it"), tr("Basılı tut: daha güçlü yüksel"), tr("Yukarı ya da aşağı kaydır: şerit değiştir"), tr("Sağa kaydır: atıl, kütükleri yak")]
+	var txt: String = txts[clampi(phase, 0, 3)]
 	draw_string(_font, Vector2(0, c.y + 80.0), txt, HORIZONTAL_ALIGNMENT_CENTER, view.x, 26, Color(col, 0.75 + 0.2 * sin(_t * 3.0)))

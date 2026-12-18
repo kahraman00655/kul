@@ -1044,7 +1044,7 @@ func _refresh_ready_text() -> void:
 		slogan = tr("Yılbaşı etkinliği: hediyeleri topla!") + "  %d/%d" % [mini(progress.xmas_gifts, ProgressScript.XMAS_GIFTS), ProgressScript.XMAS_GIFTS]
 	if int(progress.life["runs"]) < FIRST_RUNS_SIMPLE:
 		# İlk açılışlar: sadece slogan, iki kontrol ve başla. Ayrıntılar birkaç tur sonra gelir
-		hint_label.text = slogan + "\n\n" + tr("Dokun: sıçra · Basılı tut: yüksel\nDonmuş odunları yak, sönme!\n\nBaşlamak için dokun")
+		hint_label.text = slogan + "\n\n" + (tr("Kaydır: şerit değiştir · Sağa kaydır: atıl\nEngellerden kaç, kor tozlarını topla!\n\nBaşlamak için dokun") if LANE_RUN else tr("Dokun: sıçra · Basılı tut: yüksel\nDonmuş odunları yak, sönme!\n\nBaşlamak için dokun"))
 	else:
 		hint_label.text = slogan + "\n\n" + top_line
 	fire.level = progress.fire_level()
@@ -2296,7 +2296,7 @@ func _update_atmosphere(delta: float) -> void:
 		tut_hint.set("target", fire.position)
 		tut_hint.set("view", view)
 		tut_hint.set("holding", pressing)
-		tut_hint.set("phase", 0 if tut_time < 7.0 else 1)
+		tut_hint.set("phase", (2 if tut_time < 6.0 else 3) if lane_mode else (0 if tut_time < 7.0 else 1))
 
 
 func _apply_settings() -> void:
@@ -2463,7 +2463,7 @@ func _tutorial(key: String, text: String) -> void:
 	if progress.tutorial_done or tut_seen.has(key):
 		return
 	# İlk tur sade: yalnızca temel dört ipucu. Gerisi sonraki turlarda yeri gelince
-	if int(progress.life["runs"]) == 0 and not key in ["tap", "hold", "cold", "dry"]:
+	if int(progress.life["runs"]) == 0 and not key in ["tap", "hold", "cold", "dry", "lane", "dashl"]:
 		return
 	# Yazı alanı boş değilse bu ipucu sonraki karelerde yeniden denenir
 	if Time.get_ticks_msec() / 1000.0 < _banner_until + 4.0:
@@ -2512,6 +2512,13 @@ func _update_tutorial(delta: float) -> void:
 	if progress.tutorial_done:
 		return
 	tut_time += delta
+	if lane_mode:
+		# Şerit koşusu: iki hamle öğretilir, ısı/odun ipuçları yok
+		if tut_time > 0.3:
+			_tutorial("lane", tr("Yukarı ya da aşağı kaydır: şerit değiştir"))
+		if tut_time > 6.0:
+			_tutorial("dashl", tr("Sağa kaydır: atıl, kütükleri yak"))
+		return
 	if tut_time > 0.3:
 		_tutorial("tap", tr("Dokun: küçük sıçrama"))
 	if tut_time > 4.5:
@@ -2705,6 +2712,10 @@ func _on_press() -> void:
 	match state:
 		State.READY:
 			daily_run = false
+			# Şerit koşusu: ekrana dokunmak da sıradaki macera bölümünü başlatır
+			if LANE_RUN and pending_level < 0 and not autoplay:
+				_start_level(progress.level_next())
+				return
 			_launch()
 		State.PLAYING:
 			_tap()
