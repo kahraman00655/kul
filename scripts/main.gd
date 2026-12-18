@@ -27,7 +27,7 @@ const GustScript := preload("res://scripts/gust.gd")
 const LangScript := preload("res://scripts/lang.gd")
 const FinaleScript := preload("res://scripts/finale.gd")
 const GhostScript := preload("res://scripts/ghost.gd")
-const FINAL_M := 2400.0           # Kaynak'ın sonu: final sahnesi
+const FINAL_M := 2400.0           # Güneş Ocağı'nın sonu: final sahnesi
 const CampfireScript := preload("res://scripts/campfire.gd")
 const RecordFlagScript := preload("res://scripts/recordflag.gd")
 const TrailScript := preload("res://scripts/trail.gd")
@@ -133,7 +133,7 @@ const GROUND_IFRAME := 0.7        # sekmeden sonra zemin bedeli alınmayan süre
 const TEMP_START := 100.0
 const START_TEMP_RATIO := 0.7     # tur, en yüksek sıcaklığın %60'ıyla başlar
 const DECAY_BASE := 5.0           # saniyede sıcaklık kaybı (başta)
-const DECAY_RANGE := 3.6          # zorluk eğrisi sonunda eklenen kayıp (Kaynak sonu 8.6)
+const DECAY_RANGE := 3.6          # zorluk eğrisi sonunda eklenen kayıp (Güneş Ocağı sonu 8.6)
 ## Tek zorluk eğrisi: D = (mesafe / 2400) ^ DIFF_POW, 7 dünyaya yayılır
 const DIFF_POW := 1.4
 const BREATHER_M := 40.0          # her yeni dünyanın ilk 40 m'si biraz rahat
@@ -1033,7 +1033,7 @@ func _refresh_ready_text() -> void:
 	_update_heart_row()
 	if progress.best_m > 0:
 		top_line += "\n" + tr("En iyi: %d m") % progress.best_m + "  ·  " + progress.rank_name()
-	# Hikâye: Uzun Gece sürüyor, hedef Kaynak. Final görüldüyse sır açık, gece yine gelebilir
+	# Hikâye: Uzun Gece sürüyor, hedef Güneş Ocağı. Final görüldüyse sır açık, gece yine gelebilir
 	var slogan := tr("Ayaz güneşi parçaladı. Parçaları topla, sakın sönme!")
 	if progress.finale_done:
 		slogan = tr("Güneşi yaktın. Ama Uzun Gece yine gelebilir...")
@@ -1054,7 +1054,7 @@ func _refresh_ready_text() -> void:
 	hud.max_temp = temp_max
 
 
-## Sonsuz gece: Kaynak bitince açılır
+## Sonsuz gece: Güneş Ocağı bitince açılır
 func _start_endless() -> void:
 	if state != State.READY or not progress.finale_done:
 		return

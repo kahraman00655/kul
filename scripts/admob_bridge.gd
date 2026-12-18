@@ -26,10 +26,21 @@ var _loading := {}  # placement -> true
 var _inter: InterstitialAd
 var _inter_loading := false
 var _earned := false
-var _retry := {}  # placement -> saniye
+var _retry := {}  # placement -> yeniden deneme zamanı (ms, Time.get_ticks_msec)
+var _fails := {}  # placement -> art arda yükleme hatası (geri çekilme için)
+var _loaded_at := {}  # placement -> yüklenme zamanı (ms); reklamlar ~1 saatte bayatlar
+var _showing := false  # tam ekran reklam açıkken ikinci gösterim engellenir
+var _consent_retry_ms := -1
+
+const RETRY_BASE := 30.0       # ilk yeniden deneme (sn), her hatada ikiye katlanır
+const RETRY_MAX := 300.0
+const AD_MAX_AGE_MS := 55 * 60 * 1000
+const CONSENT_RETRY_MS := 60 * 1000
 
 
 func _ready() -> void:
+	# Oyun duraklatılınca da (get_tree().paused) yeniden denemeler ve onay işlemeye devam etsin
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_request_consent()
 
 
@@ -60,7 +71,15 @@ func _on_form_loaded(form: ConsentForm) -> void:
 
 
 func _on_consent_failed(_e: FormError) -> void:
+	# Ağ yoksa ya da form yüklenemediyse: önceki oturumdaki onay geçerliyse reklam başlar,
+	# değilse bir dakika sonra onay yeniden istenir.
 	_init_ads()
+
+
+## Google UMP kuralı: onay "gerekli" durumda bekliyorsa ya da hiç bilinmiyorsa reklam istenmez
+func can_request_ads() -> bool:
+	var st := UserMessagingPlatform.consent_information.get_consent_status()
+	return st == ConsentInformation.ConsentStatus.OBTAINED or st == ConsentInformation.ConsentStatus.NOT_REQUIRED
 
 
 func privacy_options_required() -> bool:
@@ -75,6 +94,10 @@ func show_privacy_options() -> void:
 func _init_ads() -> void:
 	if initialized:
 		return
+	if not can_request_ads():
+		_consent_retry_ms = Time.get_ticks_msec() + CONSENT_RETRY_MS
+		return
+	_consent_retry_ms = -1
 	initialized = true
 	var cfg := RequestConfiguration.new()
 	cfg.max_ad_content_rating = RequestConfiguration.MAX_AD_CONTENT_RATING_T
@@ -87,12 +110,16 @@ func _init_ads() -> void:
 	MobileAds.initialize(listener)
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
+	var now := Time.get_ticks_msec()
 	if not initialized:
+		if _consent_retry_ms > 0 and now >= _consent_retry_ms:
+			_consent_retry_ms = -1
+			_request_consent()
 		return
+	# Gerçek saate göre (kare hızından bağımsız) yeniden deneme
 	for p: String in _retry.keys():
-		_retry[p] -= delta
-		if _retry[p] <= 0.0:
+		if now >= int(_retry[p]):
 			_retry.erase(p)
 			if p == "inter":
 				_load_inter()
@@ -100,8 +127,35 @@ func _process(delta: float) -> void:
 				_load_rewarded(p)
 
 
+func _schedule_retry(placement: String) -> void:
+	var n: int = int(_fails.get(placement, 0)) + 1
+	_fails[placement] = n
+	var sec := minf(RETRY_MAX, RETRY_BASE * pow(2.0, n - 1))
+	_retry[placement] = Time.get_ticks_msec() + int(sec * 1000.0)
+
+
+func _fresh(placement: String) -> bool:
+	return Time.get_ticks_msec() - int(_loaded_at.get(placement, 0)) < AD_MAX_AGE_MS
+
+
+## Bayatlamış (1 saate yakın bekleyen) reklamı at, yenisini yükle
+func _drop_stale(placement: String) -> void:
+	if placement == "inter":
+		if _inter != null and not _fresh("inter"):
+			_inter.destroy()
+			_inter = null
+			_load_inter()
+	elif _rewarded.has(placement) and not _fresh(placement):
+		(_rewarded[placement] as RewardedAd).destroy()
+		_rewarded.erase(placement)
+		_load_rewarded(placement)
+
+
 # --- Ödüllü ---
 func is_ready(placement: String) -> bool:
+	if not initialized or _showing:
+		return false
+	_drop_stale(placement)
 	if placement == "inter":
 		return _inter != null
 	return _rewarded.has(placement)
@@ -109,12 +163,14 @@ func is_ready(placement: String) -> bool:
 
 func _load_rewarded(placement: String) -> void:
 	var u := unit(placement)
-	if u == "" or _rewarded.has(placement) or _loading.has(placement):
+	if not initialized or u == "" or _rewarded.has(placement) or _loading.has(placement):
 		return
 	_loading[placement] = true
 	var cb := RewardedAdLoadCallback.new()
 	cb.on_ad_loaded = func(ad: RewardedAd) -> void:
 		_loading.erase(placement)
+		_fails.erase(placement)
+		_loaded_at[placement] = Time.get_ticks_msec()
 		_rewarded[placement] = ad
 		var fs := FullScreenContentCallback.new()
 		fs.on_ad_dismissed_full_screen_content = func() -> void:
@@ -125,14 +181,18 @@ func _load_rewarded(placement: String) -> void:
 		ad.full_screen_content_callback = fs
 	cb.on_ad_failed_to_load = func(_e: LoadAdError) -> void:
 		_loading.erase(placement)
-		_retry[placement] = 30.0
+		_schedule_retry(placement)
 	RewardedAdLoader.new().load(u, AdRequest.new(), cb)
 
 
 func show_rewarded(placement: String) -> bool:
+	if not initialized or _showing:
+		return false
+	_drop_stale(placement)
 	if not _rewarded.has(placement):
 		_load_rewarded(placement)
 		return false
+	_showing = true
 	_earned = false
 	var rl := OnUserEarnedRewardListener.new()
 	rl.on_user_earned_reward = func(_item: RewardedItem) -> void:
@@ -148,6 +208,7 @@ func _done_rewarded(placement: String) -> void:
 		ad.destroy()
 	var got := _earned
 	_earned = false
+	_showing = false
 	finished.emit.call_deferred(placement, got)
 	_load_rewarded(placement)
 
@@ -155,12 +216,14 @@ func _done_rewarded(placement: String) -> void:
 # --- Geçiş (tur arası) ---
 func _load_inter() -> void:
 	var u := unit("inter")
-	if u == "" or _inter != null or _inter_loading:
+	if not initialized or u == "" or _inter != null or _inter_loading:
 		return
 	_inter_loading = true
 	var cb := InterstitialAdLoadCallback.new()
 	cb.on_ad_loaded = func(ad: InterstitialAd) -> void:
 		_inter_loading = false
+		_fails.erase("inter")
+		_loaded_at["inter"] = Time.get_ticks_msec()
 		_inter = ad
 		var fs := FullScreenContentCallback.new()
 		fs.on_ad_dismissed_full_screen_content = func() -> void:
@@ -170,19 +233,24 @@ func _load_inter() -> void:
 		ad.full_screen_content_callback = fs
 	cb.on_ad_failed_to_load = func(_e: LoadAdError) -> void:
 		_inter_loading = false
-		_retry["inter"] = 45.0
+		_schedule_retry("inter")
 	InterstitialAdLoader.new().load(u, AdRequest.new(), cb)
 
 
 func show_inter() -> bool:
+	if not initialized or _showing:
+		return false
+	_drop_stale("inter")
 	if _inter == null:
 		_load_inter()
 		return false
+	_showing = true
 	_inter.show()
 	return true
 
 
 func _done_inter() -> void:
+	_showing = false
 	if _inter:
 		_inter.destroy()
 	_inter = null

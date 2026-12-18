@@ -121,7 +121,7 @@ func scroll(dx: float) -> void:
 
 
 func update_meters(m: float) -> void:
-	# Son biyomdan (Kaynak) sonra dünya artık değişmez
+	# Son biyomdan (Güneş Ocağı) sonra dünya artık değişmez
 	var idx := mini(int(m / THEME_LENGTH), THEMES.size() - 1)
 	if idx != theme_index:
 		_prev_index = theme_index

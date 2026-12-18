@@ -83,6 +83,14 @@ jobs:
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/kapi_test.gd 2>&1 | tee kapi.log
           if grep -E "SCRIPT ERROR|Parse Error" kapi.log; then echo "Kapı testinde betik hatası"; exit 1; fi
           grep -q "KAPI PASS" kapi.log || { echo "Kapı testi başarısız"; exit 1; }
+          # Biyom testi: dünya adları ve kurallar eşleşir, dünya değişince zamanlayıcılar sıfırlanır
+          timeout 60 godot --headless -s res://tests/biyom_test.gd 2>&1 | tee biyom.log
+          if grep -E "SCRIPT ERROR|Parse Error" biyom.log; then echo "Biyom testinde betik hatası"; exit 1; fi
+          grep -q "BIYOM PASS" biyom.log || { echo "Biyom testi başarısız"; exit 1; }
+          # Reklam köprüsü testi: derlenir, başlatılmadan gösterim yok, artan bekleme, gerçek/test birimleri
+          timeout 60 godot --headless -s res://tests/reklam_test.gd 2>&1 | tee reklam.log
+          if grep -E "SCRIPT ERROR|Parse Error" reklam.log; then echo "Reklam testinde betik hatası"; exit 1; fi
+          grep -q "REKLAM PASS" reklam.log || { echo "Reklam testi başarısız"; exit 1; }
           # İçerik testi: kor çiçeği ve kül girdabı (çarpışma, ödül, hasar, bağışıklık)
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/icerik_test.gd 2>&1 | tee icerik.log
           if grep -E "SCRIPT ERROR|Parse Error" icerik.log; then echo "İçerik testinde betik hatası"; exit 1; fi
@@ -115,6 +123,7 @@ jobs:
           timeout 1500 godot --headless --install-android-build-template --export-release "Android" build/kul.apk
           # Firebase Crashlytics: şablon kurulduktan sonra gradle'a eklentileri ekle ve APK'yı yeniden derle
           if [ -f google-services.json ]; then sh tools/patch_gradle.sh android/build/build.gradle && timeout 1500 godot --headless --export-release "Android" build/kul.apk; fi
+          unzip -l build/kul.apk | grep -q "libcrashlytics" && echo "Crashlytics yerel kitaplığı APK'da var" || echo "::warning::APK'da Crashlytics yerel kitaplığı görünmüyor"
           AAPT=$(find / -name aapt2 -type f -path "*36*" 2>/dev/null | head -1); [ -z "$AAPT" ] && AAPT=$(find / -name aapt2 -type f 2>/dev/null | head -1)
           "$AAPT" dump badging build/kul.apk | grep -E "^package|targetSdkVersion|sdkVersion" || true
           "$AAPT" dump permissions build/kul.apk || true
@@ -173,14 +182,29 @@ jobs:
           GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.RELEASE_KEYSTORE_ALIAS }}
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$KS_B64" ]; then echo "Yükleme anahtarı sırrı yok, AAB atlandı"; exit 0; fi
+          if [ -z "$KS_B64" ]; then
+            if [ "${{ github.ref }}" = "refs/heads/main" ]; then echo "::warning::Yükleme anahtarı sırrı yok, main'de AAB derlenmedi"; fi
+            echo "Yükleme anahtarı sırrı yok, AAB atlandı"; exit 0
+          fi
+          # Play paketi test modunda çıkamaz: AAB ön ayarında "testmode" özelliği olmamalı (test reklam birimleri kapalı)
+          AAB_FEAT=$(awk '/^\[preset\.1\]/{f=1} /^\[preset\.1\.options\]/{f=0} f && /^custom_features=/' export_presets.cfg)
+          echo "AAB özellikleri: $AAB_FEAT"
+          echo "$AAB_FEAT" | grep -q testmode && { echo "::error::AAB ön ayarında testmode açık"; exit 1; }
+          sh tools/check_crashlytics_versions.sh
           echo "$KS_B64" | base64 -d > /tmp/upload.keystore
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/tmp/upload.keystore
           timeout 1500 godot --headless --export-release "Android AAB" build/kul.aab
           rm -f /tmp/upload.keystore
           ls -la build/kul.aab
-          # İmza kontrolü: yükleme anahtarının parmak izi görünmeli
-          keytool -printcert -jarfile build/kul.aab | grep -E "SHA256|Owner" || true
+          # İmza kontrolü: yükleme anahtarıyla imzalı olmalı, ASLA debug anahtarıyla değil
+          CERT=$(keytool -printcert -jarfile build/kul.aab 2>&1 || true)
+          echo "$CERT" | grep -E "SHA256|Owner" || true
+          echo "$CERT" | grep -q "Owner:" || { echo "::error::AAB imzasız"; exit 1; }
+          echo "$CERT" | grep -qi "Android Debug" && { echo "::error::AAB debug anahtarıyla imzalanmış"; exit 1; }
+          # İki mimari de pakette olmalı (Play 64 bit + eski 32 bit cihazlar)
+          unzip -l build/kul.aab | grep -q "base/lib/arm64-v8a/libgodot_android.so" || { echo "::error::AAB'de arm64-v8a yok"; exit 1; }
+          unzip -l build/kul.aab | grep -q "base/lib/armeabi-v7a/libgodot_android.so" || { echo "::error::AAB'de armeabi-v7a yok"; exit 1; }
+          unzip -l build/kul.aab | grep -q "base/lib/arm64-v8a/libcrashlytics.so" || { echo "::error::AAB'de Crashlytics yok (patch_gradle / exclude_filter kontrol et)"; exit 1; }
 
       # Yalnızca main: dallardaki denemeler sürüm sayfasına düşmesin
       - uses: softprops/action-gh-release@v2

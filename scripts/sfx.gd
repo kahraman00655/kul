@@ -34,7 +34,7 @@ const BIOME_MUSIC := [
 	{"chords": [[164.81, 196.0, 246.94], [130.81, 164.81, 196.0], [196.0, 246.94, 293.66], [146.83, 185.0, 220.0]], "bells": [987.77, 783.99, 1174.66, 880.0], "len": 3.2},
 	# Harabe: gergin Si minör
 	{"chords": [[123.47, 146.83, 185.0], [98.0, 123.47, 146.83], [82.41, 98.0, 123.47], [92.5, 116.54, 138.59]], "bells": [739.99, 587.33, 698.46, 554.37], "len": 2.6},
-	# Kaynak: ağır ve destansı Re minör, sona doğru umutlu
+	# Güneş Ocağı: ağır ve destansı Re minör, sona doğru umutlu
 	{"chords": [[73.42, 87.31, 110.0], [58.27, 73.42, 87.31], [65.41, 82.41, 98.0], [55.0, 69.3, 82.41]], "bells": [587.33, 698.46, 880.0, 554.37], "len": 2.4},
 ]
 var sound_on := true
@@ -589,7 +589,7 @@ func _gen_gift() -> PackedFloat32Array:
 
 
 ## Müziğe hareket katar: akor seslerinden telli çalgı arpeji, her akorda bas,
-## açık arazi dünyalarında (Bozkır, Çöl, Harabe, Kaynak) alçak davul
+## açık arazi dünyalarında (Bozkır, Çöl, Harabe, Güneş Ocağı) alçak davul
 const ARP_STEPS := [6, 4, 6, 3, 8, 5, 6]          # akor başına arpej notası (biyom sırasıyla)
 const ARP_ORDER := [0, 1, 2, 1, 2, 0, 1, 2]
 const DRUM_BIOMES := [1, 2, 5, 6]
@@ -699,7 +699,7 @@ func _gen_ambient(biome: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
 				lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.03
 				var whistle := sin(TAU * (520.0 + 140.0 * sin(t * 0.8)) * t) * 0.035 * (0.5 + 0.5 * sin(t * 1.6))
 				out[i] = lp * 0.7 + whistle
-		6:  # Kaynak: yer altından gelen lav gürültüsü ve fokurtular
+		6:  # Güneş Ocağı: yer altından gelen lav gürültüsü ve fokurtular
 			for i in n:
 				var t := float(i) / rate
 				lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.015

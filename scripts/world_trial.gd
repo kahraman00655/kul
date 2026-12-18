@@ -1,7 +1,7 @@
 ## Dünya sonu sınavı: her dünyanın son kısmında o dünyanın bekçisi belirir.
 ## Bekçi seni izlerken engeller sıklaşır; önüne üç kor halkası çıkar.
 ## Her halka ısı verir, üçünden de geçersen sınavı geçersin (+Kor). Kaçırmanın cezası yok.
-## Kaynak'ta sınav yok: orada final sahnesi var.
+## Güneş Ocağı'nda sınav yok: orada final sahnesi var.
 extends Node2D
 
 const AT_M := 230.0              # dünyanın kaçıncı metresinde başlar (dünya 300 m)

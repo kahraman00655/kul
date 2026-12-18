@@ -7,7 +7,8 @@ extends Node
 ##   Bataklık   : sis dalgalanır, gaz kabarcıkları daha sık çıkar
 ##   Karlı Dağ  : ateş daha hızlı soğur
 ##   Harabe     : düşen taşlar (sarkıt yerine taş)
-##   Kaynak     : kömür ve reçine daha sık, tehlikeler daha yoğun
+##   Güneş Ocağı: kömür ve reçine daha sık, tehlikeler daha yoğun
+## Dünya adları backdrop.gd THEMES "name" alanıyla birebir aynı olmalı (tests/biyom_test.gd denetler).
 
 const RULES := {
 	"Orman": "Dünya kuralı: ateş böceklerinin yolunu izle",
@@ -22,7 +23,7 @@ const SNOW_DECAY := 1.25          # Karlı Dağ soğuma çarpanı
 const HEATWAVE_DECAY := 0.3       # Çöl: dalga sırasında soğuma çarpanı
 const HEATWAVE_LEN := 4.0
 const STEPPE_GUST := 0.6          # Bozkır: esinti aralığı çarpanı
-const SOURCE_RARE := 2.5          # Kaynak: kömür/reçine çarpanı
+const SOURCE_RARE := 2.5          # Güneş Ocağı: kömür/reçine çarpanı
 const DESERT_WOOD := 1.2          # Çöl: odun aralığı çarpanı (odun az)
 
 var theme_name := "Orman"
@@ -53,10 +54,17 @@ func reset() -> void:
 		overlay.color = Color(0, 0, 0, 0)
 
 
+## Yeni dünyaya geçiş: önceki dünyanın bütün zamanlayıcıları sıfırlanır.
+## overlay rengi bilerek anında silinmez; update() onu yeni dünyanın hedef rengine yumuşakça kaydırır.
 func set_theme(n: String) -> void:
+	if not RULES.has(n):
+		push_warning("biome_rules: bilinmeyen dünya adı " + n)
 	theme_name = n
 	heatwave_t = 0.0
 	_heat_timer = randf_range(6.0, 10.0)
+	_gas_timer = randf_range(6.0, 9.0)
+	_fly_timer = randf_range(10.0, 14.0)
+	_fog_t = 0.0
 
 
 func rule_text() -> String:
