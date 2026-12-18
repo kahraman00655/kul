@@ -5068,7 +5068,7 @@ func _complete_level() -> void:
 	var nx := level_g + 1
 	var sub := (tr("Sıradaki: Bölüm %s") % Levels.title(nx)) if nx < Levels.COUNT else ""
 	# Ekran yok, düğme yok: kısa bir kart, sonra kendiliğinden sıradaki bölüm
-	level_adv_t = LEVEL_ADV_T + (2.2 if outro != "" else 0.0)
+	level_adv_t = LEVEL_ADV_T + 1.3 + (2.2 if outro != "" else 0.0)
 	var ui := LevelToastScript.new()
 	ui.view = view
 	ui_layer.add_child(ui)
@@ -5076,6 +5076,13 @@ func _complete_level() -> void:
 	ui.star_pop.connect(func(i: int) -> void:
 		sfx.play("star", -4.0 + i * 1.5, 0.0)
 		_vibrate(20 + i * 10))
+	# Bölüm sandığı: her bölüm sonunda ödül; dünyanın son bölümünde ilk seferde yeni alev rengi
+	var ch: Dictionary = progress.level_chest(level_g, ProgressScript.star_bits(mask), bool(res[2]))
+	ui.set_chest(str(ch["text"]), bool(ch["rare"]))
+	ui.chest_open.connect(func(rare: bool) -> void:
+		sfx.play("star" if rare else "pickup", 0.0, 0.0)
+		_burst(Vector2(view.x * 0.5, view.y * 0.2 + 300.0), Color(1.0, 0.85, 0.4), 30, 300.0)
+		_vibrate(40 if rare else 20))
 	progress.save()
 	level_end_ui = ui
 

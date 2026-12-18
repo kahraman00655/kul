@@ -158,6 +158,16 @@ func _flow() -> void:
 	if not bool(a.daily["done"]):
 		_fail("günlük görev tamamlanmadı (%s)" % str(def))
 	print("KAYIT akış: ", txt.replace("\n", " | "))
+	# Bölüm sandığı: dünyanın son bölümünde ilk seferde yeni alev, sonra kalıcı
+	var sk0: int = a.skins_owned.size()
+	var k1: int = a.kor
+	var ch: Dictionary = a.level_chest(4, 3, true)
+	print("KAYIT sandık: ", ch)
+	if not bool(ch["rare"]) or a.skins_owned.size() != sk0 + 1 or a.kor <= k1:
+		_fail("bölüm sandığı nadir ödül/Kor vermedi")
+	var ch2: Dictionary = a.level_chest(2, 1, false)
+	if bool(ch2["rare"]):
+		_fail("tekrar oynanan bölümün sandığı nadir ödül verdi")
 	var b = P.new()
 	b.load_data()
 	if not b.level_unlocked(1) or b.level("start") != 1 or not b.achieved.has("first") or not bool(b.daily["done"]) or b.kor != a.kor or b.total_shards() != 3:

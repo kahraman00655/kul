@@ -4,6 +4,7 @@ extends RefCounted
 const SAVE_PATH := "user://kul_save.cfg"
 const BACKUP_PATH := "user://kul_save.bak"
 const TrailScript := preload("res://scripts/trail.gd")
+const FireScript := preload("res://scripts/fire.gd")
 
 ## Yükseltmeler: her biri 5 seviye
 const UPGRADES := [
@@ -1021,6 +1022,48 @@ func chest_tick() -> String:
 		out = tr("+%d Kor") % k
 	save()
 	return out
+
+
+## Bölüm sandığı: her bölüm sonunda açılır. Dönüş: {"text": ödül yazısı, "rare": nadir mi}
+## İlk bitirişte cömert; tekrar oynayınca küçük Kor. Her dünyanın son bölümü (Bekçi) ilk seferde
+## yeni bir alev rengi ya da iz garanti eder.
+func level_chest(g: int, stars: int, first: bool) -> Dictionary:
+	var lines: Array = []
+	var rare := false
+	if first and (g + 1) % 5 == 0:
+		var skins_left: Array = []
+		for i in [1, 2, 3, 4]:
+			if not skins_owned.has(i):
+				skins_left.append(i)
+		var trails_left: Array = []
+		for i in range(1, STAR_TRAIL):
+			if not trails_owned.has(i):
+				trails_left.append(i)
+		if skins_left.size() > 0:
+			var si: int = skins_left[0]
+			skins_owned.append(si)
+			lines.append(tr("Yeni alev: %s!") % tr(FireScript.SKINS[si]["name"]))
+			rare = true
+		elif trails_left.size() > 0:
+			var ti: int = trails_left[randi() % trails_left.size()]
+			trails_owned.append(ti)
+			lines.append(tr("Nadir iz! %s") % tr(TrailScript.TRAILS[ti]["name"]))
+			rare = true
+		else:
+			kor += 150
+			kor_lifetime += 150
+			lines.append(tr("+%d Kor") % 150)
+	var k := (15 + 8 * stars) if first else (4 + 3 * stars)
+	kor += k
+	kor_lifetime += k
+	lines.append(tr("+%d Kor") % k)
+	if first and randf() < 0.3:
+		var ids := ["shield", "calm", "revive"]
+		var id: String = ids[randi() % ids.size()]
+		inventory[id] = int(inventory[id]) + 1
+		lines.append(tr(power_def(id)["name"]))
+	save()
+	return {"text": "  ·  ".join(lines), "rare": rare}
 
 
 # ------------------------------------------------------------ Yılbaşı etkinliği

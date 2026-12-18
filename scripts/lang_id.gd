@@ -858,4 +858,6 @@ const DICT := {
 	"Yukarı ya da aşağı kaydır: şerit değiştir": "Geser ke atas atau bawah: pindah jalur",
 	"Sağa kaydır: atıl, kütükleri yak": "Geser ke kanan: melesat, bakar kayu",
 	"Kaydır: şerit değiştir · Sağa kaydır: atıl\nEngellerden kaç, kor tozlarını topla!\n\nBaşlamak için dokun": "Geser: pindah jalur · Ke kanan: melesat\nHindari rintangan, kumpulkan bara!\n\nKetuk untuk mulai",
+	"Yeni alev: %s!": "Api baru: %s!",
+	"Sandık açılıyor...": "Membuka peti...",
 }

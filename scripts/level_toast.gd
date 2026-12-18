@@ -3,6 +3,9 @@ extends Control
 ## kısa süre sonra kendiliğinden bir sonraki bölüme geçilir (dokunmak hemen geçirir).
 
 signal star_pop(index: int)
+signal chest_open(rare: bool)
+
+const CHEST_AT := 1.15   # sandığın açıldığı an (sn)
 
 const FontBold := preload("res://fonts/Outfit_800ExtraBold.ttf")
 const Font600 := preload("res://fonts/Outfit_600SemiBold.ttf")
@@ -17,6 +20,14 @@ var _sub := ""
 var _outro := ""
 var _t := 0.0
 var _popped := [false, false, false]
+var _chest := ""        # sandıktan çıkan ödül yazısı (boşsa sandık yok)
+var _rare := false
+var _opened := false
+
+
+func set_chest(text: String, rare: bool) -> void:
+	_chest = text
+	_rare = rare
 
 
 func setup(title: String, best_mask: int, run_mask: int, line: String, sub: String, outro: String, d: float) -> void:
@@ -38,6 +49,9 @@ func _process(delta: float) -> void:
 			_popped[i] = true
 			if (_best_mask & (1 << i)) != 0:
 				star_pop.emit(i)
+	if _chest != "" and not _opened and _t >= CHEST_AT:
+		_opened = true
+		chest_open.emit(_rare)
 	queue_redraw()
 
 
@@ -81,6 +95,8 @@ func _draw() -> void:
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(30)
 	var hgt := 250.0 if _outro == "" else 360.0
+	if _chest != "":
+		hgt += 150.0
 	draw_style_box(sb, Rect2(70.0, y0, view.x - 140.0, hgt))
 	if _t < 0.7:
 		draw_arc(Vector2(cx, y0 + 60.0), 30.0 + _t * 300.0, 0.0, TAU, 48, Color(1.0, 0.85, 0.5, 0.8 - _t), 3.0, true)
@@ -97,10 +113,51 @@ func _draw() -> void:
 		_center(FontBold, _line, y0 + 190.0, 26, Color(1.0, 0.8, 0.45, a))
 	if _sub != "":
 		_center(Font600, _sub, y0 + 226.0, 20, Color(1, 1, 1, 0.65 * a))
+	var oy := y0 + 270.0
+	if _chest != "":
+		_draw_chest(Vector2(cx, y0 + 300.0), a)
+		oy += 150.0
 	if _outro != "":
 		var txt := "“" + _outro + "”"
-		draw_multiline_string(Font600, Vector2(100.0, y0 + 270.0), txt, HORIZONTAL_ALIGNMENT_CENTER, view.x - 200.0, 21, 4, Color(1.0, 0.85, 0.62, a))
+		draw_multiline_string(Font600, Vector2(100.0, oy), txt, HORIZONTAL_ALIGNMENT_CENTER, view.x - 200.0, 21, 4, Color(1.0, 0.85, 0.62, a))
 	# Otomatik geçiş çubuğu
 	var k2 := clampf(_t / dur, 0.0, 1.0)
 	draw_rect(Rect2(110.0, y0 + hgt - 14.0, (view.x - 220.0) * k2, 4.0), Color(1.0, 0.8, 0.45, 0.6 * a))
 	draw_set_transform(Vector2.ZERO)
+
+
+## Sandık: önce sallanır, sonra kapağı açılır, içinden ışık ve ödül yazısı çıkar
+func _draw_chest(c: Vector2, a: float) -> void:
+	var gold := Color(1.0, 0.78, 0.3, a) if not _rare else Color(0.75, 0.9, 1.0, a)
+	var wood := Color(0.45, 0.26, 0.14, a)
+	var dark := Color(0.28, 0.15, 0.08, a)
+	var shake := 0.0
+	if _t < CHEST_AT and _t > 0.5:
+		shake = sin(_t * 40.0) * 4.0 * ((_t - 0.5) / (CHEST_AT - 0.5))
+	var open := clampf((_t - CHEST_AT) / 0.25, 0.0, 1.0)
+	var b := c + Vector2(shake, 0.0)
+	# Açılınca arkadan ışık hüzmeleri
+	if open > 0.0:
+		for i in 10:
+			var ang := -PI * 0.5 + (i - 4.5) * 0.22 + sin(_t * 1.5) * 0.05
+			var tip := b + Vector2(cos(ang), sin(ang)) * (110.0 * open)
+			draw_line(b + Vector2(0, -10), tip, Color(gold.r, gold.g, gold.b, 0.35 * a), 6.0, true)
+		for k in 4:
+			draw_circle(b + Vector2(0, -12), 46.0 - k * 9.0, Color(gold.r, gold.g, gold.b, 0.08 * a * open))
+	# Gövde
+	draw_rect(Rect2(b.x - 52.0, b.y - 14.0, 104.0, 58.0), wood)
+	draw_rect(Rect2(b.x - 52.0, b.y - 14.0, 104.0, 58.0), dark, false, 3.0)
+	draw_rect(Rect2(b.x - 52.0, b.y + 6.0, 104.0, 8.0), gold)
+	draw_rect(Rect2(b.x - 8.0, b.y - 4.0, 16.0, 22.0), gold)
+	# Kapak: açılınca geriye devrilir
+	var lid_h := lerpf(30.0, 8.0, open)
+	var lid_y := b.y - 14.0 - lid_h - 22.0 * open
+	draw_rect(Rect2(b.x - 56.0, lid_y, 112.0, lid_h), wood)
+	draw_rect(Rect2(b.x - 56.0, lid_y, 112.0, lid_h), dark, false, 3.0)
+	draw_rect(Rect2(b.x - 56.0, lid_y + lid_h * 0.5 - 3.0, 112.0, 6.0), gold)
+	# Ödül yazısı
+	if open > 0.0:
+		var ry := b.y + 88.0 - 10.0 * open
+		_center(FontBold, _chest, ry, 26 if not _rare else 30, Color(gold.r, gold.g, gold.b, a * open))
+	else:
+		_center(Font600, tr("Sandık açılıyor..."), b.y + 82.0, 20, Color(1, 1, 1, 0.6 * a))
