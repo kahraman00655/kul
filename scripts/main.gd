@@ -364,7 +364,7 @@ var hearts_label: Label = null
 var hearts_ad_btn: Button = null
 var hearts_g := -1          # kalp bekleyen bölüm
 var _hearts_tick := 0.0
-const LEVEL_ADV_T := 2.6
+const LEVEL_ADV_T := 1.8
 const LV_MOTHS := 17
 const LV_WIND := 5        # macerada güveler bu bölümde tanıtılır, öncesinde çıkmaz
 var seg_lit0 := 0
@@ -5059,38 +5059,34 @@ func _complete_level() -> void:
 	if bool(res[2]) and level_g + 1 < Levels.COUNT and (level_g + 1) % Levels.PER_WORLD == 0:
 		var nw := Levels.world_of(level_g + 1)
 		unlock = tr("Yeni dünya açıldı: %s") % tr(str(backdrop.THEMES[clampi(nw, 0, backdrop.THEMES.size() - 1)]["name"]))
-	var parts := PackedStringArray()
-	if int(res[1]) > 0:
-		parts.append(tr("+%d Kor") % int(res[1]))
-	if unlock != "":
-		parts.append(unlock)
-	var outro := tr(str(level_info["outro"])) if str(level_info["outro"]) != "" else ""
-	var nx := level_g + 1
-	var sub := (tr("Sıradaki: Bölüm %s") % Levels.title(nx)) if nx < Levels.COUNT else ""
-	# Ekran yok, düğme yok: kısa bir kart, sonra kendiliğinden sıradaki bölüm
-	level_adv_t = LEVEL_ADV_T + 1.3 + (2.2 if outro != "" else 0.0)
+	# Bölüm ödülü (eski sandık): Kor tek satırda toplanır, ayrıca ekran yok
+	var nst := ProgressScript.star_bits(mask)
+	var ch: Dictionary = progress.level_chest(level_g, nst, bool(res[2]))
+	var kor_total := int(res[1]) + int(ch["kor"])
+	# Alev büyümesi: her bölüm puan verir, eşikte alev seviye atlar (+Kor)
+	var up: int = progress.add_flame_xp((20 + 10 * nst) if bool(res[2]) else (8 + 4 * nst))
+	# Kısa şerit, sonra kendiliğinden sıradaki bölüm
+	level_adv_t = LEVEL_ADV_T
 	var ui := LevelToastScript.new()
 	ui.view = view
+	ui.top_y = 175.0 + top_inset
 	ui_layer.add_child(ui)
-	ui.setup(Levels.title(level_g), int(progress.level_stars[level_g]), mask, "  ·  ".join(parts), sub, outro, level_adv_t)
+	ui.setup(Levels.title(level_g), int(progress.level_stars[level_g]), mask, (tr("+%d Kor") % kor_total) if kor_total > 0 else "", "", "", level_adv_t)
 	ui.star_pop.connect(func(i: int) -> void:
 		sfx.play("star", -4.0 + i * 1.5, 0.0)
 		_vibrate(20 + i * 10))
-	# Bölüm sandığı: her bölüm sonunda ödül; dünyanın son bölümünde ilk seferde yeni alev rengi
-	# Alev büyümesi: her bölüm puan verir, eşikte alev seviye atlar (+Kor)
-	var xf0: float = progress.xp_frac()
-	var nst := ProgressScript.star_bits(mask)
-	var up: int = progress.add_flame_xp((20 + 10 * nst) if bool(res[2]) else (8 + 4 * nst))
-	ui.set_xp(xf0, progress.xp_frac(), progress.fire_level(), up > 0)
+	# Önemli olaylar alevin üstünde kısa yazı olarak çıkar
+	var notes: Array = []
 	if up > 0:
 		fire.level = progress.fire_level()
 		fire.pulse_ring(Color(1.0, 0.85, 0.45))
-	var ch: Dictionary = progress.level_chest(level_g, ProgressScript.star_bits(mask), bool(res[2]))
-	ui.set_chest(str(ch["text"]), bool(ch["rare"]))
-	ui.chest_open.connect(func(rare: bool) -> void:
-		sfx.play("star" if rare else "pickup", 0.0, 0.0)
-		_burst(Vector2(view.x * 0.5, view.y * 0.2 + 300.0), Color(1.0, 0.85, 0.4), 30, 300.0)
-		_vibrate(40 if rare else 20))
+		notes.append(tr("Alevin büyüdü! Seviye %d") % progress.fire_level())
+	for e in ch["extra"]:
+		notes.append(str(e))
+	if unlock != "":
+		notes.append(unlock)
+	for i in notes.size():
+		_popup(Vector2(view.x * 0.5 - 150.0, 440.0 + top_inset + 50.0 * i), str(notes[i]), Color(1.0, 0.88, 0.5))
 	progress.save()
 	level_end_ui = ui
 

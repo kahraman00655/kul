@@ -1098,14 +1098,16 @@ func level_chest(g: int, stars: int, first: bool) -> Dictionary:
 	var k := (15 + 8 * stars) if first else (4 + 3 * stars)
 	kor += k
 	kor_lifetime += k
+	var extra := lines.duplicate()   # Kor dışındaki ödüller (yeni alev, iz, güçlendirici)
 	lines.append(tr("+%d Kor") % k)
 	if first and randf() < 0.3:
 		var ids := ["shield", "calm", "revive"]
 		var id: String = ids[randi() % ids.size()]
 		inventory[id] = int(inventory[id]) + 1
 		lines.append(tr(power_def(id)["name"]))
+		extra.append(tr(power_def(id)["name"]))
 	save()
-	return {"text": "  ·  ".join(lines), "rare": rare}
+	return {"text": "  ·  ".join(lines), "rare": rare, "kor": k + (150 if first and (g + 1) % 5 == 0 and not rare else 0), "extra": extra}
 
 
 # ------------------------------------------------------------ Yılbaşı etkinliği
