@@ -47,6 +47,12 @@ func _process(delta: float) -> bool:
 				m.autoplay = false
 				phase = 1
 		1:
+			if not m.LANE_RUN:
+				# Şerit koşusu kapalı (1.77'de eski oynanışa dönüldü): test atlanır
+				print("SERIT PASS (şerit koşusu kapalı)")
+				quit(0)
+				phase = 2
+				return false
 			if not m.lane_mode:
 				_fail("macera bölümü şerit koşusunda başlamadı")
 			m.run_intro_t = 0.0

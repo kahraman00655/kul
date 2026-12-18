@@ -9,7 +9,7 @@ const FieldScript := preload("res://scripts/field_obj.gd")
 const LaneScript := preload("res://scripts/lane_obj.gd")
 const LaneGuide := preload("res://scripts/lane_guide.gd")
 ## Şerit koşusu (1.76 denemesi): macera bölümleri 3 şeritte oynanır, ısı barı can olur
-const LANE_RUN := true
+const LANE_RUN := false
 const LANE_HIT := 34.0        # 3 çarpma = sönme
 const LANE_MOVE := 2600.0     # şerit değiştirme hızı (px/sn)
 const AbilityBtn := preload("res://scripts/ability_btn.gd")
