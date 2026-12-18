@@ -851,4 +851,8 @@ const DICT := {
 	"Hızlanıyorsun!": "Acelerando!",
 	"Alev gibi!": "Pegando fogo!",
 	"DURDURULAMAZ!": "IMPARÁVEL!",
+	"Yukarı ya da aşağı kaydır: şerit değiştir. Sağa kaydır: atıl, kütükleri yakıp geç.": "Deslize para cima ou para baixo para trocar de faixa. Deslize para a direita: invista e queime os troncos.",
+	"Kütük barikatı!\nSağa kaydır, atıl ve yakıp geç": "Barricada de troncos!\nDeslize para a direita, invista e queime",
+	"Engellere çarptın. İpucu: yukarı/aşağı kaydırıp şerit değiştir, kütükleri sağa kaydırıp yak.": "Você bateu em obstáculos. Dica: deslize para cima/baixo para trocar de faixa e para a direita para queimar troncos.",
+	"Yandı! +%d": "Queimado! +%d",
 }

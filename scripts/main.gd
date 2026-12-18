@@ -6,6 +6,12 @@ const WoodScript := preload("res://scripts/wood.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const HazardScript := preload("res://scripts/hazard.gd")
 const FieldScript := preload("res://scripts/field_obj.gd")
+const LaneScript := preload("res://scripts/lane_obj.gd")
+const LaneGuide := preload("res://scripts/lane_guide.gd")
+## Şerit koşusu (1.76 denemesi): macera bölümleri 3 şeritte oynanır, ısı barı can olur
+const LANE_RUN := true
+const LANE_HIT := 34.0        # 3 çarpma = sönme
+const LANE_MOVE := 2600.0     # şerit değiştirme hızı (px/sn)
 const AbilityBtn := preload("res://scripts/ability_btn.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
 const BackdropScript := preload("res://scripts/backdrop.gd")
@@ -338,6 +344,18 @@ var level_adv_t := 0.0
 var hearts_box: Control = null
 var ghosts: Node2D = null   # atılma/dalış izleri
 var fields: Array[Node2D] = []   # kor çiçekleri ve kül girdapları
+var lane_mode := false
+var lane := 1                 # 0 üst, 1 orta, 2 alt
+var lane_y: Array[float] = [530.0, 760.0, 990.0]
+var lane_objs: Array[Node2D] = []
+var lane_dist := 0.0          # sıradaki engel sırasına kalan yol (px)
+var lane_free := 1            # son sırada kesin boş olan şerit
+var lane_prev := 1
+var lane_switch_t := 9.0
+var lane_rows := 0
+var lane_log_told := false
+var lane_guide: Node2D = null
+var lane_fill := false       # ilk karede ısıyı (canı) doldur
 const BLOOM_HEAT := 12.0
 const BLOOM_LAUNCH := 560.0
 const VORTEX_HIT := 14.0
@@ -389,7 +407,7 @@ var thrill_label: Label = null
 var thrill := 0           # heyecan serisi: kıl payı geçişler, temiz geçitler, halkalar (en çok 5)
 var thrill_t := 0.0       # seri bu süre içinde beslenmezse söner
 const THRILL_KEEP := 3.2
-const THRILL_SPEED := 0.07  # her basamak +%7 hız
+const THRILL_SPEED := 0.05  # her basamak +%5 hız
 const EDGE_NEAR := 42.0     # kayaya bu kadar yakından temiz geçiş = kıl payı
 var orb_timer := 5.0
 var _banner_until := 0.0
@@ -551,6 +569,9 @@ func _ready() -> void:
 	hazard_layer = Node2D.new()
 	world.add_child(hazard_layer)
 
+	lane_guide = LaneGuide.new()
+	lane_guide.hide()
+	world.add_child(lane_guide)
 	ghosts = AfterimageScript.new()
 	world.add_child(ghosts)
 	fire = FireScript.new()
@@ -884,6 +905,9 @@ func _on_theme_changed(theme_name: String) -> void:
 # ---------------------------------------------------------------- durumlar
 
 func _enter_ready() -> void:
+	lane_mode = false
+	if lane_guide != null:
+		lane_guide.hide()
 	level_mode = false
 	fire.shield_t = 0.0
 	fire.magnet_t = 0.0
@@ -1266,6 +1290,8 @@ func _launch() -> void:
 
 
 func _start() -> void:
+	lane_mode = false
+	lane_guide.hide()
 	crashlog.note("tur başladı" + (" (günün turu)" if daily_run else ""))
 	Analytics.event(Analytics.GAME_START, {"daily": daily_run, "runs": int(progress.life.get("runs", 0))})
 	Engine.time_scale = 1.0
@@ -1573,6 +1599,8 @@ func _cause_text() -> String:
 			return tr("Güve ateşini söndürdü. İpucu: güveler senin yüksekliğine gelir, son anda yer değiştir.")
 		"ledge":
 			return tr("Dikenli dala çarptın. İpucu: dalların arasındaki boşluğu hedefle.")
+		"lane":
+			return tr("Engellere çarptın. İpucu: yukarı/aşağı kaydırıp şerit değiştir, kütükleri sağa kaydırıp yak.")
 		"vortex":
 			return tr("Kül girdabı ısını çaldı. İpucu: girdabın kenarından geç, yaklaşınca sağa atıl.")
 		"rock":
@@ -2630,10 +2658,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			_press_ms = Time.get_ticks_msec()
 			_swiped = false
 		else:
+			# Şerit koşusunda kısa dokunuş: alevin üstüne dokunursan yukarı, altına dokunursan aşağı
+			if lane_mode and state == State.PLAYING and not paused and not _swiped and pressing and Time.get_ticks_msec() - _press_ms < 300 and not _on_hud_button(mb.position):
+				_lane_move(-1 if mb.position.y < fire.position.y else 1)
 			_on_release()
 		return
 	# Sağa hızlı kaydırma: atılma
 	var mm := event as InputEventMouseMotion
+	if mm != null and pressing and not _swiped and state == State.PLAYING and lane_mode and not paused:
+		var dy := mm.position.y - _press_pos.y
+		if mm.position.x - _press_pos.x > 70.0 and Time.get_ticks_msec() - _press_ms < 350:
+			_swiped = true
+			_dash()
+		elif absf(dy) > 55.0 and Time.get_ticks_msec() - _press_ms < 400:
+			_swiped = true
+			_lane_move(-1 if dy < 0.0 else 1)
+		return
 	if mm != null and pressing and not _swiped and state == State.PLAYING:
 		if mm.position.x - _press_pos.x > 80.0 and Time.get_ticks_msec() - _press_ms < 350:
 			_swiped = true
@@ -2643,6 +2683,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_dive()
 		return
 	var key := event as InputEventKey
+	if key != null and lane_mode and key.pressed and not key.echo and state == State.PLAYING and (key.keycode == KEY_UP or key.keycode == KEY_DOWN):
+		_lane_move(-1 if key.keycode == KEY_UP else 1)
+		return
 	if key != null and key.keycode == KEY_D and key.pressed and not key.echo and state == State.PLAYING:
 		_dash()
 		return
@@ -2734,6 +2777,10 @@ func _on_hud_button(p: Vector2) -> bool:
 
 func _tap() -> void:
 	run_intro_t = 0.0
+	if lane_mode:
+		pressing = true
+		press_time = 0.0
+		return
 	if state == State.PLAYING:
 		var pk := perfect.check(fire.position.y, ground_y - 30.0, vel.y, ground_t >= 0.0) * int(ProgressScript.wk("perfect"))
 		if pk > 0:
@@ -2796,6 +2843,9 @@ func _autoplay_step() -> void:
 				_sun_blast()
 			if randf() < 0.01 or (chase_t > 0.0 and fire.position.x < chase.edge_x + 90.0):
 				_dash()
+			if lane_mode:
+				_lane_bot()
+				return
 			var ty := segments.next_target_y(fire.position.x)
 			if ty <= 0.0:
 				ty = _field_target_y()
@@ -2956,6 +3006,9 @@ func _process(delta: float) -> void:
 
 
 func _update_play(delta: float) -> void:
+	if lane_mode:
+		_lane_update(delta)
+		return
 	# Hız ve zorluk mesafeyle artar
 	speed = (SPEED_START + (SPEED_MAX - SPEED_START) * pow(_diff(), 0.8)) * ProgressScript.wk("speed")
 	if level_mode:
@@ -3487,6 +3540,15 @@ func _scroll(delta: float, spd: float) -> void:
 			h.queue_free()
 			hazards.remove_at(i)
 
+	if lane_mode:
+		lane_guide.active = lane
+		lane_guide.scroll(spd * delta)
+	for i in range(lane_objs.size() - 1, -1, -1):
+		var o := lane_objs[i]
+		o.position.x -= spd * delta
+		if o.position.x < -120.0:
+			o.queue_free()
+			lane_objs.remove_at(i)
 	for i in range(fields.size() - 1, -1, -1):
 		var f := fields[i]
 		f.position.x -= spd * delta
@@ -4331,8 +4393,9 @@ func _dash() -> void:
 	dash_cd = 1.0 * RunCards.mult(cards, "dash_cd")
 	dash_t = 0.3
 	pressing = false
-	temp = maxf(0.0, temp - (DASH_COST - (2.0 if skin == 3 else 0.0)))
-	vel = Vector2(DASH_SPEED, minf(vel.y, 0.0) * 0.3 - 120.0)
+	if not lane_mode:
+		temp = maxf(0.0, temp - (DASH_COST - (2.0 if skin == 3 else 0.0)))
+		vel = Vector2(DASH_SPEED, minf(vel.y, 0.0) * 0.3 - 120.0)
 	fire.do_flare()
 	fire.swell(0.6)
 	_burst(fire.position, Color(1.0, 0.75, 0.35, 1.0), 22, 260.0)
@@ -4827,8 +4890,13 @@ func _setup_level(g: int) -> void:
 	_world_card_args = []
 	var wname := tr(str(backdrop.current()["name"])).to_upper()
 	var goal := tr("Hedef: sona ulaş · 3 güneş parçası · %s") % _goal3_text()
-	world_card.show_world(wname, tr("Bölüm %s") % Levels.title(g), goal, WORLD_COLS[clampi(level_w, 0, 6)], tr(str(level_info["intro"])))
+	var intro := tr(str(level_info["intro"]))
+	if LANE_RUN:
+		intro = tr("Yukarı ya da aşağı kaydır: şerit değiştir. Sağa kaydır: atıl, kütükleri yakıp geç.") if g < 3 else ""
+	world_card.show_world(wname, tr("Bölüm %s") % Levels.title(g), goal, WORLD_COLS[clampi(level_w, 0, 6)], intro)
 	crashlog.note("bölüm " + Levels.title(g))
+	if LANE_RUN:
+		_lane_begin()
 
 
 ## Üçüncü yıldız hedefinin yazısı ve tutup tutmadığı
@@ -4888,12 +4956,16 @@ func _update_level() -> void:
 				y = ground_y - 70.0
 		if seg_kind == "gates":
 			y = seg_gap_y
+		if lane_mode:
+			# Parça, son sıranın boş şeridinin bir sonrakine: biraz şerit değiştirmek ister
+			y = lane_y[(lane_free + 1 + level_shard_next) % 3]
+			lane_dist = maxf(lane_dist, 260.0)
 		segments.add_shard(Vector2(view.x + 60.0, y))
 		if level_g == 0 and level_shard_next == 0:
 			_show_banner(tr("Güneş parçası! Eski güneşten kopmuş bir parça.\nHer bölümde 3 tane var, topla."))
 		level_shard_next += 1
 	# Gizli rota: bölümün ortasında sıcak hava akımı alevi tepedeki altın kor tozlarına taşır
-	if bool(level_info.get("secret", false)) and not level_secret_done and done >= level_len * 0.45 and pace_phase != 1:
+	if bool(level_info.get("secret", false)) and not level_secret_done and not lane_mode and done >= level_len * 0.45 and pace_phase != 1:
 		level_secret_done = true
 		var th: HazardScript = HazardScript.new()
 		hazard_layer.add_child(th)
@@ -5166,6 +5238,11 @@ func _clear_fields() -> void:
 	for f in fields:
 		f.queue_free()
 	fields.clear()
+	# Şerit engelleri: devam edince alevin önü temizlenir
+	for o in lane_objs:
+		o.queue_free()
+	lane_objs.clear()
+	lane_dist = 360.0
 
 
 ## Kor çiçeği ve kül girdabı etkileşimi (gerçek çarpışma + ödül/ceza)
@@ -5239,3 +5316,255 @@ func _add_thrill(near_pos: Vector2) -> void:
 		if thrill == 5:
 			juice.flash(Color(1.0, 0.7, 0.3), 0.18, 0.25)
 			_vibrate(20)
+
+
+# ---------------------------------------------------------------- şerit koşusu
+
+## Bölüm başı: 3 şeridi zemine göre yerleştir, alevi orta şeride koy
+func _lane_begin() -> void:
+	lane_mode = true
+	lane_y = [ground_y - 640.0, ground_y - 410.0, ground_y - 180.0]
+	lane = 1
+	lane_prev = 1
+	lane_free = 1
+	lane_switch_t = 9.0
+	lane_rows = 0
+	lane_dist = 420.0
+	for o in lane_objs:
+		o.queue_free()
+	lane_objs.clear()
+	fire.position = Vector2(fire_home_x, lane_y[1])
+	vel = Vector2.ZERO
+	lane_fill = true
+	lane_guide.ys = lane_y
+	lane_guide.width = view.x
+	lane_guide.show()
+
+
+func _lane_move(dir: int) -> void:
+	var nl := clampi(lane + dir, 0, 2)
+	if nl == lane:
+		fire.kick(-3.0)
+		return
+	lane_prev = lane
+	lane = nl
+	lane_switch_t = 0.0
+	run_intro_t = 0.0
+	fire.kick(4.0)
+	sfx.play("flare", -14.0, 0.15)
+
+
+## Alevin şu an bulunduğu şerit (geçiş sırasında en yakın olan)
+func _lane_at() -> int:
+	var best := 0
+	for i in 3:
+		if absf(fire.position.y - lane_y[i]) < absf(fire.position.y - lane_y[best]):
+			best = i
+	return best
+
+
+func _lane_diff() -> float:
+	return clampf(float(level_g) / 34.0, 0.0, 1.0)
+
+
+func _add_lane_obj(kind: int, ln: int, x: float) -> void:
+	var o: Node2D = LaneScript.new()
+	o.kind = kind
+	o.lane = ln
+	o.position = Vector2(x, lane_y[ln])
+	hazard_layer.add_child(o)
+	lane_objs.append(o)
+
+
+## Yeni bir engel sırası: her sırada en az bir şerit boş, boş şerit bir öncekinin yanında
+func _lane_spawn_row() -> void:
+	var d := _lane_diff()
+	var x := view.x + 90.0
+	lane_rows += 1
+	var choices := [lane_free]
+	if lane_free > 0:
+		choices.append(lane_free - 1)
+	if lane_free < 2:
+		choices.append(lane_free + 1)
+	var free: int = choices[randi() % choices.size()]
+	var kinds := [LaneScript.Kind.ICE, LaneScript.Kind.ICE]
+	if level_g >= 1:
+		kinds.append(LaneScript.Kind.LOG)
+	if level_g >= 4:
+		kinds.append(LaneScript.Kind.CLOUD)
+	# Kütük barikatı: üç şerit de kütük, sağa kaydırıp yakmak gerek
+	if level_g >= 2 and lane_rows > 3 and randf() < 0.12 + 0.1 * d:
+		for i in 3:
+			_add_lane_obj(LaneScript.Kind.LOG, i, x)
+		if not lane_log_told:
+			lane_log_told = true
+			_show_banner(tr("Kütük barikatı!\nSağa kaydır, atıl ve yakıp geç"), true)
+		lane_free = lane
+		embers.add_line(Vector2(x + 140.0, lane_y[lane_free]), 5, 44.0, 0, 0.0, false)
+		return
+	var two := lane_rows > 2 and randf() < 0.25 + 0.45 * d
+	var others: Array = []
+	for i in 3:
+		if i != free:
+			others.append(i)
+	if two:
+		for i in others:
+			_add_lane_obj(kinds[randi() % kinds.size()], i, x)
+	else:
+		_add_lane_obj(kinds[randi() % kinds.size()], others[randi() % 2], x)
+	lane_free = free
+	# Kor tozları sıranın hemen arkasında, boş şeritte: doğru yolu ödüllendirir
+	embers.add_line(Vector2(x + 120.0, lane_y[free]), randi_range(4, 6), 44.0, 0, 0.0, randf() < 0.1)
+
+
+func _lane_update(delta: float) -> void:
+	if lane_fill:
+		lane_fill = false
+		temp = temp_max
+	# Hız: bölüm ilerledikçe ve heyecan serisiyle artar
+	speed = (SPEED_START + (SPEED_MAX - SPEED_START) * pow(_diff(), 0.8)) * ProgressScript.wk("speed")
+	speed *= 1.1 + 0.15 * clampf((meters - start_m) / maxf(level_len, 1.0), 0.0, 1.0)
+	if level_final:
+		speed *= FINAL_SPEED
+	for k in pw_time.keys():
+		pw_time[k] = maxf(0.0, float(pw_time[k]) - delta)
+	dash_t = maxf(0.0, dash_t - delta)
+	dash_cd = maxf(0.0, dash_cd - delta)
+	gate_iframe = maxf(0.0, gate_iframe - delta)
+	lane_switch_t += delta
+	run_seconds += delta
+	if run_intro_t > 0.0:
+		run_intro_t = maxf(0.0, run_intro_t - delta)
+	fire.shield_t = float(pw_time["shield"])
+	fire.magnet_t = float(pw_time["magnet"])
+	ghosts.feed(delta, dash_t > 0.0, fire.position, fire.scale.x, Color(fire.SKINS[skin]["outer"]))
+	if combo_timer > 0.0:
+		combo_timer -= delta
+		if combo_timer <= 0.0:
+			combo = 0
+	combo_label.text = (tr("Seri %d  x%d") % [combo, combo_mult()]) if combo >= 3 else ""
+	combo_label.modulate.a = clampf(combo_timer / 0.8, 0.3, 1.0)
+	if thrill >= 3:
+		var tl := [tr("Hızlanıyorsun!"), tr("Alev gibi!"), tr("DURDURULAMAZ!")]
+		thrill_label.text = "%s  x%d" % [tl[thrill - 3], thrill]
+		thrill_label.modulate.a = clampf(thrill_t / 0.8, 0.0, 1.0)
+	else:
+		thrill_label.text = ""
+	# Alev şeride hızla kayar (yaylı his: kısa taşma yok, net)
+	var old_y := fire.position.y
+	fire.position.y = move_toward(fire.position.y, lane_y[lane], LANE_MOVE * delta)
+	fire.position.x = lerpf(fire.position.x, fire_home_x + (60.0 if dash_t > 0.0 else 0.0), minf(1.0, delta * 10.0))
+	vel = Vector2(0.0, (fire.position.y - old_y) / maxf(delta, 0.0001))
+	fire.look = Vector2(0.6, clampf(vel.y / 1500.0, -1.0, 1.0))
+	# Engel sıraları yol boyunca gelir; bitiş çizgisine yakın kesilir
+	var spd := speed * (1.0 + rush)
+	var left := level_len - (meters - start_m)
+	if run_intro_t <= 0.0 and left * PX_PER_METER > view.x * 0.8:
+		lane_dist -= spd * delta
+		if lane_dist <= 0.0:
+			_lane_spawn_row()
+			var d := _lane_diff()
+			lane_dist = lerpf(620.0, 430.0, d) * randf_range(0.9, 1.15)
+	# Rastgele kor tozu ve yumak üretimi kapalı: kor tozları sıralarla gelir
+	ember_timer = 99.0
+	orb_timer = 99.0
+	_update_embers(delta)
+	_scroll(delta, spd)
+	_lane_collide()
+	_check_segment_hits()
+	trail.feed(delta, fire.position)
+	_update_level()
+	if state != State.PLAYING:
+		return
+	if meters >= next_mile:
+		next_mile += 100.0
+	fire.heat = clampf(temp / 100.0, 0.0, 1.0)
+	if temp <= 0.0:
+		death_cause = "lane"
+		_die()
+
+
+func _lane_collide() -> void:
+	var fl := _lane_at()
+	var on_lane := absf(fire.position.y - lane_y[fl]) < 80.0
+	for o in lane_objs:
+		if o.done:
+			continue
+		var dx: float = o.position.x - fire.position.x
+		if dx < -LaneScript.HALF_W - 40.0:
+			# Engel geçti: az önce bu şeritten kaçtıysan kıl payı
+			o.done = true
+			if o.lane == lane_prev and lane != lane_prev and lane_switch_t < 0.45:
+				bonus += NEAR_MISS_SCORE * combo_mult()
+				stats["near"] = int(stats["near"]) + 1
+				_add_thrill(fire.position + Vector2(40, 0))
+			else:
+				_add_thrill(Vector2.ZERO)
+			continue
+		if absf(dx) > LaneScript.HALF_W + 34.0 or o.lane != fl or not on_lane:
+			continue
+		if o.kind == LaneScript.Kind.LOG and dash_t > 0.0:
+			o.burn()
+			var pts := 25 * combo_mult()
+			bonus += pts
+			stats["lit"] = int(stats["lit"]) + 1
+			_add_thrill(Vector2.ZERO)
+			_burst(o.position, Color(1.0, 0.65, 0.25), 24, 300.0)
+			_popup(o.position + Vector2(-50, -110), tr("Yandı! +%d") % pts, Color(1.0, 0.8, 0.4))
+			sfx.play("pickup", -2.0)
+			fire.swell(0.6)
+			_vibrate(15)
+			continue
+		if gate_iframe > 0.0:
+			continue
+		o.done = true
+		if pw_time["shield"] > 0.0:
+			pw_time["shield"] = 0.0
+			_popup(fire.position + Vector2(-60, -120), tr("Kalkan!"), Color(0.7, 0.9, 1.0))
+			gate_iframe = 0.8
+			continue
+		temp -= LANE_HIT
+		gate_iframe = 1.0
+		world_hit = true
+		_hurt("lane")
+		combo = 0
+		shake = maxf(shake, 0.5)
+		hud.flash = 1.0
+		_popup(fire.position + Vector2(-50, -120), "-1", Color(1.0, 0.55, 0.45))
+		_burst(fire.position, Color(0.6, 0.8, 1.0, 0.9) if o.kind != LaneScript.Kind.LOG else Color(0.5, 0.35, 0.2), 18, 240.0)
+		sfx.play("hiss", -2.0)
+		_vibrate(60)
+
+
+## Test oyuncusu: önündeki en yakın sırada kendi şeridi kapalıysa boş şeride geçer
+func _lane_bot() -> void:
+	var ahead: Array = []
+	var nearest := 9999.0
+	for o in lane_objs:
+		var dx: float = o.position.x - fire.position.x
+		if o.done or dx < -20.0:
+			continue
+		nearest = minf(nearest, dx)
+	if nearest > 420.0:
+		return
+	var blocked := [false, false, false]
+	var logs := 0
+	for o in lane_objs:
+		var dx: float = o.position.x - fire.position.x
+		if o.done or absf(dx - nearest) > 30.0:
+			continue
+		blocked[o.lane] = true
+		if o.kind == LaneScript.Kind.LOG:
+			logs += 1
+	if logs == 3:
+		if nearest < 160.0 and dash_cd <= 0.0:
+			_dash()
+		return
+	if not blocked[lane]:
+		return
+	var best := -1
+	for i in 3:
+		if not blocked[i] and (best < 0 or absf(i - lane) < absf(best - lane)):
+			best = i
+	if best >= 0 and lane_switch_t > 0.12:
+		_lane_move(signi(best - lane))

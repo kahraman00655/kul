@@ -851,4 +851,8 @@ const DICT := {
 	"Hızlanıyorsun!": "Makin cepat!",
 	"Alev gibi!": "Membara!",
 	"DURDURULAMAZ!": "TAK TERHENTIKAN!",
+	"Yukarı ya da aşağı kaydır: şerit değiştir. Sağa kaydır: atıl, kütükleri yakıp geç.": "Geser ke atas atau bawah untuk pindah jalur. Geser ke kanan: melesat dan bakar kayu.",
+	"Kütük barikatı!\nSağa kaydır, atıl ve yakıp geç": "Barikade kayu!\nGeser ke kanan, melesat dan bakar",
+	"Engellere çarptın. İpucu: yukarı/aşağı kaydırıp şerit değiştir, kütükleri sağa kaydırıp yak.": "Kamu menabrak rintangan. Tips: geser atas/bawah untuk pindah jalur, ke kanan untuk membakar kayu.",
+	"Yandı! +%d": "Terbakar! +%d",
 }

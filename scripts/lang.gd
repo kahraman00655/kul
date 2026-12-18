@@ -853,6 +853,10 @@ const EN := {
 	"Hızlanıyorsun!": "Speeding up!",
 	"Alev gibi!": "On fire!",
 	"DURDURULAMAZ!": "UNSTOPPABLE!",
+	"Yukarı ya da aşağı kaydır: şerit değiştir. Sağa kaydır: atıl, kütükleri yakıp geç.": "Swipe up or down to change lanes. Swipe right to dash and burn through logs.",
+	"Kütük barikatı!\nSağa kaydır, atıl ve yakıp geç": "Log barricade!\nSwipe right, dash and burn through",
+	"Engellere çarptın. İpucu: yukarı/aşağı kaydırıp şerit değiştir, kütükleri sağa kaydırıp yak.": "You hit obstacles. Tip: swipe up/down to change lanes, swipe right to burn logs.",
+	"Yandı! +%d": "Burned! +%d",
 }
 
 
