@@ -4692,7 +4692,7 @@ func _update_segment(delta: float) -> void:
 					ember_timer = maxf(ember_timer, 1.0)
 				"gates":
 					var gap := lerpf(380.0, 290.0, _diff())
-					var shift := randf_range(-230.0, 230.0)
+					var shift := randf_range(-1.0, 1.0) * lerpf(160.0, 230.0, _diff())
 					seg_gap_y = clampf(seg_gap_y + shift, 300.0, ground_y - 240.0)
 					segments.add_pillar(view.x + 80.0, seg_gap_y, gap)
 					if randf() < 0.55:
@@ -4770,7 +4770,7 @@ func _check_segment_hits() -> void:
 				fire.position.x = minf(fire.position.x, px - SegmentsScript.PILLAR_W * 0.5 - rr)
 				vel.x = minf(vel.x, -60.0)
 				var to_gap := clampf(p["gap_y"] - fy, -1.0, 1.0)
-				fire.position.y += to_gap * 90.0 * get_process_delta_time()
+				fire.position.y += to_gap * 220.0 * get_process_delta_time()
 				# Ekranın soluna sıkıştıysa (kaçış yok): boşluğa doğru hızla çek
 				if fire.position.x < 70.0:
 					fire.position.y = lerpf(fire.position.y, p["gap_y"], 0.25)
@@ -4785,7 +4785,9 @@ func _check_segment_hits() -> void:
 		if touching and gate_iframe <= 0.0:
 			p["hit"] = true
 			gate_iframe = GATE_IFRAME
-			temp -= GATE_HIT
+			# Soğukken kaya tek başına öldürmesin: düşük ısıda darbe yarıya iner
+			var gh := GATE_HIT if temp > 25.0 else GATE_HIT * 0.5
+			temp -= gh
 			world_hit = true
 			_hurt("rock")
 			seg_chain = 0
@@ -4793,7 +4795,7 @@ func _check_segment_hits() -> void:
 			vel.y = 320.0 if fy < p["gap_y"] else -380.0
 			shake = maxf(shake, 0.5)
 			hud.flash = maxf(hud.flash, 0.7)
-			_popup(fire.position + Vector2(-60, -110), "-%d°" % int(GATE_HIT), Color(1.0, 0.6, 0.5))
+			_popup(fire.position + Vector2(-60, -110), "-%d°" % int(gh), Color(1.0, 0.6, 0.5))
 			_burst(fire.position, Color(0.6, 0.55, 0.55, 0.8), 14, 220.0)
 			sfx.play("hiss", -4.0)
 			_vibrate(45)
@@ -5217,10 +5219,14 @@ func _spawn_new_segment() -> float:
 			return (520.0 + spd * 0.35) / spd
 		"zigzag":
 			seg_flip = not seg_flip
-			var gap := lerpf(400.0, 340.0, d)
-			var gy := 380.0 if seg_flip else ground_y - 300.0
+			# Ahmet 1.82: üst-alt farkı çok büyüktü (~490 px her geçitte), soğukken kurtulunmuyordu.
+			# Boşluklar ekran ortasının biraz üstü/altı, aralık daha uzun.
+			var gap := lerpf(410.0, 360.0, d)
+			var mid := clampf(view.y * 0.5, 420.0, ground_y - 380.0)
+			var amp := lerpf(150.0, 200.0, d)
+			var gy := mid - amp if seg_flip else mid + amp
 			segments.add_pillar(view.x + 80.0, gy, gap)
-			return (380.0 + spd * 0.3) / spd
+			return (520.0 + spd * 0.4) / spd
 		"rainband":
 			var h := _seg_hazard()
 			h.setup_band(HazardScript.Kind.RAIN, 260.0, 170.0, ground_y)
