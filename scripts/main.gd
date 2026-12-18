@@ -5077,6 +5077,14 @@ func _complete_level() -> void:
 		sfx.play("star", -4.0 + i * 1.5, 0.0)
 		_vibrate(20 + i * 10))
 	# Bölüm sandığı: her bölüm sonunda ödül; dünyanın son bölümünde ilk seferde yeni alev rengi
+	# Alev büyümesi: her bölüm puan verir, eşikte alev seviye atlar (+Kor)
+	var xf0: float = progress.xp_frac()
+	var nst := ProgressScript.star_bits(mask)
+	var up: int = progress.add_flame_xp((20 + 10 * nst) if bool(res[2]) else (8 + 4 * nst))
+	ui.set_xp(xf0, progress.xp_frac(), progress.fire_level(), up > 0)
+	if up > 0:
+		fire.level = progress.fire_level()
+		fire.pulse_ring(Color(1.0, 0.85, 0.45))
 	var ch: Dictionary = progress.level_chest(level_g, ProgressScript.star_bits(mask), bool(res[2]))
 	ui.set_chest(str(ch["text"]), bool(ch["rare"]))
 	ui.chest_open.connect(func(rare: bool) -> void:

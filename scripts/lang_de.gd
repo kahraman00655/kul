@@ -860,4 +860,6 @@ const DICT := {
 	"Kaydır: şerit değiştir · Sağa kaydır: atıl\nEngellerden kaç, kor tozlarını topla!\n\nBaşlamak için dokun": "Wischen: Spur wechseln · Nach rechts: sprinten\nWeiche Hindernissen aus, sammle Glut!\n\nTippe zum Starten",
 	"Yeni alev: %s!": "Neue Flamme: %s!",
 	"Sandık açılıyor...": "Truhe öffnet sich...",
+	"Alevin büyüdü! Seviye %d": "Deine Flamme wächst! Stufe %d",
+	"Alev seviyesi %d": "Flammenstufe %d",
 }

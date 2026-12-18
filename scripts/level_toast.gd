@@ -25,6 +25,22 @@ var _rare := false
 var _opened := false
 
 
+var _xp_on := false
+var _xp0 := 0.0
+var _xp1 := 0.0
+var _xp_lv := 1
+var _xp_up := false
+
+
+## Alev büyüme çubuğu: eski doluluktan yenisine akar; seviye atlandıysa kutlama yazısı
+func set_xp(from_frac: float, to_frac: float, lv: int, leveled: bool) -> void:
+	_xp_on = true
+	_xp0 = from_frac
+	_xp1 = to_frac
+	_xp_lv = lv
+	_xp_up = leveled
+
+
 func set_chest(text: String, rare: bool) -> void:
 	_chest = text
 	_rare = rare
@@ -97,6 +113,8 @@ func _draw() -> void:
 	var hgt := 250.0 if _outro == "" else 360.0
 	if _chest != "":
 		hgt += 150.0
+	if _xp_on:
+		hgt += 70.0
 	draw_style_box(sb, Rect2(70.0, y0, view.x - 140.0, hgt))
 	if _t < 0.7:
 		draw_arc(Vector2(cx, y0 + 60.0), 30.0 + _t * 300.0, 0.0, TAU, 48, Color(1.0, 0.85, 0.5, 0.8 - _t), 3.0, true)
@@ -117,6 +135,9 @@ func _draw() -> void:
 	if _chest != "":
 		_draw_chest(Vector2(cx, y0 + 300.0), a)
 		oy += 150.0
+	if _xp_on:
+		_draw_xp(oy + 10.0, a)
+		oy += 70.0
 	if _outro != "":
 		var txt := "“" + _outro + "”"
 		draw_multiline_string(Font600, Vector2(100.0, oy), txt, HORIZONTAL_ALIGNMENT_CENTER, view.x - 200.0, 21, 4, Color(1.0, 0.85, 0.62, a))
@@ -161,3 +182,24 @@ func _draw_chest(c: Vector2, a: float) -> void:
 		_center(FontBold, _chest, ry, 26 if not _rare else 30, Color(gold.r, gold.g, gold.b, a * open))
 	else:
 		_center(Font600, tr("Sandık açılıyor..."), b.y + 82.0, 20, Color(1, 1, 1, 0.6 * a))
+
+
+func _draw_xp(y: float, a: float) -> void:
+	var x0 := 130.0
+	var w := view.x - 260.0
+	var k := clampf((_t - 0.6) / 0.9, 0.0, 1.0)
+	k = 1.0 - pow(1.0 - k, 3.0)
+	var f := lerpf(_xp0 if not _xp_up else 0.0, _xp1, k)
+	var label := (tr("Alevin büyüdü! Seviye %d") % _xp_lv) if (_xp_up and k > 0.95) else (tr("Alev seviyesi %d") % _xp_lv)
+	_center(FontBold if _xp_up else Font600, label, y, 24 if _xp_up else 20, Color(1.0, 0.85, 0.45, a) if _xp_up else Color(1, 1, 1, 0.75 * a))
+	var r := Rect2(x0, y + 14.0, w, 14.0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0.45 * a)
+	sb.set_corner_radius_all(7)
+	draw_style_box(sb, r)
+	if f > 0.01:
+		var fb := StyleBoxFlat.new()
+		fb.bg_color = Color(1.0, 0.6 + 0.2 * f, 0.25, a)
+		fb.set_corner_radius_all(7)
+		draw_style_box(fb, Rect2(r.position, Vector2(maxf(14.0, w * f), 14.0)))
+		draw_circle(Vector2(x0 + w * f, y + 21.0), 9.0, Color(1.0, 0.95, 0.7, 0.9 * a))

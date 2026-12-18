@@ -862,6 +862,8 @@ const EN := {
 	"Kaydır: şerit değiştir · Sağa kaydır: atıl\nEngellerden kaç, kor tozlarını topla!\n\nBaşlamak için dokun": "Swipe: change lanes · Swipe right: dash\nDodge obstacles, collect embers!\n\nTap to start",
 	"Yeni alev: %s!": "New flame: %s!",
 	"Sandık açılıyor...": "Opening chest...",
+	"Alevin büyüdü! Seviye %d": "Your flame grew! Level %d",
+	"Alev seviyesi %d": "Flame level %d",
 }
 
 

@@ -206,6 +206,7 @@ var xmas_gifts := 0        # Yılbaşı etkinliğinde toplanan hediye
 var endless_best := 0      # Sonsuz gece: tüm zamanların en iyisi (m)
 var endless_week := -1     # haftalık rekorun haftası
 var endless_week_best := 0
+var flame_xp := 0         # alev büyüme puanı: bölüm bitirdikçe artar, alev seviyesi yükselir
 var chest_runs := 0        # son sandıktan bu yana biten tur
 
 
@@ -298,6 +299,7 @@ func load_data() -> void:
 	endless_week = int(cfg.get_value("endless", "week", -1))
 	endless_week_best = int(cfg.get_value("endless", "week_best", 0))
 	chest_runs = int(cfg.get_value("chest", "runs", 0))
+	flame_xp = int(cfg.get_value("stats", "flame_xp", 0))
 	achieved = cfg.get_value("stats", "achieved", [])
 	var lf: Dictionary = cfg.get_value("stats", "life", life)
 	for k in life.keys():
@@ -354,6 +356,7 @@ func save() -> void:
 	cfg.set_value("endless", "week", endless_week)
 	cfg.set_value("endless", "week_best", endless_week_best)
 	cfg.set_value("chest", "runs", chest_runs)
+	cfg.set_value("stats", "flame_xp", flame_xp)
 	cfg.set_value("stats", "achieved", achieved)
 	cfg.set_value("stats", "life", life)
 	cfg.set_value("stats", "top", top_scores)
@@ -419,7 +422,46 @@ func level(id: String) -> int:
 const FIRE_LEVEL_MAX := 10
 
 
+## Alev büyümesi: seviye eşikleri (1..10)
+const FLAME_XP := [0, 60, 150, 270, 420, 600, 810, 1050, 1320, 1620]
+
+
+func xp_level() -> int:
+	var lv := 1
+	for i in FLAME_XP.size():
+		if flame_xp >= int(FLAME_XP[i]):
+			lv = i + 1
+	return lv
+
+
+## Bu seviyede ne kadar ilerlendi (0..1); en üst seviyede 1
+func xp_frac() -> float:
+	var lv := xp_level()
+	if lv >= FLAME_XP.size():
+		return 1.0
+	var a := float(FLAME_XP[lv - 1])
+	var b := float(FLAME_XP[lv])
+	return clampf((flame_xp - a) / (b - a), 0.0, 1.0)
+
+
+## Puan ekle. Dönüş: kaç seviye atlandı (her seviyede +40×seviye Kor)
+func add_flame_xp(n: int) -> int:
+	var before := xp_level()
+	flame_xp += n
+	var gained := xp_level() - before
+	for i in gained:
+		var k := 40 * (before + i + 1)
+		kor += k
+		kor_lifetime += k
+	return gained
+
+
+## Alev seviyesi = yükseltmeler + bölüm bitirerek büyüme (en çok 10)
 func fire_level() -> int:
+	return clampi(_upgrade_level() + xp_level() - 1, 1, FIRE_LEVEL_MAX)
+
+
+func _upgrade_level() -> int:
 	var total := 0
 	for u: Dictionary in UPGRADES:
 		total += level(str(u["id"]))
