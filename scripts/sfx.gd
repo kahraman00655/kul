@@ -63,6 +63,8 @@ func _ready() -> void:
 	_streams["star"] = _wav(_gen_star())
 	_streams["boss"] = _wav(_gen_boss())
 	_streams["gift"] = _wav(_gen_gift())
+	_streams["shard"] = _wav(_gen_shard())
+	_streams["gate"] = _wav(_gen_gate())
 	# Her sesin kendi oynatıcısı var; aynı anda birkaç kopya için max_polyphony kullanılır.
 	# (Çalan bir oynatıcının akışını değiştirmek bazı cihazlarda ses iş parçacığını çökertiyordu.)
 	_ensure_buses()
@@ -507,6 +509,53 @@ func _gen_star() -> PackedFloat32Array:
 		for j in m:
 			var t := float(j) / RATE
 			out[start + j] += (sin(TAU * f * t) * 0.35 + sin(TAU * f * 2.01 * t) * 0.1) * _env(j, m, 0.004, 3.0)
+	return out
+
+
+## Güneş parçası: hızlı yükselen kristal arpej + ince parıltı
+func _gen_shard() -> PackedFloat32Array:
+	var n := int(RATE * 0.75)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var notes := [[0.0, 1046.5], [0.06, 1318.5], [0.12, 1568.0], [0.18, 2093.0]]
+	for nt in notes:
+		var start := int(RATE * float(nt[0]))
+		var f: float = nt[1]
+		var m := n - start
+		for j in m:
+			var t := float(j) / RATE
+			var tone := sin(TAU * f * t) * 0.22 + sin(TAU * f * 2.0 * t) * 0.07 + sin(TAU * f * 3.01 * t) * 0.035
+			out[start + j] += tone * _env(j, m, 0.002, 4.0)
+	# Parıltı: kısa, yumuşak yüksek frekans zerreleri
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for k in 10:
+		var st := int(RATE * (0.05 + k * 0.05))
+		var f2 := rng.randf_range(3000.0, 4600.0)
+		var m2 := mini(int(RATE * 0.08), n - st)
+		for j in m2:
+			out[st + j] += sin(TAU * f2 * j / RATE) * 0.05 * _env(j, m2, 0.001, 3.0)
+	return out
+
+
+## Bitiş kapısı: içe çeken nefes (yükselen hışırtı) ardından açılan parlak akor
+func _gen_gate() -> PackedFloat32Array:
+	var n := int(RATE * 1.4)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var lp := 0.0
+	var sw := int(RATE * 0.35)
+	for j in sw:
+		var k := float(j) / sw
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * (0.05 + 0.4 * k)
+		out[j] += lp * 0.35 * k * k
+	for f in [523.25, 659.25, 783.99, 1046.5]:
+		var m := n - sw
+		for j in m:
+			var t := float(j) / RATE
+			out[sw + j] += (sin(TAU * f * t) * 0.12 + sin(TAU * f * 2.003 * t) * 0.04) * _env(j, m, 0.01, 2.2)
 	return out
 
 

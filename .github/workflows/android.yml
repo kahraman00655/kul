@@ -79,6 +79,10 @@ jobs:
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/kaya_test.gd 2>&1 | tee kaya.log
           if grep -E "SCRIPT ERROR|Parse Error" kaya.log; then echo "Kaya testinde betik hatası"; exit 1; fi
           grep -q "KAYA PASS" kaya.log || { echo "Kaya testi başarısız"; exit 1; }
+          # Kapı testi: güneş parçası toplama, bitiş kapısı bir kez tamamlatır ve kendini siler
+          timeout 120 godot --headless --fixed-fps 60 -s res://tests/kapi_test.gd 2>&1 | tee kapi.log
+          if grep -E "SCRIPT ERROR|Parse Error" kapi.log; then echo "Kapı testinde betik hatası"; exit 1; fi
+          grep -q "KAPI PASS" kapi.log || { echo "Kapı testi başarısız"; exit 1; }
           # İçerik testi: kor çiçeği ve kül girdabı (çarpışma, ödül, hasar, bağışıklık)
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/icerik_test.gd 2>&1 | tee icerik.log
           if grep -E "SCRIPT ERROR|Parse Error" icerik.log; then echo "İçerik testinde betik hatası"; exit 1; fi

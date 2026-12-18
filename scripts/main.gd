@@ -4725,8 +4725,8 @@ func _check_segment_hits() -> void:
 				sfx.play("star", 0.0, 0.0)
 			else:
 				_popup(sh["pos"] + Vector2(-60, -80), tr("Güneş parçası %d/%d") % [level_shards, Levels.SHARDS], Color(0.75, 0.9, 1.0))
-			_burst(sh["pos"], Color(0.7, 0.85, 1.0, 1.0), 22, 260.0)
-			sfx.play("chime", -2.0, 0.0)
+			_burst(sh["pos"], Color(1.0, 0.85, 0.4, 1.0), 12 if low_fx else 22, 260.0)
+			sfx.play("shard", -2.0, 0.0)
 			_vibrate(25)
 	for r in segments.rings:
 		if r["done"]:
@@ -5002,8 +5002,17 @@ func _update_level() -> void:
 		world.add_child(finish_gate)
 	if finish_gate != null:
 		finish_gate.position = Vector2(fire_home_x + left_px, 0.0)
+		finish_gate.near = clampf(1.0 - left_px / 420.0, 0.0, 1.0)
+		finish_gate.low_fx = low_fx
 	if done >= level_len and boss_t <= 0.0:
-		_clear_finish_gate()
+		if finish_gate != null:
+			# Kapı yalnızca bir kez tamamlatır; giriş efektini oynatıp kendini siler
+			if not finish_gate.enter():
+				return
+			finish_gate = null
+			sfx.play("gate", -1.0, 0.0)
+			juice.flash(Color(1.0, 0.9, 0.6), 0.35, 0.4)
+			shake = maxf(shake, 0.3)
 		_complete_level()
 
 

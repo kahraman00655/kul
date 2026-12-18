@@ -51,7 +51,7 @@ func scroll(dx: float) -> void:
 			p["gap_y"] = float(p["base"]) + sin(_t * float(p["spd"]) + float(p["ph"])) * float(p["amp"])
 	for sh in shards:
 		sh["pos"].x -= dx
-	shards = shards.filter(func(d: Dictionary) -> bool: return d["pos"].x > -120.0 and not (d["got"] and d["t"] > 0.6))
+	shards = shards.filter(func(d: Dictionary) -> bool: return d["pos"].x > -120.0 and not (d["got"] and d["t"] > SHARD_POP))
 	rings = rings.filter(func(r: Dictionary) -> bool: return r["pos"].x > -120.0)
 	pillars = pillars.filter(func(p: Dictionary) -> bool: return p["x"] > -120.0)
 
@@ -99,38 +99,113 @@ func _draw() -> void:
 		_draw_shard(sh)
 
 
-## Güneş parçası: eski güneşten kopmuş altın kristal, çevresinde dönen ışınlar
+## Güneş parçası: eski güneşten kopmuş altın kristal.
+## Kendi ekseninde döner (yüzeyler ışığa göre renk değiştirir), süzülür, çevresine titreyen ışık saçar.
+## Toplanınca: kısa süre büyüyüp beyaz parlar, sonra ışın ve kıvılcım saçarak kaybolur (0.6 sn).
+const SHARD_POP := 0.6
+
+
 func _draw_shard(sh: Dictionary) -> void:
-	var p: Vector2 = sh["pos"] + Vector2(0, sin(_t * 3.0 + sh["pos"].x * 0.01) * 6.0)
+	var ph: float = sh["pos"].y * 0.013
+	var p: Vector2 = sh["pos"] + Vector2(0, sin(_t * 2.6 + ph) * 8.0)
 	var a := 1.0
 	var sc := 1.0
+	var flash := 0.0
+	var t: float = sh["t"]
 	if sh["got"]:
-		a = clampf(1.0 - sh["t"] / 0.6, 0.0, 1.0)
-		sc = 1.0 + sh["t"] * 2.0
-	var pulse := 0.5 + 0.5 * sin(_t * 4.0)
-	for i in 6:
-		draw_circle(p, (50.0 - i * 6.0 + pulse * 4.0) * sc, Color(1.0, 0.75, 0.3, 0.05 * a))
-	# Dönen ışınlar
-	for i in 8:
-		var ang := _t * 0.9 + TAU * i / 8.0
+		if t < 0.14:
+			var k := t / 0.14
+			sc = 1.0 + 0.55 * k
+			flash = k
+		else:
+			var k := clampf((t - 0.14) / (SHARD_POP - 0.14), 0.0, 1.0)
+			sc = 1.55 * (1.0 - k * k)
+			flash = 1.0 - k
+			a = 1.0 - k * k
+		_draw_shard_burst(p, t)
+	var pulse := 0.5 + 0.5 * sin(_t * 4.0 + ph)
+	var flick := 0.85 + 0.15 * sin(_t * 17.0 + ph * 3.0) * sin(_t * 7.3)
+	# Dinamik ışık: titreyen, nefes alan sıcak hale
+	var glow_r := (54.0 + pulse * 8.0) * flick * maxf(sc, 1.0)
+	for i in 7:
+		var f := 1.0 - i / 7.0
+		draw_circle(p, glow_r * f, Color(1.0, 0.72 + 0.04 * i, 0.3, (0.045 + 0.02 * flash) * a))
+	# Dönen ışınlar (ince, uzun-kısa sıralı)
+	for i in 10:
+		var ang := _t * 0.7 + TAU * i / 10.0
 		var d := Vector2(cos(ang), sin(ang))
-		var L := (34.0 if i % 2 == 0 else 26.0) * sc
-		draw_colored_polygon(PackedVector2Array([p + d * 22.0 * sc + d.orthogonal() * 4.0, p + d * (22.0 * sc + L), p + d * 22.0 * sc - d.orthogonal() * 4.0]), Color(1.0, 0.85, 0.4, 0.55 * a))
-	# Kristal: iki tonlu yüzey (sol ışık alır, sağ gölgede)
-	var r := 16.0 * sc
-	var top := p + Vector2(0, -r * 1.5)
-	var bot := p + Vector2(0, r * 1.3)
-	var lft := p + Vector2(-r, -r * 0.1)
-	var rgt := p + Vector2(r, r * 0.1)
-	draw_colored_polygon(PackedVector2Array([top, p, bot, lft]), Color(1.0, 0.9, 0.55, a))
-	draw_colored_polygon(PackedVector2Array([top, rgt, bot, p]), Color(1.0, 0.62, 0.2, a))
-	var ol := PackedVector2Array([top, rgt, bot, lft, top])
-	draw_polyline(ol, Color(0.55, 0.28, 0.05, 0.9 * a), 2.0, true)
-	draw_line(top.lerp(lft, 0.3), top.lerp(p, 0.8), Color(1, 1, 1, 0.8 * a), 2.0, true)
-	# Parıltı yıldızı
-	var k := pulse
-	draw_line(top + Vector2(-10 * k, 0), top + Vector2(10 * k, 0), Color(1, 1, 1, 0.8 * k * a), 2.0, true)
-	draw_line(top + Vector2(0, -10 * k), top + Vector2(0, 10 * k), Color(1, 1, 1, 0.8 * k * a), 2.0, true)
+		var L := ((38.0 if i % 2 == 0 else 24.0) + pulse * 6.0 + flash * 40.0) * maxf(sc, 0.6)
+		var r0 := 22.0 * sc
+		draw_colored_polygon(PackedVector2Array([p + d * r0 + d.orthogonal() * 3.5, p + d * (r0 + L), p + d * r0 - d.orthogonal() * 3.5]),
+			Color(1.0, 0.86, 0.45, (0.45 + 0.3 * flash) * a))
+	if sc <= 0.02:
+		return
+	# Kristal: dikey eksende döner. Sırt çizgisi sağa-sola kayar, genişlik daralıp açılır.
+	var spin := _t * 2.4 + ph
+	var cw := absf(cos(spin))
+	var r := 17.0 * sc
+	var w := r * (0.45 + 0.55 * cw)
+	var ridge := sin(spin) * w * 0.55
+	var top := p + Vector2(0, -r * 1.7)
+	var bot := p + Vector2(0, r * 1.45)
+	var ul := p + Vector2(-w, -r * 0.55)
+	var ur := p + Vector2(w, -r * 0.55)
+	var ll := p + Vector2(-w * 0.82, r * 0.25)
+	var lr := p + Vector2(w * 0.82, r * 0.25)
+	var mt := p + Vector2(ridge, -r * 0.55)
+	var mb := p + Vector2(ridge * 0.8, r * 0.25)
+	var lit := 0.5 + 0.5 * sin(spin)
+	var c_light := Color(1.0, 0.95, 0.7).lerp(Color(1.0, 0.78, 0.35), lit)
+	var c_dark := Color(1.0, 0.6, 0.18).lerp(Color(1.0, 0.9, 0.6), lit)
+	var c_crown := Color(1.0, 0.98, 0.85)
+	var c_deep := Color(0.92, 0.45, 0.1)
+	# Taç (üst) yüzeyleri
+	draw_colored_polygon(PackedVector2Array([top, ul, mt]), _wa(c_crown.lerp(c_light, 0.4), a))
+	draw_colored_polygon(PackedVector2Array([top, mt, ur]), _wa(c_light.lerp(c_dark, 0.5), a))
+	# Gövde yüzeyleri
+	draw_colored_polygon(PackedVector2Array([ul, mt, mb, ll]), _wa(c_light, a))
+	draw_colored_polygon(PackedVector2Array([mt, ur, lr, mb]), _wa(c_dark, a))
+	# Alt sivri uç
+	draw_colored_polygon(PackedVector2Array([ll, mb, bot]), _wa(c_dark.lerp(c_deep, 0.35), a))
+	draw_colored_polygon(PackedVector2Array([mb, lr, bot]), _wa(c_deep, a))
+	# İç ışık: kristalin kalbi nabız gibi atar
+	draw_circle(p + Vector2(ridge * 0.4, -r * 0.1), r * (0.28 + 0.1 * pulse), Color(1, 1, 0.9, (0.35 + 0.4 * flash) * a))
+	# Kenar ve sırt çizgileri
+	var edge := Color(0.55, 0.26, 0.04, 0.85 * a)
+	draw_polyline(PackedVector2Array([top, ur, lr, bot, ll, ul, top]), edge, 2.0, true)
+	draw_line(top, mt, Color(1, 1, 1, 0.55 * a), 1.5, true)
+	draw_line(mt, mb, Color(1, 1, 1, 0.35 * a), 1.5, true)
+	draw_line(ul, ur, Color(1, 0.95, 0.8, 0.5 * a), 1.2, true)
+	# Toplanma parlaması: kristali beyaza boyar
+	if flash > 0.0:
+		draw_colored_polygon(PackedVector2Array([top, ur, lr, bot, ll, ul]), Color(1, 1, 1, 0.75 * flash * a))
+	# Parıltı yıldızı: ışık yüzeye vurduğunda tepede çakar
+	var k2 := pulse * cw
+	if k2 > 0.25:
+		var sp := top + Vector2(ridge * 0.5, r * 0.25)
+		draw_line(sp + Vector2(-12 * k2, 0), sp + Vector2(12 * k2, 0), Color(1, 1, 1, 0.85 * k2 * a), 2.0, true)
+		draw_line(sp + Vector2(0, -12 * k2), sp + Vector2(0, 12 * k2), Color(1, 1, 1, 0.85 * k2 * a), 2.0, true)
+
+
+## Toplama patlaması: genişleyen ışık halkası + dışa saçılan altın kıvılcımlar
+func _draw_shard_burst(p: Vector2, t: float) -> void:
+	var k := clampf(t / SHARD_POP, 0.0, 1.0)
+	var fade := 1.0 - k
+	draw_arc(p, 20.0 + 120.0 * (1.0 - pow(1.0 - k, 3.0)), 0.0, TAU, 40, Color(1.0, 0.9, 0.55, 0.8 * fade), 4.0 * fade + 1.0, true)
+	if k < 0.5:
+		draw_circle(p, 30.0 + 90.0 * k, Color(1.0, 0.95, 0.8, 0.35 * (1.0 - k * 2.0)))
+	for i in 16:
+		var ang := TAU * i / 16.0 + float(i % 3) * 0.21
+		var spd := 150.0 + float((i * 37) % 5) * 40.0
+		var d := Vector2(cos(ang), sin(ang))
+		var q := p + d * spd * t + Vector2(0, 160.0 * t * t)
+		var sz := (4.0 if i % 2 == 0 else 2.6) * fade
+		draw_line(q - d * 10.0 * fade, q, Color(1.0, 0.85, 0.4, 0.9 * fade), sz, true)
+		draw_circle(q, sz * 0.7, Color(1, 1, 0.9, fade))
+
+
+func _wa(c: Color, a: float) -> Color:
+	return Color(c.r, c.g, c.b, c.a * a)
 
 
 func _ellipse(c: Vector2, rx: float, ry: float, a0: float, a1: float, col: Color, w: float) -> void:
