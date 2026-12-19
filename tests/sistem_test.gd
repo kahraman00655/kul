@@ -106,15 +106,15 @@ func _process(delta: float) -> bool:
 				_fail("ses düzeyi sürgüleri otobüslere uygulanmadı")
 			m.SfxScript.apply_volumes(0.8, 1.0)
 			# Uzun oynama testi yeni içerikli bölümde (6-2: kül girdabı)
-			for i in 26:
+			for i in 36:
 				m.progress.level_stars[i] = maxi(int(m.progress.level_stars[i]), 1)
 			m.progress.hearts = m.progress.HEART_MAX
 			m._die()
 			m.awaiting_revive = false
 			m._enter_ready()
 			m.autoplay = true
-			m._start_level(26)
-			if m.level_g != 26:
+			m._start_level(36)
+			if m.level_g != 36:
 				_fail("6-2 bölümü açılamadı")
 			phase = 5
 			t = 0.0

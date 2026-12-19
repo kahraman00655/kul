@@ -4212,7 +4212,7 @@ func _update_rescue() -> void:
 func _newbie_mult() -> float:
 	var runs := int(progress.life["runs"])
 	# İlk dünyada ısı kaybı yumuşak: odun toplamak zorunlu iş değil, hızlanmanın ödülü olsun
-	var w1 := 0.85 if level_mode and level_g < 5 else 1.0
+	var w1 := 0.85 if level_mode and level_g < Levels.PER_WORLD else 1.0
 	if runs >= 3 or daily_run:
 		return w1
 	return (0.7 + runs * 0.1) * w1
@@ -4746,7 +4746,8 @@ func _update_segment(delta: float) -> void:
 					ember_timer = maxf(ember_timer, 1.0)
 				"gates":
 					var gap := lerpf(380.0, 290.0, _diff()) * _assist_gap()
-					var shift := randf_range(-1.0, 1.0) * lerpf(160.0, 230.0, _diff())
+					# Ardışık boşluklar arası en çok ~200 px (uzun ekranlarda da yetişilebilsin)
+					var shift := randf_range(-1.0, 1.0) * lerpf(130.0, 200.0, _diff())
 					seg_gap_y = clampf(seg_gap_y + shift, 300.0, ground_y - 240.0)
 					segments.add_pillar(view.x + 80.0, seg_gap_y, gap)
 					if randf() < 0.55:
@@ -5271,9 +5272,11 @@ func _spawn_new_segment() -> float:
 			embers.add_line(Vector2(view.x + 190.0, 230.0), 7, 40.0, 0, 0.0, true)
 			return (180.0 + 560.0) / spd
 		"moving":
-			var gap := lerpf(400.0, 330.0, d) * _assist_gap()
-			var base := clampf(view.y * 0.5 + randf_range(-120.0, 120.0), 360.0, ground_y - 330.0)
-			segments.add_moving_pillar(view.x + 80.0, base, gap, lerpf(90.0, 140.0, d), lerpf(1.3, 1.9, d))
+			var gap := lerpf(410.0, 350.0, d) * _assist_gap()
+			# Kayan geçidin merkezi bir öncekine yakın (alevin hizasından başlar), salınım ölçülü
+			seg_gap_y = clampf(seg_gap_y + randf_range(-110.0, 110.0), 380.0, ground_y - 340.0)
+			var base := seg_gap_y
+			segments.add_moving_pillar(view.x + 80.0, base, gap, lerpf(80.0, 120.0, d), lerpf(1.2, 1.7, d))
 			if randf() < 0.5:
 				_add_wood(view.x + 80.0 + 200.0, base, _pick_fuel(view.x + 300.0))
 			return (520.0 + spd * 0.35) / spd
@@ -5281,9 +5284,10 @@ func _spawn_new_segment() -> float:
 			seg_flip = not seg_flip
 			# Ahmet 1.82: üst-alt farkı çok büyüktü (~490 px her geçitte), soğukken kurtulunmuyordu.
 			# Boşluklar ekran ortasının biraz üstü/altı, aralık daha uzun.
-			var gap := lerpf(410.0, 360.0, d) * _assist_gap()
-			var mid := clampf(view.y * 0.5, 420.0, ground_y - 380.0)
-			var amp := lerpf(150.0, 200.0, d)
+			var gap := lerpf(430.0, 380.0, d) * _assist_gap()
+			# Zikzak alevin girdiği yükseklik çevresinde salınır; iki boşluk arası 220-300 px
+			var mid := clampf(seg_gap_y, 420.0, ground_y - 380.0)
+			var amp := lerpf(110.0, 150.0, d)
 			var gy := mid - amp if seg_flip else mid + amp
 			segments.add_pillar(view.x + 80.0, gy, gap)
 			return (520.0 + spd * 0.4) / spd

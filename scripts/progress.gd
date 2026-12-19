@@ -5,6 +5,7 @@ const SAVE_PATH := "user://kul_save.cfg"
 const BACKUP_PATH := "user://kul_save.bak"
 const TrailScript := preload("res://scripts/trail.gd")
 const FireScript := preload("res://scripts/fire.gd")
+const LevelsScript := preload("res://scripts/levels.gd")
 
 ## Yükseltmeler: her biri 5 seviye
 const UPGRADES := [
@@ -177,7 +178,7 @@ var level_best: Array = []    # macera: bölüm başına en iyi skor
 var level_shard_best: Array = []   # bölüm başına toplanan en çok güneş parçası (0..3)
 var shard_claimed := 0             # alınmış güneş parçası ödülü sayısı
 ## Güneş parçası ödülleri: [toplam parça, Kor]. Hepsi toplanınca güneş tamamlanır.
-const SHARD_REWARDS := [[15, 100], [30, 150], [45, 200], [60, 250], [75, 300], [90, 400], [105, 1000]]
+const SHARD_REWARDS := [[15, 100], [30, 150], [45, 200], [60, 250], [75, 300], [90, 400], [105, 500], [126, 600], [147, 1500]]
 var level_fails: Array = []   # macera: bölüm başına art arda sönme (bitirince sıfırlanır) -> yardım eli
 var level_pct: Array = []     # macera: bölüm başına ulaşılan en iyi yüzde (0-100)
 var level_stars: Array = []   # macera: bölüm başına yıldız bit maskesi (1 bitir, 2 hatıralar, 4 hasarsız)
@@ -193,7 +194,7 @@ var trails_owned: Array = [0]
 ## Kalpler: macerada sönünce 1 gider, zamanla dolar (ilk dünya ücretsiz)
 const HEART_MAX := 5
 const HEART_SEC := 1500        # 25 dakikada 1 kalp
-const HEART_FREE_LEVELS := 5   # 1-1..1-5 kalp harcamaz
+const HEART_FREE_LEVELS := 7   # ilk dünya (1-1..1-7) kalp harcamaz
 var hearts := HEART_MAX
 var hearts_t := 0              # son dolum zamanı (unix sn)
 var streak_day := 0        # serinin kaçıncı günü alındı (1..7)
@@ -221,7 +222,7 @@ func load_data() -> void:
 	level_shard_best = []
 	level_fails = []
 	level_pct = []
-	for i in 35:
+	for i in LevelsScript.COUNT:
 		level_fails.append(0)
 		level_pct.append(0)
 		level_stars.append(0)
@@ -287,22 +288,29 @@ func load_data() -> void:
 	rate_state = int(cfg.get_value("stats", "rate", 0))
 	welcome_done = bool(cfg.get_value("stats", "welcome", false))
 	level_stars = (cfg.get_value("stats", "levels", []) as Array).duplicate()
-	while level_stars.size() < 35:
+	while level_stars.size() < LevelsScript.COUNT:
 		level_stars.append(0)
 	level_best = (cfg.get_value("stats", "level_best", []) as Array).duplicate()
-	while level_best.size() < 35:
+	while level_best.size() < LevelsScript.COUNT:
 		level_best.append(0)
 	level_shard_best = (cfg.get_value("stats", "level_shard_best", []) as Array).duplicate()
-	while level_shard_best.size() < 35:
+	while level_shard_best.size() < LevelsScript.COUNT:
 		level_shard_best.append(0)
 	level_fails = (cfg.get_value("stats", "level_fails", []) as Array).duplicate()
-	while level_fails.size() < 35:
+	while level_fails.size() < LevelsScript.COUNT:
 		level_fails.append(0)
 	level_pct = (cfg.get_value("stats", "level_pct", []) as Array).duplicate()
-	while level_pct.size() < 35:
+	while level_pct.size() < LevelsScript.COUNT:
 		level_pct.append(0)
+	# 1.84 ve öncesi: dünya başına 5 bölüm. Yeni düzende (7 bölüm, Bekçi sonda) yerlerine taşı.
+	if int(cfg.get_value("stats", "lv_per_world", LevelsScript.OLD_PER_WORLD)) == LevelsScript.OLD_PER_WORLD:
+		level_stars = _remap_levels(level_stars)
+		level_best = _remap_levels(level_best)
+		level_shard_best = _remap_levels(level_shard_best)
+		level_fails = _remap_levels(level_fails)
+		level_pct = _remap_levels(level_pct)
 	# Eski kayıtlar: tüm parçaları alınmış bölümler 3 sayılır
-	for i in 35:
+	for i in LevelsScript.COUNT:
 		if int(level_stars[i]) & 2:
 			level_shard_best[i] = maxi(int(level_shard_best[i]), 3)
 	shard_claimed = int(cfg.get_value("stats", "shard_claimed", 0))
@@ -363,6 +371,7 @@ func save() -> void:
 	cfg.set_value("stats", "level_best", level_best)
 	cfg.set_value("stats", "level_shard_best", level_shard_best)
 	cfg.set_value("stats", "level_fails", level_fails)
+	cfg.set_value("stats", "lv_per_world", LevelsScript.PER_WORLD)
 	cfg.set_value("stats", "level_pct", level_pct)
 	cfg.set_value("stats", "shard_claimed", shard_claimed)
 	cfg.set_value("stats", "intro4", intro_seen)
@@ -1092,7 +1101,7 @@ func chest_tick() -> String:
 func level_chest(g: int, stars: int, first: bool) -> Dictionary:
 	var lines: Array = []
 	var rare := false
-	if first and (g + 1) % 5 == 0:
+	if first and (g + 1) % LevelsScript.PER_WORLD == 0:
 		var skins_left: Array = []
 		for i in [1, 2, 3, 4]:
 			if not skins_owned.has(i):
@@ -1342,3 +1351,13 @@ func clear_level_fail(g: int) -> void:
 		return
 	level_fails[g] = 0
 	level_pct[g] = 100
+
+
+## Eski (dünya başına 5) dizi -> yeni (dünya başına 7). Yeni eklenen 5. ve 6. bölümler boş başlar.
+func _remap_levels(old: Array) -> Array:
+	var out: Array = []
+	for i in LevelsScript.COUNT:
+		out.append(0)
+	for g in mini(old.size(), LevelsScript.OLD_PER_WORLD * 7):
+		out[LevelsScript.remap_old(g)] = old[g]
+	return out

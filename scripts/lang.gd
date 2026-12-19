@@ -873,6 +873,20 @@ const EN := {
 	"Sonraki denemede yardım eli var": "Next try gets a helping hand",
 	"7. gün · BÜYÜK ÖDÜL": "Day 7 · BIG REWARD",
 	"Şafak alevi": "Dawn flame",
+	"Fenerler ve halkalar bir arada. Önce fenerleri yak, sonra halkalardan geç.": "Lanterns and rings together. Light the lanterns first, then fly through the rings.",
+	"Ateş böcekleri seni kaya geçidine götürüyor. Işıklarını izle.": "Fireflies lead you to the rock gate. Follow their light.",
+	"Rüzgâr kaya geçitlerinin arasında esiyor. Savrulmadan boşluğu bul.": "Wind blows between the rock gates. Find the gap without getting blown away.",
+	"Kor çiçekleri açmış, sıcak hava yükseliyor. Çiçeklere değ, yukarı süzül.": "Ember blooms are open and warm air is rising. Touch the blooms and glide up.",
+	"Kumun içinde kor çiçekleri parlıyor, taş kapılar kayıyor.": "Ember blooms glow in the sand and stone doors slide.",
+	"Sıcak hava seni yukarı atıyor, zikzak geçitler bekliyor. Ritmi bul.": "Warm air throws you up and zigzag gates are waiting. Find the rhythm.",
+	"Sisin içinde ateş böcekleri yol gösteriyor. Yağmurdan önce ısın.": "Fireflies show the way through the fog. Warm up before the rain.",
+	"Güveler halkaların çevresinde dolaşıyor. Halkalardan geç, güvelerden kaç.": "Moths circle around the rings. Fly through the rings, dodge the moths.",
+	"Buz sarkıtları eski fenerlerin üstünde sallanıyor. Fenerleri yak, sarkıtlardan kaç.": "Icicles hang above old lanterns. Light the lanterns, dodge the icicles.",
+	"Sıcak hava seni zirveye taşıyor ama buz düşüyor ve geçitler zikzak.": "Warm air carries you to the peak, but ice is falling and the gates zigzag.",
+	"Harabenin ortasında kül girdabı dönüyor. Halkalardan geç, girdaba kapılma.": "An ash vortex spins in the middle of the ruins. Fly through the rings, don't get pulled in.",
+	"Kor yumakları, kayan kapılar ve güveler. Harabenin en zor yolu.": "Ember orbs, sliding doors and moths. The hardest road in the ruins.",
+	"Güneş Ocağı'nın kapısında girdap ve buz bir arada. Halkalardan ısın.": "At the Source's gate, vortex and ice together. Warm up in the rings.",
+	"Soğuk son bir kez peşinde. Zikzak geçitlerden geç, kor yumaklarını kap.": "The Cold chases you one last time. Pass the zigzag gates, grab the ember orbs.",
 }
 
 

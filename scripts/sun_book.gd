@@ -1,8 +1,8 @@
 extends Control
-## Güneş parçası defteri: 35 ışınlı bir güneş. Her ışın bir bölüm; o bölümde toplanan
+## Güneş parçası defteri: bölüm sayısı kadar (49) ışınlı bir güneş. Her ışın bir bölüm; o bölümde toplanan
 ## parça sayısı kadar parlar (0..3). Ortadaki disk toplam parçayla dolar.
 
-var shards: Array = []     # 35 eleman, 0..3
+var shards: Array = []     # bölüm başına bir eleman, 0..3
 var total := 0
 var _t := 0.0
 
@@ -20,7 +20,7 @@ func _draw() -> void:
 	var c := size * 0.5
 	var R := minf(size.x, size.y) * 0.46
 	var core := R * 0.42
-	var k := clampf(float(total) / 105.0, 0.0, 1.0)
+	var k := clampf(float(total) / maxf(1.0, shards.size() * 3.0), 0.0, 1.0)
 	# Arka hale: toplanan parçayla büyür
 	for i in 6:
 		draw_circle(c, core + i * 14.0 + k * 30.0, Color(1.0, 0.6, 0.2, 0.03 + 0.05 * k))
@@ -48,7 +48,7 @@ func _draw() -> void:
 	draw_circle(c, core * (0.25 + 0.75 * k), Color(fill, 0.95))
 	draw_arc(c, core, 0.0, TAU, 48, Color(1.0, 0.8, 0.45, 0.9), 3.0, true)
 	var f := get_theme_default_font()
-	var txt := "%d/105" % total
+	var txt := "%d/%d" % [total, shards.size() * 3]
 	var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
 	draw_string_outline(f, c + Vector2(-tw * 0.5, 11), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 6, Color(0.1, 0.05, 0.03))
 	draw_string(f, c + Vector2(-tw * 0.5, 11), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(1, 1, 1))

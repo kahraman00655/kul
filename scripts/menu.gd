@@ -1161,7 +1161,7 @@ func _build_levels() -> void:
 		var head := _label("%d. %s   ·   %s" % [w + 1, wname, tr("Yıldız: %d / %d") % [ws, LevelsRef.PER_WORLD * 3]], 26, INK, true, HORIZONTAL_ALIGNMENT_LEFT)
 		v.add_child(head)
 		var grid := HBoxContainer.new()
-		grid.add_theme_constant_override("separation", 10)
+		grid.add_theme_constant_override("separation", 6)
 		v.add_child(grid)
 		for i in LevelsRef.PER_WORLD:
 			var g := w * LevelsRef.PER_WORLD + i
@@ -1172,15 +1172,15 @@ func _build_levels() -> void:
 			var txt := (top + "\n ") if open else top
 			var b := _btn(txt, func() -> void:
 				close()
-				level_pressed.emit(g), Vector2(106, 96))
-			b.add_theme_font_size_override("font_size", 22)
+				level_pressed.emit(g), Vector2(80, 92))
+			b.add_theme_font_size_override("font_size", 20)
 			b.disabled = not open
 			# Yazının altında çizilmiş yıldızlar (açık bölümlerde)
 			if open:
 				var sr: Control = StarIcons.new()
 				sr.n = stars
-				sr.star_r = 9.0
-				sr.gap = 24.0
+				sr.star_r = 7.5
+				sr.gap = 20.0
 				sr.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 				sr.offset_top = -30.0
 				sr.offset_bottom = -6.0

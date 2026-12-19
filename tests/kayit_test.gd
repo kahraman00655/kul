@@ -161,7 +161,7 @@ func _flow() -> void:
 	# Bölüm sandığı: dünyanın son bölümünde ilk seferde yeni alev, sonra kalıcı
 	var sk0: int = a.skins_owned.size()
 	var k1: int = a.kor
-	var ch: Dictionary = a.level_chest(4, 3, true)
+	var ch: Dictionary = a.level_chest(6, 3, true)
 	print("KAYIT sandık: ", ch)
 	if not bool(ch["rare"]) or a.skins_owned.size() != sk0 + 1 or a.kor <= k1:
 		_fail("bölüm sandığı nadir ödül/Kor vermedi")
