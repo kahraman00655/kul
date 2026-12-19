@@ -862,4 +862,11 @@ const DICT := {
 	"Sandık açılıyor...": "Membuka peti...",
 	"Alevin büyüdü! Seviye %d": "Apimu membesar! Level %d",
 	"Alev seviyesi %d": "Level api %d",
+	"Yardım eli: bu deneme biraz daha kolay": "Bantuan: percobaan ini sedikit lebih mudah",
+	"Güçlü yardım: alev daha yavaş soğur, geçitler geniş": "Bantuan kuat: api lebih lambat dingin, celah lebih lebar",
+	"Son kıvılcım! Önündeki odunu yakala": "Percikan terakhir! Ambil kayu di depan",
+	"Bölüm ilerlemesi: %%%d · yeni en iyi!": "Kemajuan level: %d%% · rekor baru!",
+	"Bölüm ilerlemesi: %%%d": "Kemajuan level: %d%%",
+	"Bitişe çok az kaldı! Bir daha dene": "Hampir sampai finis! Coba lagi",
+	"Sonraki denemede yardım eli var": "Percobaan berikutnya dapat bantuan",
 }

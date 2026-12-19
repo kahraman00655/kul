@@ -862,4 +862,11 @@ const DICT := {
 	"Sandık açılıyor...": "Abrindo baú...",
 	"Alevin büyüdü! Seviye %d": "Sua chama cresceu! Nível %d",
 	"Alev seviyesi %d": "Nível da chama %d",
+	"Yardım eli: bu deneme biraz daha kolay": "Uma ajuda: esta tentativa é um pouco mais fácil",
+	"Güçlü yardım: alev daha yavaş soğur, geçitler geniş": "Ajuda forte: a chama esfria mais devagar, vãos mais largos",
+	"Son kıvılcım! Önündeki odunu yakala": "Última faísca! Pegue a madeira à frente",
+	"Bölüm ilerlemesi: %%%d · yeni en iyi!": "Progresso: %d%% · novo recorde!",
+	"Bölüm ilerlemesi: %%%d": "Progresso: %d%%",
+	"Bitişe çok az kaldı! Bir daha dene": "Quase na chegada! Tente de novo",
+	"Sonraki denemede yardım eli var": "A próxima tentativa terá ajuda",
 }

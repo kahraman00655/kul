@@ -864,6 +864,13 @@ const EN := {
 	"Sandık açılıyor...": "Opening chest...",
 	"Alevin büyüdü! Seviye %d": "Your flame grew! Level %d",
 	"Alev seviyesi %d": "Flame level %d",
+	"Yardım eli: bu deneme biraz daha kolay": "Helping hand: this try is a bit easier",
+	"Güçlü yardım: alev daha yavaş soğur, geçitler geniş": "Strong help: flame cools slower, gaps are wider",
+	"Son kıvılcım! Önündeki odunu yakala": "Last spark! Grab the wood ahead",
+	"Bölüm ilerlemesi: %%%d · yeni en iyi!": "Level progress: %d%% · new best!",
+	"Bölüm ilerlemesi: %%%d": "Level progress: %d%%",
+	"Bitişe çok az kaldı! Bir daha dene": "So close to the finish! Try again",
+	"Sonraki denemede yardım eli var": "Next try gets a helping hand",
 }
 
 

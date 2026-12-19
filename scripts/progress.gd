@@ -176,6 +176,8 @@ var level_shard_best: Array = []   # bölüm başına toplanan en çok güneş p
 var shard_claimed := 0             # alınmış güneş parçası ödülü sayısı
 ## Güneş parçası ödülleri: [toplam parça, Kor]. Hepsi toplanınca güneş tamamlanır.
 const SHARD_REWARDS := [[15, 100], [30, 150], [45, 200], [60, 250], [75, 300], [90, 400], [105, 1000]]
+var level_fails: Array = []   # macera: bölüm başına art arda sönme (bitirince sıfırlanır) -> yardım eli
+var level_pct: Array = []     # macera: bölüm başına ulaşılan en iyi yüzde (0-100)
 var level_stars: Array = []   # macera: bölüm başına yıldız bit maskesi (1 bitir, 2 hatıralar, 4 hasarsız)
 var finale_done := false   # Kaynağa en az bir kez ulaşıldı   # "auto", "tr" ya da "en"
 var tutorial_done := false
@@ -215,7 +217,11 @@ func load_data() -> void:
 	level_stars = []
 	level_best = []
 	level_shard_best = []
+	level_fails = []
+	level_pct = []
 	for i in 35:
+		level_fails.append(0)
+		level_pct.append(0)
 		level_stars.append(0)
 		level_best.append(0)
 		level_shard_best.append(0)
@@ -287,6 +293,12 @@ func load_data() -> void:
 	level_shard_best = (cfg.get_value("stats", "level_shard_best", []) as Array).duplicate()
 	while level_shard_best.size() < 35:
 		level_shard_best.append(0)
+	level_fails = (cfg.get_value("stats", "level_fails", []) as Array).duplicate()
+	while level_fails.size() < 35:
+		level_fails.append(0)
+	level_pct = (cfg.get_value("stats", "level_pct", []) as Array).duplicate()
+	while level_pct.size() < 35:
+		level_pct.append(0)
 	# Eski kayıtlar: tüm parçaları alınmış bölümler 3 sayılır
 	for i in 35:
 		if int(level_stars[i]) & 2:
@@ -348,6 +360,8 @@ func save() -> void:
 	cfg.set_value("stats", "levels", level_stars)
 	cfg.set_value("stats", "level_best", level_best)
 	cfg.set_value("stats", "level_shard_best", level_shard_best)
+	cfg.set_value("stats", "level_fails", level_fails)
+	cfg.set_value("stats", "level_pct", level_pct)
 	cfg.set_value("stats", "shard_claimed", shard_claimed)
 	cfg.set_value("stats", "intro4", intro_seen)
 	cfg.set_value("stats", "rate_later", rate_later_run)
@@ -1293,3 +1307,32 @@ func add_heart(n: int) -> void:
 
 static func mmss(sec: int) -> String:
 	return "%d:%02d" % [sec / 60, sec % 60]
+
+
+## Yardım eli: aynı bölümde art arda sönen oyuncu "kara delikte" kalmasın (oyun yeniden denemeye değsin).
+## 2 sönme: hafif yardım, 4 sönme: güçlü yardım. Bölüm bitince sıfırlanır.
+const ASSIST_AT := [2, 4]
+
+
+func assist_level(g: int) -> int:
+	if g < 0 or g >= level_fails.size():
+		return 0
+	var f := int(level_fails[g])
+	return 2 if f >= ASSIST_AT[1] else (1 if f >= ASSIST_AT[0] else 0)
+
+
+## Bölümde sönünce: sönme sayısı +1, en iyi yüzde güncellenir. Dönen değer: önceki en iyi yüzde.
+func record_level_fail(g: int, pct: int) -> int:
+	if g < 0 or g >= level_fails.size():
+		return 0
+	var prev := int(level_pct[g])
+	level_fails[g] = int(level_fails[g]) + 1
+	level_pct[g] = maxi(prev, clampi(pct, 0, 99))
+	return prev
+
+
+func clear_level_fail(g: int) -> void:
+	if g < 0 or g >= level_fails.size():
+		return
+	level_fails[g] = 0
+	level_pct[g] = 100

@@ -335,6 +335,11 @@ var level_goal3 := {}
 var level_secret_done := false
 ## Son düzlük: bölümün son %18'inde hız artar, bitişte ışık kapısı görünür
 var level_final := false
+var level_assist := 0          # yardım eli: 0 yok, 1 hafif, 2 güçlü (art arda sönmelerden)
+var rescue_used := false       # "Son kıvılcım": bölümde bir kez, ısı kritikken önüne odun gelir
+var last_pct := -1             # son sönmede bölümün yüzde kaçı geçildi
+var last_pct_prev := 0
+const RESCUE_AT := 0.16        # ısı / en yüksek ısı bu oranın altına inince kurtarma odunu
 var finish_gate: Node2D = null
 const FinishScript := preload("res://scripts/finishline.gd")
 var level_shards := 0
@@ -1624,6 +1629,12 @@ func _finalize_run() -> void:
 	# Macerada sönmek 1 kalbe mal olur (ilk dünya ve final hariç)
 	if level_mode and death_cause != "finale" and ProgressScript.heart_costs(level_g) and not autoplay:
 		progress.use_heart()
+	# Yakın kayıp: bölümün yüzde kaçı geçildi, en iyisi neydi (sonuç ekranında gösterilir)
+	if level_mode and death_cause != "finale":
+		last_pct = clampi(int((meters - start_m) / maxf(level_len, 1.0) * 100.0), 0, 99)
+		last_pct_prev = progress.record_level_fail(level_g, last_pct)
+	else:
+		last_pct = -1
 	var new_best := score > best and not level_mode
 	stats["meters"] = int(meters - start_m) if level_mode else int(meters)
 	stats["combo"] = best_combo
@@ -2084,8 +2095,22 @@ func _show_result(score: int, kor_gain: int, rec_text: String, rec_col: Color, r
 		extra.append("%s: %d" % [tr("Fener"), int(stats.get("lit", 0))])
 	if level_mode and level_shards > 0:
 		extra.append("%s: %d" % [tr("Güneş parçaları"), level_shards])
+	var pct_line := ""
+	if last_pct >= 0:
+		if last_pct > last_pct_prev and last_pct_prev > 0:
+			pct_line = tr("Bölüm ilerlemesi: %%%d · yeni en iyi!") % last_pct
+		else:
+			pct_line = tr("Bölüm ilerlemesi: %%%d") % last_pct
+		if last_pct >= 75:
+			res_record.text = tr("Bitişe çok az kaldı! Bir daha dene")
+			res_record.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
+		elif progress.assist_level(level_g) > level_assist:
+			res_record.text = tr("Sonraki denemede yardım eli var")
+			res_record.add_theme_color_override("font_color", Color(0.75, 0.9, 1.0))
 	res_extra.text = "   ·   ".join(extra)
-	res_extra.visible = extra.size() > 0
+	if pct_line != "":
+		res_extra.text = pct_line + ("\n" + res_extra.text if extra.size() > 0 else "")
+	res_extra.visible = res_extra.text != ""
 	var shown := PackedStringArray()
 	for i in mini(rewards.size(), RESULT_MAX_REWARDS):
 		shown.append(rewards[i])
@@ -3027,6 +3052,7 @@ func _update_play(delta: float) -> void:
 		speed *= 1.1 + 0.15 * clampf((meters - start_m) / maxf(level_len, 1.0), 0.0, 1.0)
 	if level_mode and level_final:
 		speed *= FINAL_SPEED
+	_update_rescue()
 	if pw_time["slow"] > 0.0:
 		speed *= 0.55
 	for k in pw_time.keys():
@@ -3074,7 +3100,7 @@ func _update_play(delta: float) -> void:
 	if run_intro_t > 0.0:
 		run_intro_t = maxf(0.0, run_intro_t - delta)
 	elif resin_timer <= 0.0:
-		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * biome_rules.decay_mult() * _newbie_mult() * _early_mult() * RunCards.mult(cards, "decay") * delta * (1.15 if night_event == "frost" else 1.0)
+		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * biome_rules.decay_mult() * _newbie_mult() * _assist_decay() * _early_mult() * RunCards.mult(cards, "decay") * delta * (1.15 if night_event == "frost" else 1.0)
 
 	_update_fields(delta)
 	# Engel bölgeleri
@@ -4154,6 +4180,34 @@ func _early_mult() -> float:
 	return lerpf(0.85, 1.0, clampf((meters - 200.0) / 100.0, 0.0, 1.0))
 
 
+## Yardım eli: art arda sönülen bölümde ısı kaybı ve geçit boşlukları yumuşar
+func _assist_decay() -> float:
+	return [1.0, 0.9, 0.8][level_assist] if level_mode else 1.0
+
+
+func _assist_gap() -> float:
+	return [1.0, 1.08, 1.16][level_assist] if level_mode else 1.0
+
+
+## "Son kıvılcım": ısı kritikken bölümde bir kez alevin önüne kuru odun gelir (kıl payı kurtuluş anı).
+## Geçit varsa odun boşluğun hizasına konur ki kayaya gömülmesin.
+func _update_rescue() -> void:
+	if not level_mode or rescue_used or state != State.PLAYING or boss_t > 0.0:
+		return
+	if temp > temp_max * RESCUE_AT or meters - start_m < 20.0:
+		return
+	rescue_used = true
+	var y := fire.position.y
+	var ty := segments.next_target_y(fire.position.x) if segments != null else -1.0
+	if ty > 0.0:
+		y = ty
+	y = clampf(y, 260.0, ground_y - 140.0)
+	_add_wood(fire.position.x + 300.0, y, WoodScript.Fuel.DRY)
+	fire.pulse_ring(Color(1.0, 0.8, 0.4))
+	_show_banner(tr("Son kıvılcım! Önündeki odunu yakala"), true)
+	sfx.play("flare", -6.0, 0.0)
+
+
 ## İlk 3 tur biraz daha yavaş soğur: yeni oyuncu oyunu öğrenirken hemen sönmesin
 func _newbie_mult() -> float:
 	var runs := int(progress.life["runs"])
@@ -4691,7 +4745,7 @@ func _update_segment(delta: float) -> void:
 					seg_spawn = 220.0 / maxf(speed, 1.0)
 					ember_timer = maxf(ember_timer, 1.0)
 				"gates":
-					var gap := lerpf(380.0, 290.0, _diff())
+					var gap := lerpf(380.0, 290.0, _diff()) * _assist_gap()
 					var shift := randf_range(-1.0, 1.0) * lerpf(160.0, 230.0, _diff())
 					seg_gap_y = clampf(seg_gap_y + shift, 300.0, ground_y - 240.0)
 					segments.add_pillar(view.x + 80.0, seg_gap_y, gap)
@@ -4881,6 +4935,11 @@ func _setup_level(g: int) -> void:
 	level_goal3 = Levels.goal3(g)
 	level_secret_done = false
 	level_final = false
+	rescue_used = false
+	last_pct = -1
+	level_assist = progress.assist_level(g)
+	if level_assist > 0 and not autoplay:
+		_show_banner(tr("Yardım eli: bu deneme biraz daha kolay") if level_assist == 1 else tr("Güçlü yardım: alev daha yavaş soğur, geçitler geniş"), true)
 	_clear_finish_gate()
 	cur_world = level_w
 	start_m = Levels.base_m(g)
@@ -5036,6 +5095,7 @@ func _complete_level() -> void:
 	if _goal3_done():
 		mask |= 4
 	var res: Array = progress.finish_level(level_g, mask)
+	progress.clear_level_fail(level_g)
 	var shard_res: Array = progress.record_shards(level_g, level_shards)
 	if int(shard_res[0]) > 0:
 		res[1] = int(res[1]) + int(shard_res[0])
@@ -5211,7 +5271,7 @@ func _spawn_new_segment() -> float:
 			embers.add_line(Vector2(view.x + 190.0, 230.0), 7, 40.0, 0, 0.0, true)
 			return (180.0 + 560.0) / spd
 		"moving":
-			var gap := lerpf(400.0, 330.0, d)
+			var gap := lerpf(400.0, 330.0, d) * _assist_gap()
 			var base := clampf(view.y * 0.5 + randf_range(-120.0, 120.0), 360.0, ground_y - 330.0)
 			segments.add_moving_pillar(view.x + 80.0, base, gap, lerpf(90.0, 140.0, d), lerpf(1.3, 1.9, d))
 			if randf() < 0.5:
@@ -5221,7 +5281,7 @@ func _spawn_new_segment() -> float:
 			seg_flip = not seg_flip
 			# Ahmet 1.82: üst-alt farkı çok büyüktü (~490 px her geçitte), soğukken kurtulunmuyordu.
 			# Boşluklar ekran ortasının biraz üstü/altı, aralık daha uzun.
-			var gap := lerpf(410.0, 360.0, d)
+			var gap := lerpf(410.0, 360.0, d) * _assist_gap()
 			var mid := clampf(view.y * 0.5, 420.0, ground_y - 380.0)
 			var amp := lerpf(150.0, 200.0, d)
 			var gy := mid - amp if seg_flip else mid + amp
