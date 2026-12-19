@@ -13,6 +13,7 @@ var rush := 0.0             # hız akışı (hız çizgileri için)
 var view := Vector2(720, 1280)
 var _lines: Array = []      # hız çizgileri: [pos, len]
 var _t := 0.0
+var glow := 1.0             # gece bölümünde kor tozları daha çok parlar
 
 
 func clear() -> void:
@@ -129,7 +130,7 @@ func _draw() -> void:
 			draw_line(p + Vector2(-r, 0), p + Vector2(r, 0), Color(1.0, 0.95, 0.7, 0.6), 1.5)
 			draw_line(p + Vector2(0, -r), p + Vector2(0, r), Color(1.0, 0.95, 0.7, 0.6), 1.5)
 			continue
-		draw_circle(p, 13.0 * tw, Color(1.0, 0.55, 0.15, 0.13))
+		draw_circle(p, 13.0 * tw * glow, Color(1.0, 0.55, 0.15, 0.13 * glow))
 		draw_circle(p, 6.5, Color(1.0, 0.72, 0.3, 0.95))
 		draw_circle(p, 3.2 * tw, Color(1.0, 0.97, 0.82))
 	for q in pops:

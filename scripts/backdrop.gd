@@ -61,8 +61,8 @@ const THEMES := [
 	{
 		# Son bölüm: ilk ateşin doğduğu yer. En zor kısım.
 		"name": "Güneş Ocağı",
-		"sky_top": Color(0.05, 0.0, 0.02), "sky_mid": Color(0.32, 0.04, 0.04), "sky_bot": Color(0.78, 0.312, 0.0936),
-		"layers": [Color(0.432, 0.09, 0.054), Color(0.173, 0.036, 0.0288), Color(0.052, 0.0096, 0.0096)],
+		"sky_top": Color(0.05, 0.0, 0.02), "sky_mid": Color(0.20, 0.03, 0.05), "sky_bot": Color(0.48, 0.16, 0.07),
+		"layers": [Color(0.26, 0.06, 0.05), Color(0.173, 0.036, 0.0288), Color(0.052, 0.0096, 0.0096)],
 		"fog": Color(1.0, 0.35, 0.1, 0.06), "ground": Color(0.06, 0.012, 0.01),
 		"moon": Color(1.0, 0.42, 0.22), "stars": 0.15, "shape": "ashland", "ambient": "embers",
 		"hazards": [0.3, 0.3, 0.4], "decay": 1.1, "dark": 0.22, "freq": 0.55,

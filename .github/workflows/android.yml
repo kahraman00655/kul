@@ -103,6 +103,14 @@ jobs:
           timeout 60 godot --headless -s res://tests/bolum_test.gd 2>&1 | tee bolum.log
           if grep -E "SCRIPT ERROR|Parse Error" bolum.log; then echo "Bölüm testinde betik hatası"; exit 1; fi
           grep -q "BOLUM PASS" bolum.log || { echo "Bölüm testi başarısız"; exit 1; }
+          # Sürpriz testi: bölüme özel gece/arka rüzgâr/kor tozu/altın bölüm
+          timeout 120 godot --headless --fixed-fps 60 -s res://tests/surpriz_test.gd 2>&1 | tee surpriz.log
+          if grep -E "SCRIPT ERROR|Parse Error" surpriz.log; then echo "Sürpriz testinde betik hatası"; exit 1; fi
+          grep -q "SURPRIZ PASS" surpriz.log || { echo "Sürpriz testi başarısız"; exit 1; }
+          # Derece testi: geçiş sonu MÜKEMMEL/HARİKA/İYİ ve ödülü
+          timeout 120 godot --headless --fixed-fps 60 -s res://tests/derece_test.gd 2>&1 | tee derece.log
+          if grep -E "SCRIPT ERROR|Parse Error" derece.log; then echo "Derece testinde betik hatası"; exit 1; fi
+          grep -q "DERECE PASS" derece.log || { echo "Derece testi başarısız"; exit 1; }
           # İçerik testi: kor çiçeği ve kül girdabı (çarpışma, ödül, hasar, bağışıklık)
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/icerik_test.gd 2>&1 | tee icerik.log
           if grep -E "SCRIPT ERROR|Parse Error" icerik.log; then echo "İçerik testinde betik hatası"; exit 1; fi

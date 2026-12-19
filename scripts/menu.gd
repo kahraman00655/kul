@@ -1148,6 +1148,7 @@ func _build_levels() -> void:
 	var info := _label(tr("Her bölümde 3 yıldız var: sona ulaş, 3 güneş parçasını topla, hasar alma."), 21, Color(INK, 0.75))
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_box.add_child(info)
+	var next_row: Control = null
 	for w in 7:
 		var row := _row()
 		var h: HBoxContainer = row.get_child(0)
@@ -1167,16 +1168,16 @@ func _build_levels() -> void:
 			var g := w * LevelsRef.PER_WORLD + i
 			var open := progress.level_unlocked(g)
 			var stars := ProgressScript.star_bits(int(progress.level_stars[g]))
-			var top := tr("Bekçi") if (i == LevelsRef.PER_WORLD - 1 and w < 6) else "%d-%d" % [w + 1, i + 1]
-			# Açık bölümde yazı üstte, altında yıldızlar; kilitlide yalnızca ad
-			var txt := (top + "\n ") if open else top
+			var top := "%d-%d" % [w + 1, i + 1]  # Bekçi bölümü kırmızı yazıyla ayrılır (ad sığmıyordu)
+			# Yazı üstte; altında açık bölümde yıldızlar, kilitlide küçük asma kilit
+			var txt := top + "\n "
 			var b := _btn(txt, func() -> void:
 				close()
 				level_pressed.emit(g), Vector2(76, 92))
 			b.add_theme_font_size_override("font_size", 18)
 			b.clip_text = true
 			# Bekçi (dünya sonu) bölümü kırmızımsı yazıyla ayrılır
-			if i == LevelsRef.PER_WORLD - 1 and open:
+			if i == LevelsRef.PER_WORLD - 1:
 				b.add_theme_color_override("font_color", Color(1.0, 0.5, 0.4))
 			b.disabled = not open
 			# Yazının altında çizilmiş yıldızlar (açık bölümlerde)
@@ -1189,7 +1190,68 @@ func _build_levels() -> void:
 				sr.offset_top = -30.0
 				sr.offset_bottom = -6.0
 				b.add_child(sr)
+			else:
+				b.add_child(Padlock.new())
 			if g == progress.level_next() and open:
 				b.add_theme_color_override("font_color", EMBER)
+				b.add_child(NextGlow.new())
+				next_row = row
 			grid.add_child(b)
 		_box.add_child(row)
+	# Sıradaki bölümün dünyası görünsün: düzen oturunca kaydır
+	if next_row != null:
+		_scroll_to_row(next_row)
+
+
+func _scroll_to_row(target: Control) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_instance_valid(target) or _open != "levels" or _scroll == null:
+		return
+	_scroll.scroll_vertical = int(maxf(0.0, target.position.y - 12.0))
+
+
+## Sıradaki bölüm: düğmenin çevresinde yavaşça nabız atan köz çerçevesi
+class NextGlow extends Control:
+	var _t := 0.0
+	var _sb := StyleBoxFlat.new()
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_sb.draw_center = false
+		_sb.set_corner_radius_all(42)  # menü düğmesiyle aynı yuvarlaklık
+		_sb.set_border_width_all(3)
+		_sb.anti_aliasing = true
+
+	func _process(delta: float) -> void:
+		_t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var k := 0.5 + 0.5 * sin(_t * 3.2)
+		_sb.border_color = Color(1.0, 0.55 + 0.15 * k, 0.2, 0.45 + 0.45 * k)
+		_sb.shadow_color = Color(1.0, 0.45, 0.12, 0.18 + 0.22 * k)
+		_sb.shadow_size = int(3.0 + 4.0 * k)
+		draw_style_box(_sb, Rect2(Vector2(-1, -1), size + Vector2(2, 2)))
+
+
+## Kilitli bölüm: yazının altında çizilmiş küçük asma kilit
+class Padlock extends Control:
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		offset_left = 0.0
+		offset_right = 0.0
+		offset_top = -30.0
+		offset_bottom = -6.0
+
+	func _draw() -> void:
+		var c := Vector2(size.x * 0.5, size.y * 0.5 + 3.0)
+		var col := Color(1.0, 0.9, 0.78, 0.5)
+		draw_arc(c + Vector2(0, -6), 5.5, PI, TAU, 14, col, 2.2, true)
+		draw_line(c + Vector2(-5.5, -6), c + Vector2(-5.5, -2), col, 2.2, true)
+		draw_line(c + Vector2(5.5, -6), c + Vector2(5.5, -2), col, 2.2, true)
+		var body := Rect2(c + Vector2(-8, -2), Vector2(16, 12))
+		draw_rect(body, col)
+		draw_circle(c + Vector2(0, 3), 1.8, Color(0.1, 0.06, 0.05, 0.8))

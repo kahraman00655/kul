@@ -10,6 +10,15 @@ const LaneScript := preload("res://scripts/lane_obj.gd")
 const LaneGuide := preload("res://scripts/lane_guide.gd")
 ## Şerit koşusu (1.76 denemesi): macera bölümleri 3 şeritte oynanır, ısı barı can olur
 const LANE_RUN := false
+## Bölüm sürprizleri (Levels.TWISTS)
+const TAILWIND_SPEED := 1.15
+const GOLDEN_HEAT := 1.3
+const TWIST_BANNERS := {
+	"night": "Gece bölümü!\nIşığın etrafı aydınlatır, kor tozları daha çok parlar",
+	"tailwind": "Arka rüzgâr!\nDünya daha hızlı akar, odun daha sık gelir",
+	"emberrain": "Kor tozu yağmuru!\nGökten kor tozu iner, topla",
+	"golden": "Altın odunlar!\nOdunlar daha çok ısıtır, Kor ödülü artar",
+}
 const LANE_HIT := 34.0        # 3 çarpma = sönme
 const LANE_MOVE := 2600.0     # şerit değiştirme hızı (px/sn)
 const AbilityBtn := preload("res://scripts/ability_btn.gd")
@@ -153,7 +162,7 @@ const HIT_DIST := 52.0
 const WET_CHANCE := 0.3
 
 const HAZARD_START_M := 30.0      # engeller bu mesafeden sonra başlar
-const RAIN_DRAIN := 9.0           # yağmurda saniyede ek kayıp
+const RAIN_DRAIN := 7.5           # yağmurda saniyede ek kayıp
 const COLD_HIT := 20.0            # soğuk akıma çarpınca ani kayıp
 const ICICLE_HIT := 16.0
 const GAS_HEAT := 14.0             # bataklık gazı patlayınca ısıtır
@@ -277,8 +286,8 @@ var endless_line := ""
 ## Kıvılcım yoldaşı
 var buddy: Node2D
 var buddy_cd := 4.0
-## Patron anı: her dünyanın sonunda 12 saniyelik sınav
-const BOSS_LEN := 12.0
+## Patron anı: her dünyanın sonunda 16 saniyelik sınav
+const BOSS_LEN := 16.0
 const BOSS_KOR := 15
 const AYAZ_KOR := 100
 const AYAZ_LEN := 20.0
@@ -335,6 +344,8 @@ var level_goal3 := {}
 var level_secret_done := false
 ## Son düzlük: bölümün son %18'inde hız artar, bitişte ışık kapısı görünür
 var level_final := false
+var level_twist := ""         # bölüm sürprizi (Levels.TWISTS): night, tailwind, emberrain, golden
+var twist_timer := 0.0
 var level_assist := 0          # yardım eli: 0 yok, 1 hafif, 2 güçlü (art arda sönmelerden)
 var rescue_used := false       # "Son kıvılcım": bölümde bir kez, ısı kritikken önüne odun gelir
 var last_pct := -1             # son sönmede bölümün yüzde kaçı geçildi
@@ -372,7 +383,6 @@ var _hearts_tick := 0.0
 const LEVEL_ADV_T := 1.8
 const LV_MOTHS := 17
 const LV_WIND := 5        # macerada güveler bu bölümde tanıtılır, öncesinde çıkmaz
-var seg_lit0 := 0
 var seg_kind := ""
 var seg_flip := false      # zikzak geçitte sıradaki boşluk üstte mi
 ## Yeni bölüm türlerinin açılış yazıları (her biri ayrı bir oyun biçimi)
@@ -395,6 +405,14 @@ var seg_ring_i := 0
 var seg_gap_y := 600.0
 var seg_seen := 0
 var seg_good := 0
+## Bölüm derecesi: bölüm boyunca alınan darbe; bitişte MÜKEMMEL/HARİKA/İYİ yazısı
+var seg_hits := 0
+var grade_box: VBoxContainer
+var grade_label: Label
+var grade_sub: Label
+var _grade_tw: Tween
+const GRADE_KOR := [0, 8, 15]
+const GRADE_COLS := [Color(1.0, 0.97, 0.92), Color(1.0, 0.62, 0.25), Color(1.0, 0.85, 0.3)]
 var seg_chain := 0
 var gate_iframe := 0.0
 var dive_cd := 0.0
@@ -977,6 +995,11 @@ func _enter_ready() -> void:
 	temp = temp_max * START_TEMP_RATIO
 	hud.max_temp = temp_max
 	stats = {"meters": 0, "rain_m": 0.0, "nowet_score": 0, "fuel": 0, "coal": 0, "powers": 0, "cold_dodged": 0, "score": 0, "combo": 0, "camps": 0, "near": 0, "lit": 0, "record": false, "finale": false}
+	seg_hits = 0
+	if grade_box != null and is_instance_valid(grade_box):
+		if _grade_tw != null and _grade_tw.is_valid():
+			_grade_tw.kill()
+		grade_box.hide()
 	wet_taken = false
 	memory_dropped = -1
 	if shard:
@@ -1072,7 +1095,7 @@ func _cold_mult() -> float:
 	return (0.85 if skin == 8 else 1.0) * RunCards.mult(cards, "cold")
 
 
-## Patron anı: dünyanın sonuna yaklaşınca 12 saniyelik sınav; dayanırsan bonus
+## Patron anı: dünyanın sonuna yaklaşınca 16 saniyelik sınav; dayanırsan bonus
 func _update_boss(delta: float) -> void:
 	if state != State.PLAYING or finale_test:
 		return
@@ -1120,7 +1143,7 @@ func _update_boss(delta: float) -> void:
 	var w_idx := level_w if level_mode else (int(fmod(meters, FINAL_M - 300.0) / 300.0) if endless else int(meters / 300.0))
 	if not endless and w_idx >= 7:
 		return
-	# Sınav dünya sınırında bitsin: 12 sn'de gidilecek yol kadar önce başlar
+	# Sınav dünya sınırında bitsin: BOSS_LEN sn'de gidilecek yol kadar önce başlar
 	var lead := BOSS_LEN * speed / PX_PER_METER + 5.0
 	if meters < boss_next - lead:
 		return
@@ -1141,7 +1164,7 @@ func _update_boss(delta: float) -> void:
 		boss_t = AYAZ_LEN
 		_show_banner(tr(creature) + "\n" + tr("Güneş parçalarına dokun, Ayaz'a ışık fırlat!"))
 	else:
-		_show_banner(tr(creature) + "\n" + tr("12 saniye dayan!"))
+		_show_banner(tr(creature) + "\n" + tr("16 saniye dayan!"))
 	juice.flash(Color(1.0, 0.3, 0.25), 0.18, 0.4)
 	sfx.play("boss", -3.0, 0.0)
 	_start_trial(w_idx)
@@ -1454,6 +1477,8 @@ func _start() -> void:
 	start_world = 0
 	boss_next = floorf(meters / 300.0) * 300.0 + 300.0
 	level_mode = pending_level >= 0 and not daily_run and not finale_test
+	level_twist = ""
+	embers.glow = 1.0
 	if level_mode:
 		_setup_level(pending_level)
 		# Bölümün kendi 3. yıldız hedefi var: serbest uçuş görevi araya girmesin
@@ -1493,7 +1518,7 @@ func _start() -> void:
 	if run_intro_t > 0.0:
 		hazard_timer = maxf(hazard_timer, run_intro_t + 2.5)
 		spawn_timer = maxf(spawn_timer, 1.0)
-		if night_event == "" and not endless and not fghost.visible:
+		if night_event == "" and not endless and not fghost.visible and level_twist == "":
 			_show_banner(tr(backdrop.current_name()) + "\n" + tr("Dokun ve uç!"))
 
 
@@ -1504,6 +1529,7 @@ func _hurt(src: String, count := true) -> void:
 	last_hit = src
 	last_hit_t = 0.0
 	fire.hurt()
+	seg_hits += 1
 	if level_mode and count:
 		level_hits += 1
 
@@ -2095,6 +2121,8 @@ func _show_result(score: int, kor_gain: int, rec_text: String, rec_col: Color, r
 		extra.append("%s: %d" % [tr("Fener"), int(stats.get("lit", 0))])
 	if level_mode and level_shards > 0:
 		extra.append("%s: %d" % [tr("Güneş parçaları"), level_shards])
+	if int(stats.get("perfect_segs", 0)) > 0:
+		extra.append("%s: %d" % [tr("Mükemmel geçiş"), int(stats.get("perfect_segs", 0))])
 	var pct_line := ""
 	if last_pct >= 0:
 		if last_pct > last_pct_prev and last_pct_prev > 0:
@@ -2275,6 +2303,8 @@ func _update_atmosphere(delta: float) -> void:
 	if state != State.READY:
 		var th_dark: float = backdrop.current()["dark"]
 		dark += 0.3 * _diff() + th_dark - progress.sight_bonus() - (0.25 if night_event == "moon" else 0.0)
+		if level_mode and level_twist == "night":
+			dark += 0.22
 	dark += revents.dark_add()
 	dark = clampf(dark, 0.3, 1.0)
 	vignette.modulate.a = lerpf(vignette.modulate.a, dark, minf(1.0, delta * 2.0))
@@ -3027,7 +3057,10 @@ func _process(delta: float) -> void:
 	companion.on_menu = state == State.READY
 	companion.visible = state == State.READY  # ruh artık turda değil, ana ekranın maskotu
 	# Ana menüde ısı çubuğu ve derece görünmez; sadece oyunda
-	hud.visible = state != State.READY
+	# Sönünce (dirilme sorusu ve sonuç ekranı) çubuk yumuşakça kaybolur, yeniden denemede geri gelir
+	var hud_a := 0.0 if state == State.DEAD else 1.0
+	hud.modulate.a = move_toward(hud.modulate.a, hud_a, minf(1.0, delta * 3.0))
+	hud.visible = state != State.READY and hud.modulate.a > 0.01
 	temp_label.visible = false  # derece artık enerji çubuğunun içinde
 	_update_atmosphere(delta)
 	var camp_near := 0.0
@@ -3050,6 +3083,8 @@ func _update_play(delta: float) -> void:
 	if level_mode:
 		# Bölüm içinde tempo yükselir: başta +%10, bitişe doğru +%25
 		speed *= 1.1 + 0.15 * clampf((meters - start_m) / maxf(level_len, 1.0), 0.0, 1.0)
+		if level_twist == "tailwind":
+			speed *= TAILWIND_SPEED
 	if level_mode and level_final:
 		speed *= FINAL_SPEED
 	_update_rescue()
@@ -3475,6 +3510,12 @@ func _update_embers(delta: float) -> void:
 			var n := randi_range(6, 9)
 			var y := clampf(fire.position.y + randf_range(-170.0, 170.0), 260.0, ground_y - 150.0)
 			embers.add_line(Vector2(view.x + 40.0, y), n, 40.0, randi() % 4, randf_range(50.0, 110.0))
+		# Kor yağmuru: birkaç saniyede bir yukarıdan aşağı inen kısa, eğik bir toz dizisi
+		if level_mode and level_twist == "emberrain" and pace_phase != 1:
+			twist_timer -= delta
+			if twist_timer <= 0.0:
+				twist_timer = randf_range(2.5, 4.0)
+				embers.add_line(Vector2(view.x + 40.0, randf_range(260.0, 420.0)), 5, 38.0, 2, -110.0)
 	embers.target = fire.position
 	embers.rush = rush
 	embers.view = view
@@ -3641,6 +3682,8 @@ func _spawn(delta: float) -> void:
 		return
 	# Başlangıçta odun biraz daha sık gelir
 	spawn_timer *= lerpf(0.88, 1.0, clampf((meters - 200.0) / 100.0, 0.0, 1.0))
+	if level_mode and level_twist == "tailwind":
+		spawn_timer *= 0.88
 	# Ara sıra odunlar dizilim halinde gelir: yay, merdiven ya da düz sıra
 	if first_run and not welcome_line_done and meters >= WELCOME_LINE_M:
 		welcome_line_done = true
@@ -3663,6 +3706,8 @@ func _add_wood(x: float, y: float, kind: WoodScript.Fuel) -> void:
 	w.setup(kind, y)
 	if (kind == WoodScript.Fuel.NORMAL or kind == WoodScript.Fuel.DRY) and ProgressScript.xmas_on() and randf() < 0.08:
 		w.gift = true
+	if level_mode and level_twist == "golden" and kind != WoodScript.Fuel.FIREFLY:
+		w.modulate = Color(1.0, 0.86, 0.45)
 	world.add_child(w)
 	woods.append(w)
 
@@ -3967,7 +4012,7 @@ func _collide() -> void:
 			w.pull_toward(fire.position, 0.12)
 		if d >= reach:
 			continue
-		var heat_gain := w.heat() * ProgressScript.wk("heat") * (1.3 if night_event == "frost" else 1.0) * (1.08 if skin == 7 else 1.0) * RunCards.mult(cards, "heat")
+		var heat_gain := w.heat() * ProgressScript.wk("heat") * (1.3 if night_event == "frost" else 1.0) * (GOLDEN_HEAT if level_mode and level_twist == "golden" else 1.0) * (1.08 if skin == 7 else 1.0) * RunCards.mult(cards, "heat")
 		if w.fuel == WoodScript.Fuel.DRY or w.fuel == WoodScript.Fuel.NORMAL:
 			heat_gain += progress.dry_heat_bonus()
 		temp = minf(temp_max, temp + heat_gain)
@@ -4022,6 +4067,15 @@ func _update_beacons(delta: float) -> void:
 		elif beacon_timer <= 0.0:
 			beacon_timer = randf_range(12.0, 20.0)
 			_spawn_beacons()
+	# Fener bölümünün derecesi: yakılan ya da yakılmadan geride kalan her fener bir kez sayılır
+	if seg_kind == "lanterns":
+		for b in beacons:
+			if b.has_meta("seg_n") or not (b.lit or b.position.x < fire.position.x - 90.0):
+				continue
+			b.set_meta("seg_n", true)
+			seg_seen += 1
+			if b.lit:
+				seg_good += 1
 	var reach := 52.0 * progress.reach_mult()
 	for b in beacons:
 		if b.lit or fire.position.distance_to(b.hit_point()) > reach:
@@ -4676,6 +4730,7 @@ func _begin_segment() -> void:
 	seg_last = seg_kind
 	seg_seen = 0
 	seg_good = 0
+	seg_hits = 0
 	seg_chain = 0
 	seg_ring_i = 0
 	seg_spawn = 0.4
@@ -4696,7 +4751,6 @@ func _begin_segment() -> void:
 		"chase":
 			chase_timer = 0.0
 		"lanterns":
-			seg_lit0 = int(stats["lit"])
 			_show_banner(tr("Fenerleri yak!\nDeğdiğin her şey tutuşur, art arda yakarsan zincir"), true)
 			lantern_announced = true
 		_:
@@ -4709,29 +4763,106 @@ func _begin_segment() -> void:
 
 
 func _end_segment() -> void:
-	match seg_kind:
-		"rings":
-			if seg_seen > 0:
-				var all_hit := seg_good == seg_seen
-				var kor := 3 if all_hit else 0
-				progress.kor += kor
-				progress.kor_lifetime += kor
-				_popup(fire.position + Vector2(-110, -160), (tr("Tüm halkalar! +%d Kor") % kor) if all_hit else (tr("Halkalar %d/%d") % [seg_good, seg_seen]), Color(1.0, 0.85, 0.45))
-		"gates":
-			if seg_seen > 0:
-				_popup(fire.position + Vector2(-110, -160), tr("Temiz geçiş: %d/%d") % [seg_good, seg_seen], Color(0.9, 0.85, 1.0))
+	var kind := seg_kind
+	seg_kind = ""
+	if kind == "":
+		return
+	# Engelden sağ çıkma puanı yerinde kalır; yazı yerine tek bir derece anı gösterilir
+	match kind:
 		"storm":
 			bonus += 40
-			_popup(fire.position + Vector2(-90, -160), tr("Fırtınayı atlattın +%d") % 40, Color(0.8, 0.9, 1.0))
-		"lanterns":
-			_popup(fire.position + Vector2(-90, -160), tr("Yaktığın fener: %d") % (int(stats["lit"]) - seg_lit0), Color(1.0, 0.85, 0.45))
-		"moving", "zigzag":
-			if seg_seen > 0:
-				_popup(fire.position + Vector2(-110, -160), tr("Temiz geçiş: %d/%d") % [seg_good, seg_seen], Color(0.9, 0.85, 1.0))
 		"icefall", "moths", "rainband", "wind", "vortex", "blooms":
 			bonus += 30
-			_popup(fire.position + Vector2(-90, -160), tr("Atlattın! +%d") % 30, Color(0.8, 0.9, 1.0))
-	seg_kind = ""
+	# Kovalamaca kendi sonucunu verir; sönmüşken ya da final sahnesinde derece yok
+	if kind == "chase" or state != State.PLAYING:
+		return
+	_grade_segment(seg_grade(seg_seen, seg_good, seg_hits))
+
+
+## Bölüm derecesi: 2 = MÜKEMMEL (hepsi temiz, hiç darbe yok), 1 = HARİKA (en az %70 temiz
+## ve en çok 1 darbe), 0 = İYİ (sağ çıktın). Sayılacak geçit yoksa yalnız darbeye bakılır.
+static func seg_grade(seen: int, good: int, hits: int) -> int:
+	if seen > 0:
+		if good >= seen and hits == 0:
+			return 2
+		if float(good) / float(seen) >= 0.7 and hits <= 1:
+			return 1
+		return 0
+	if hits == 0:
+		return 2
+	return 1 if hits == 1 else 0
+
+
+func _grade_segment(g: int) -> void:
+	var kor: int = GRADE_KOR[g]
+	if kor > 0:
+		progress.kor += kor
+		progress.kor_lifetime += kor
+	if g == 2:
+		stats["perfect_segs"] = int(stats.get("perfect_segs", 0)) + 1
+		# Kısa nefes: alevin hizasında bir kor dizisi ve hemen ardından kuru odun
+		var y := clampf(fire.position.y, 300.0, ground_y - 160.0)
+		embers.add_line(Vector2(view.x + 40.0, y), 8, 42.0, 0, 0.0)
+		_add_wood(view.x + 420.0, y, WoodScript.Fuel.DRY)
+		sfx.play("star", -2.0, 0.0)
+		fire.pulse_ring(GRADE_COLS[2])
+		_vibrate(25)
+	elif g == 1:
+		sfx.play("shard", -5.0, 0.0)
+	else:
+		sfx.play("chime", -8.0, 0.0)
+	crashlog.note("derece %d (%d/%d, darbe %d)" % [g, seg_good, seg_seen, seg_hits])
+	var names := [tr("İYİ"), tr("HARİKA"), tr("MÜKEMMEL")]
+	_show_grade(names[g], (tr("+%d Kor") % kor) if kor > 0 else "", GRADE_COLS[g], g)
+
+
+## Ekranın üst üçte birinde büyüyerek gelen tek derece yazısı (alevi kapatmaz), ~1,1 sn
+func _show_grade(title: String, sub: String, col: Color, g: int) -> void:
+	if grade_box == null or not is_instance_valid(grade_box):
+		grade_box = VBoxContainer.new()
+		grade_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grade_box.add_theme_constant_override("separation", -4)
+		for i in 2:
+			var gl := Label.new()
+			gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			gl.add_theme_color_override("font_outline_color", Color(0.12, 0.04, 0.0, 0.9))
+			gl.add_theme_constant_override("outline_size", 12 if i == 0 else 8)
+			grade_box.add_child(gl)
+		grade_label = grade_box.get_child(0)
+		grade_sub = grade_box.get_child(1)
+		ui_layer.add_child(grade_box)
+	if _grade_tw != null and _grade_tw.is_valid():
+		_grade_tw.kill()
+	var box := grade_box
+	grade_label.text = title
+	grade_label.add_theme_font_size_override("font_size", 72 if g == 2 else (62 if g == 1 else 52))
+	grade_label.add_theme_color_override("font_color", col)
+	grade_sub.text = sub
+	grade_sub.visible = sub != ""
+	grade_sub.add_theme_font_size_override("font_size", 30)
+	grade_sub.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7))
+	box.size = Vector2(view.x, 0)
+	box.reset_size()
+	box.size.x = view.x
+	var y := view.y * 0.22 + top_inset
+	# Alev üstteyse yazı alevin altına geçer
+	if fire != null and absf(fire.position.y - (y + box.size.y * 0.5)) < 170.0:
+		y = view.y * 0.44
+	box.position = Vector2(0, y)
+	box.pivot_offset = Vector2(view.x * 0.5, box.size.y * 0.5)
+	box.scale = Vector2(0.4, 0.4)
+	box.modulate.a = 0.0
+	box.visible = true
+	var tw := box.create_tween()
+	_grade_tw = tw
+	tw.set_parallel(true)
+	tw.tween_property(box, "scale", Vector2(1.12, 1.12) if g == 2 else Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(box, "modulate:a", 1.0, 0.12)
+	tw.chain().tween_property(box, "scale", Vector2.ONE, 0.16)
+	tw.chain().tween_interval(0.5)
+	tw.chain().tween_property(box, "modulate:a", 0.0, 0.25)
+	tw.chain().tween_callback(box.hide)
 
 
 func _update_segment(delta: float) -> void:
@@ -4946,6 +5077,13 @@ func _setup_level(g: int) -> void:
 	rescue_used = false
 	last_pct = -1
 	level_assist = progress.assist_level(g)
+	level_twist = str(level_info.get("twist", "")) if not LANE_RUN else ""
+	twist_timer = 2.0
+	embers.glow = 1.7 if level_twist == "night" else 1.0
+	if level_twist != "":
+		crashlog.note("sürpriz " + level_twist)
+		if not autoplay:
+			_show_banner(tr(TWIST_BANNERS[level_twist]), true)
 	if level_assist > 0 and not autoplay:
 		_show_banner(tr("Yardım eli: bu deneme biraz daha kolay") if level_assist == 1 else tr("Güçlü yardım: alev daha yavaş soğur, geçitler geniş"), true)
 	_clear_finish_gate()
@@ -5142,6 +5280,14 @@ func _complete_level() -> void:
 	var nst := ProgressScript.star_bits(mask)
 	var ch: Dictionary = progress.level_chest(level_g, nst, bool(res[2]))
 	var kor_total := int(res[1]) + int(ch["kor"])
+	# Bölüm sürprizi: gece, kor yağmuru ve altın odun bölümlerinde Kor ödülü artar
+	var twist_kor := 0
+	if kor_total > 0 and level_twist != "":
+		twist_kor = int(roundf(float(kor_total) * float(Levels.TWIST_KOR.get(level_twist, 0.0))))
+		if twist_kor > 0:
+			progress.kor += twist_kor
+			progress.kor_lifetime += twist_kor
+			kor_total += twist_kor
 	# Alev büyümesi: her bölüm puan verir, eşikte alev seviye atlar (+Kor)
 	var up: int = progress.add_flame_xp((20 + 10 * nst) if bool(res[2]) else (8 + 4 * nst))
 	# Kısa şerit, sonra kendiliğinden sıradaki bölüm
@@ -5162,6 +5308,8 @@ func _complete_level() -> void:
 		notes.append(tr("Alevin büyüdü! Seviye %d") % progress.fire_level())
 	for e in ch["extra"]:
 		notes.append(str(e))
+	if twist_kor > 0:
+		notes.append(tr("Bölüm sürprizi: +%d Kor") % twist_kor)
 	if unlock != "":
 		notes.append(unlock)
 	for i in notes.size():
@@ -5323,7 +5471,7 @@ func _spawn_new_segment() -> float:
 			h.setup_icicle(150.0, ground_y)
 			h.stone = biome_rules.is_stone_world()
 			sfx.play("cold", -14.0)
-			return lerpf(1.4, 1.0, d)
+			return lerpf(1.6, 1.15, d)
 		"orbs":
 			embers.add_orb(Vector2(view.x + 60.0, randf_range(320.0, ground_y - 260.0)))
 			return 1.6
@@ -5539,6 +5687,8 @@ func _lane_update(delta: float) -> void:
 	# Hız: bölüm ilerledikçe ve heyecan serisiyle artar
 	speed = (SPEED_START + (SPEED_MAX - SPEED_START) * pow(_diff(), 0.8)) * ProgressScript.wk("speed")
 	speed *= 1.1 + 0.15 * clampf((meters - start_m) / maxf(level_len, 1.0), 0.0, 1.0)
+	if level_twist == "tailwind":
+		speed *= TAILWIND_SPEED
 	if level_final:
 		speed *= FINAL_SPEED
 	for k in pw_time.keys():

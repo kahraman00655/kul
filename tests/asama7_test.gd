@@ -85,7 +85,7 @@ func _process(_delta: float) -> bool:
 			m.pw_time["shield"] = 99.0
 			if m.card_ui != null:
 				m.card_ui.pick(0)
-			if m.boss_t > 0.0 and frames < 60 * 16:
+			if m.boss_t > 0.0 and frames < int(60.0 * (m.BOSS_LEN + 4.0)):
 				return false
 			_check(m.boss_t <= 0.0, "patron anı bitmedi")
 			_check(not m.boss_fx.active, "yaratık gitmedi")

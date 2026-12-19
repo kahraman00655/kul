@@ -21,6 +21,23 @@ const NEW_AT := {
 	28: "icefall", 31: "orbs", 36: "vortex",
 }
 
+## Bölüm sürprizleri (1.87): bazı bölümlere tek bir özel kural gelir, bölüm farklı hissettirir.
+## Dünya başına en fazla bir tane; 1. dünyada, dünyanın ilk bölümünde, Bekçi bölümünde ve yeni biçim
+## tanıtan bölümlerde (NEW_AT) hiç yok.
+##   night     : gece, ekran kararır, kor tozları daha çok parlar, bölüm sonu Kor +%20
+##   tailwind  : arka rüzgâr, dünya %15 hızlı akar, odun biraz daha sık gelir
+##   emberrain : birkaç saniyede bir kısa kor tozu yağmuru, bölüm sonu Kor +%25
+##   golden    : altın odunlar daha çok ısıtır, bölüm sonu Kor x1.5
+const TWISTS := {
+	9: "golden",      # 2-3
+	16: "tailwind",   # 3-3
+	22: "night",      # 4-2
+	29: "emberrain",  # 5-2
+	37: "night",      # 6-3
+	44: "golden",     # 7-3
+}
+const TWIST_KOR := {"night": 0.2, "tailwind": 0.0, "emberrain": 0.25, "golden": 0.5}
+
 const WORLDS := [
 	{"intro": [
 		"Sen son kıvılcımsın. Sönmemek için yoldaki odunları yak. Güneş Ocağı çok uzakta, yola çık.",
@@ -29,7 +46,7 @@ const WORLDS := [
 		"Soğuk seni fark etti ve arkandan geliyor. Durma, ileri kaç!",
 		"Fenerler ve halkalar bir arada. Önce fenerleri yak, sonra halkalardan geç.",
 		"Ateş böcekleri seni kaya geçidine götürüyor. Işıklarını izle.",
-		"Ormanın bekçisi Kara Baykuş yolunu kesiyor. 12 saniye dayan.",
+		"Ormanın bekçisi Kara Baykuş yolunu kesiyor. 16 saniye dayan.",
 	], "outro": "Ormanı geçtin. Bir ağacın kabuğunda yanık bir iz gördün: senden önce de bir kıvılcım buradan geçmiş.",
 	# İlk 10 bölüm ayrı ayrı tasarlandı (her biri tek bir şey öğretir ya da sınar):
 	#   1-1 kontrol (engel yok)  1-2 enerji: fenerlerle ısın  1-3 ilk engel: kaya geçidi
@@ -44,7 +61,7 @@ const WORLDS := [
 		"Fırtına geliyor. Engeller sıklaşacak, dayan.",
 		"Rüzgâr kaya geçitlerinin arasında esiyor. Savrulmadan boşluğu bul.",
 		"Kor çiçekleri açmış, sıcak hava yükseliyor. Çiçeklere değ, yukarı süzül.",
-		"Bozkırın bekçisi Toz Hortumu yolu kapattı. 12 saniye dayan.",
+		"Bozkırın bekçisi Toz Hortumu yolu kapattı. 16 saniye dayan.",
 	], "outro": "Hanın duvarında küçük bir alev resmi vardı. Senden önceki kıvılcım burada da durmuş.",
 	#   2-1 yeni biyom: rüzgâr  2-2 gizli rota: sıcak hava seni tepedeki altın rotaya taşır
 	#   2-3 karışık: fener + geçit  2-4 zor: fırtına, hiç hasar alma  2-5 final: bekçi ve özel ödül
@@ -58,7 +75,7 @@ const WORLDS := [
 		"Kum fırtınası! Önünü zor görüyorsun, dikkatli ol.",
 		"Kumun içinde kor çiçekleri parlıyor, taş kapılar kayıyor.",
 		"Sıcak hava seni yukarı atıyor, zikzak geçitler bekliyor. Ritmi bul.",
-		"Çölün bekçisi Kum Solucanı uyandı. 12 saniye dayan.",
+		"Çölün bekçisi Kum Solucanı uyandı. 16 saniye dayan.",
 	], "outro": "Bir taşa oyulmuş resim buldun: bir kıvılcım büyük bir ocağa giriyor ve gökte güneş doğuyor.",
 	"segs": [["updraft", "rings"], ["moving"], ["rings", "moving"], ["zigzag", "blooms"], ["blooms", "moving"], ["updraft", "zigzag"], ["moving", "zigzag"]],
 	"len": [320, 350, 380, 400, 390, 390, 360]},
@@ -69,7 +86,7 @@ const WORLDS := [
 		"Yağmur yine bastırdı ve geçitler kayıyor. Kuru boşlukları kolla.",
 		"Sisin içinde ateş böcekleri yol gösteriyor. Yağmurdan önce ısın.",
 		"Güveler halkaların çevresinde dolaşıyor. Halkalardan geç, güvelerden kaç.",
-		"Bataklığın bekçisi Güve Kraliçesi ışığa aç. 12 saniye dayan.",
+		"Bataklığın bekçisi Güve Kraliçesi ışığa aç. 16 saniye dayan.",
 	], "outro": "Halkaların her biri sönmüş bir evin son sıcaklığıymış. Hepsi Güneş Ocağı'na doğru akıyor.",
 	"segs": [["rainband", "rings"], ["fireflies", "lanterns"], ["moths", "gates"], ["rainband", "moving"], ["fireflies", "rainband"], ["moths", "rings", "gates"], ["moths", "zigzag"]],
 	"len": [340, 360, 390, 420, 400, 410, 380]},
@@ -80,7 +97,7 @@ const WORLDS := [
 		"Soğuk yine arkanda, bu kez çok yakın. Durma!",
 		"Buz sarkıtları eski fenerlerin üstünde sallanıyor. Fenerleri yak, sarkıtlardan kaç.",
 		"Sıcak hava seni zirveye taşıyor ama buz düşüyor ve geçitler zikzak.",
-		"Dağın bekçisi Buz Devi zirvede bekliyor. 12 saniye dayan.",
+		"Dağın bekçisi Buz Devi zirvede bekliyor. 16 saniye dayan.",
 	], "outro": "Zirveye çıktın. Uzakta, dağların ardında kırmızı bir ışık var: Güneş Ocağı! Artık çok uzak değil.",
 	"segs": [["icefall", "rings"], ["zigzag", "updraft"], ["icefall", "moving"], ["chase", "orbs"], ["icefall", "lanterns"], ["updraft", "icefall", "zigzag"], ["icefall", "chase"]],
 	"len": [350, 380, 400, 430, 410, 420, 390]},
@@ -91,7 +108,7 @@ const WORLDS := [
 		"Yol daralıyor ve Soğuk arkanda. Durma!",
 		"Harabenin ortasında kül girdabı dönüyor. Halkalardan geç, girdaba kapılma.",
 		"Kor yumakları, kayan kapılar ve güveler. Harabenin en zor yolu.",
-		"Harabenin bekçisi Taş Bekçi tapınağın kapısında. 12 saniye dayan.",
+		"Harabenin bekçisi Taş Bekçi tapınağın kapısında. 16 saniye dayan.",
 	], "outro": "Tapınağın duvarında yüzlerce küçük alev çizilmiş. Her biri ayrı bir Uzun Gece. Hepsinin yolu aynı yerde bitiyor: Güneş Ocağı.",
 	"segs": [["lanterns", "icefall"], ["vortex", "moving"], ["orbs", "zigzag"], ["chase", "rainband", "icefall"], ["vortex", "rings"], ["orbs", "moving", "moths"], ["moving", "moths"]],
 	"len": [360, 390, 420, 440, 420, 430, 400]},
@@ -133,7 +150,12 @@ static func data(g: int) -> Dictionary:
 		"bonus": 100 if g == 13 else 0,  # 2-7: ikinci dünyanın finali, özel ödül
 		"final": g == COUNT - 1,
 		"new": NEW_AT.get(g, ""),
+		"twist": twist(g),
 	}
+
+
+static func twist(g: int) -> String:
+	return str(TWISTS.get(g, ""))
 
 
 ## Zorluk tabanı (metre karşılığı): dünyalar ve bölümler boyunca yavaşça artar

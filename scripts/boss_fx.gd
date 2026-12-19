@@ -1,5 +1,5 @@
 extends Node2D
-## Dünya patronları: patron anında (12 sn) sağ üstte o dünyanın yaratığı belirir ve saldırır.
+## Dünya patronları: patron anında (16 sn) sağ üstte o dünyanın yaratığı belirir ve saldırır.
 ## Her saldırı önce uyarı çizgisiyle gösterilir (adil olsun), sonra gelir. Çarparsa alev soğur.
 ## Hiç vurulmadan dayanırsan "Kusursuz patron" ödülü (main.gd verir).
 ## Saldırı türleri: dart (yatay mermi), column (yukarıdan ya da yerden dikey sütun), spread (yelpaze).
