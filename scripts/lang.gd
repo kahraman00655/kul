@@ -871,6 +871,8 @@ const EN := {
 	"Bölüm ilerlemesi: %%%d": "Level progress: %d%%",
 	"Bitişe çok az kaldı! Bir daha dene": "So close to the finish! Try again",
 	"Sonraki denemede yardım eli var": "Next try gets a helping hand",
+	"7. gün · BÜYÜK ÖDÜL": "Day 7 · BIG REWARD",
+	"Şafak alevi": "Dawn flame",
 }
 
 

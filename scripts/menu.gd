@@ -591,6 +591,10 @@ func _build_streak() -> void:
 		if today_tile:
 			st.border_color = EMBER
 			st.set_border_width_all(3)
+		elif d == 7 and not done:
+			st.bg_color = Color(1.0, 0.72, 0.3, 0.12)
+			st.border_color = Color(1.0, 0.8, 0.4, 0.55)
+			st.set_border_width_all(2)
 		tile.add_theme_stylebox_override("panel", st)
 		var v := VBoxContainer.new()
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -599,10 +603,17 @@ func _build_streak() -> void:
 		var k: int = ProgressScript.STREAK_KOR[i]
 		v.add_child(_label(tr("+%d Kor") % k, 21, EMBER if (done or today_tile) else Color(INK, 0.5), true))
 		if d == 7:
-			v.add_child(_label(tr("+ Şafak alevi"), 18, Color(1.0, 0.6, 0.7)))
+			# Büyük ödül: kalkan + ikinci şans, ilk seride Şafak alevi
+			tile.custom_minimum_size = Vector2(148 * 4 + 36, 150)
+			tile.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			(v.get_child(0) as Label).text = tr("7. gün · BÜYÜK ÖDÜL")
+			var extra := tr("Sıcaklık kalkanı") + " + " + tr("Sönmeme koruması")
+			if not progress.skins_owned.has(ProgressScript.STREAK_SKIN):
+				extra += " + " + tr("Şafak alevi")
+			v.add_child(_label(extra, 18, Color(1.0, 0.75, 0.5)))
 		elif done:
 			v.add_child(_label(tr("Alındı"), 18, Color(INK, 0.6)))
-		grid.add_child(tile)
+		(grid if d < 7 else _box).add_child(tile)
 	if pending > 0:
 		var b := _btn(tr("Bugünkü ödülü al"), _claim_streak, Vector2(0, 84))
 		b.add_theme_font_size_override("font_size", 30)

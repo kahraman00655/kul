@@ -869,4 +869,6 @@ const DICT := {
 	"Bölüm ilerlemesi: %%%d": "Kemajuan level: %d%%",
 	"Bitişe çok az kaldı! Bir daha dene": "Hampir sampai finis! Coba lagi",
 	"Sonraki denemede yardım eli var": "Percobaan berikutnya dapat bantuan",
+	"7. gün · BÜYÜK ÖDÜL": "Hari 7 · HADIAH BESAR",
+	"Şafak alevi": "Api fajar",
 }

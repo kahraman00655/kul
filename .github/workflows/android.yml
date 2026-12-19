@@ -95,6 +95,10 @@ jobs:
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/yardim_test.gd 2>&1 | tee yardim.log
           if grep -E "SCRIPT ERROR|Parse Error" yardim.log; then echo "Yardım testinde betik hatası"; exit 1; fi
           grep -q "YARDIM PASS" yardim.log || { echo "Yardım testi başarısız"; exit 1; }
+          # Ateş serisi testi: 7. gün büyük ödül, kaçırınca sıfırlanır
+          timeout 60 godot --headless -s res://tests/seri_test.gd 2>&1 | tee seri.log
+          if grep -E "SCRIPT ERROR|Parse Error" seri.log; then echo "Seri testinde betik hatası"; exit 1; fi
+          grep -q "SERI PASS" seri.log || { echo "Seri testi başarısız"; exit 1; }
           # İçerik testi: kor çiçeği ve kül girdabı (çarpışma, ödül, hasar, bağışıklık)
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/icerik_test.gd 2>&1 | tee icerik.log
           if grep -E "SCRIPT ERROR|Parse Error" icerik.log; then echo "İçerik testinde betik hatası"; exit 1; fi

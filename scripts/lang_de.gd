@@ -869,4 +869,6 @@ const DICT := {
 	"Bölüm ilerlemesi: %%%d": "Fortschritt: %d%%",
 	"Bitişe çok az kaldı! Bir daha dene": "Fast am Ziel! Versuch es nochmal",
 	"Sonraki denemede yardım eli var": "Beim nächsten Versuch hilft dir eine helfende Hand",
+	"7. gün · BÜYÜK ÖDÜL": "Tag 7 · GROSSE BELOHNUNG",
+	"Şafak alevi": "Morgenrot-Flamme",
 }

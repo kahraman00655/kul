@@ -115,7 +115,9 @@ const RANKS := [
 	{"m": 2400, "name": "Güneş Ocağı bekçisi", "kor": 300},
 ]
 ## 7 günlük giriş serisi: 7. gün yeni alev "Şafak"
-const STREAK_KOR := [20, 30, 40, 60, 80, 100, 150]
+## 7. gün ödülü önceki 6 günün toplamından (330) büyük: bir gün kaçırmanın bedeli hissedilsin
+const STREAK_KOR := [20, 30, 40, 60, 80, 100, 400]
+const STREAK_D7_POWERS := ["shield", "revive"]  # 7. günde birer tane
 const STREAK_SKIN := 6
 ## Dünya yıldızları: her dünyada 3 yıldız (a: geç, b: 10'lu seri, c: hasarsız geç)
 const STAR_WORLDS := 7
@@ -950,9 +952,13 @@ func claim_streak() -> String:
 	kor += k
 	kor_lifetime += k
 	var line := tr("+%d Kor") % k
-	if d == 7 and not skins_owned.has(STREAK_SKIN):
-		skins_owned.append(STREAK_SKIN)
-		line += "  ·  " + tr("Yeni alev: Şafak")
+	if d == 7:
+		for pid: String in STREAK_D7_POWERS:
+			inventory[pid] = int(inventory.get(pid, 0)) + 1
+			line += "  ·  " + tr(str(power_def(pid)["name"]))
+		if not skins_owned.has(STREAK_SKIN):
+			skins_owned.append(STREAK_SKIN)
+			line += "  ·  " + tr("Yeni alev: Şafak")
 	save()
 	return line
 
