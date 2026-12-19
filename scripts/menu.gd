@@ -102,7 +102,7 @@ func _ready() -> void:
 	add_child(_lang_btn)
 
 	_overlay = ColorRect.new()
-	_overlay.color = Color(0.02, 0.015, 0.02, 0.93)
+	_overlay.color = Color(0.03, 0.02, 0.025, 0.985)
 	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_overlay.visible = false
 	add_child(_overlay)
@@ -1161,7 +1161,7 @@ func _build_levels() -> void:
 		var head := _label("%d. %s   ·   %s" % [w + 1, wname, tr("Yıldız: %d / %d") % [ws, LevelsRef.PER_WORLD * 3]], 26, INK, true, HORIZONTAL_ALIGNMENT_LEFT)
 		v.add_child(head)
 		var grid := HBoxContainer.new()
-		grid.add_theme_constant_override("separation", 6)
+		grid.add_theme_constant_override("separation", 4)
 		v.add_child(grid)
 		for i in LevelsRef.PER_WORLD:
 			var g := w * LevelsRef.PER_WORLD + i
@@ -1172,8 +1172,12 @@ func _build_levels() -> void:
 			var txt := (top + "\n ") if open else top
 			var b := _btn(txt, func() -> void:
 				close()
-				level_pressed.emit(g), Vector2(80, 92))
-			b.add_theme_font_size_override("font_size", 20)
+				level_pressed.emit(g), Vector2(76, 92))
+			b.add_theme_font_size_override("font_size", 18)
+			b.clip_text = true
+			# Bekçi (dünya sonu) bölümü kırmızımsı yazıyla ayrılır
+			if i == LevelsRef.PER_WORLD - 1 and open:
+				b.add_theme_color_override("font_color", Color(1.0, 0.5, 0.4))
 			b.disabled = not open
 			# Yazının altında çizilmiş yıldızlar (açık bölümlerde)
 			if open:

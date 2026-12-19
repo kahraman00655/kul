@@ -2,6 +2,8 @@ extends Control
 ## Güneş parçası defteri: bölüm sayısı kadar (49) ışınlı bir güneş. Her ışın bir bölüm; o bölümde toplanan
 ## parça sayısı kadar parlar (0..3). Ortadaki disk toplam parçayla dolar.
 
+const LevelsRef := preload("res://scripts/levels.gd")
+
 var shards: Array = []     # bölüm başına bir eleman, 0..3
 var total := 0
 var _t := 0.0
@@ -39,8 +41,8 @@ func _draw() -> void:
 		if v > 0:
 			col = Color(1.0, 0.55 + 0.12 * v, 0.2 + 0.1 * v, 0.6 + 0.13 * v)
 		draw_colored_polygon(PackedVector2Array([base + side * w, tip, base - side * w]), col)
-		# Dünya ayracı: her 5 ışında ince boşluk çizgisi
-		if i % 5 == 0:
+		# Dünya ayracı: her dünyanın ilk ışınında ince boşluk çizgisi
+		if i % LevelsRef.PER_WORLD == 0:
 			draw_line(c + d * (core + 2.0), c + d * (core + 12.0), Color(0, 0, 0, 0.5), 2.0)
 	# Disk: altından sıcak renge
 	draw_circle(c, core, Color(0.18, 0.12, 0.12))

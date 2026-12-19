@@ -1136,7 +1136,7 @@ func level_chest(g: int, stars: int, first: bool) -> Dictionary:
 		lines.append(tr(power_def(id)["name"]))
 		extra.append(tr(power_def(id)["name"]))
 	save()
-	return {"text": "  ·  ".join(lines), "rare": rare, "kor": k + (150 if first and (g + 1) % 5 == 0 and not rare else 0), "extra": extra}
+	return {"text": "  ·  ".join(lines), "rare": rare, "kor": k + (150 if first and (g + 1) % LevelsScript.PER_WORLD == 0 and not rare else 0), "extra": extra}
 
 
 # ------------------------------------------------------------ Yılbaşı etkinliği

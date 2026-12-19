@@ -156,8 +156,6 @@ static func goal3(g: int) -> Dictionary:
 		return {"kind": "collect", "n": 26 + w * 6}
 	if i == 3:
 		return {"kind": "flow", "n": 12 + w * 2}
-	if i == 2 and w >= 3:
-		return {"kind": "nohit", "n": 0}
 	return {"kind": "hits", "n": 1}
 
 

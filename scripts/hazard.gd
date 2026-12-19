@@ -113,7 +113,7 @@ func _process(delta: float) -> void:
 	elif kind == Kind.MOTH and not used:
 		# Kaydırmadan biraz daha hızlı gelir, yavaşça alevin yüksekliğine döner
 		position.x -= 90.0 * delta
-		position.y += clampf(target_y - position.y, -1.0, 1.0) * 150.0 * delta + sin(_t * 7.0) * 40.0 * delta
+		position.y += clampf(target_y - position.y, -1.0, 1.0) * 110.0 * delta + sin(_t * 7.0) * 40.0 * delta
 	queue_redraw()
 
 

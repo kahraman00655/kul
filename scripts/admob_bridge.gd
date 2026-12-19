@@ -29,6 +29,7 @@ var _earned := false
 var _retry := {}  # placement -> yeniden deneme zamanı (ms, Time.get_ticks_msec)
 var _fails := {}  # placement -> art arda yükleme hatası (geri çekilme için)
 var _loaded_at := {}  # placement -> yüklenme zamanı (ms); reklamlar ~1 saatte bayatlar
+var _form_shown := false  # onay formu oturumda bir kez (yeniden denemede oyun ortasında açılmasın)
 var _showing := false  # tam ekran reklam açıkken ikinci gösterim engellenir
 var _consent_retry_ms := -1
 
@@ -64,7 +65,8 @@ func _on_consent_updated() -> void:
 
 func _on_form_loaded(form: ConsentForm) -> void:
 	var st := UserMessagingPlatform.consent_information.get_consent_status()
-	if st == ConsentInformation.ConsentStatus.REQUIRED:
+	if st == ConsentInformation.ConsentStatus.REQUIRED and not _form_shown:
+		_form_shown = true
 		form.show(func(_e: FormError) -> void: _init_ads())
 	else:
 		_init_ads()

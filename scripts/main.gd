@@ -133,7 +133,7 @@ const GROUND_IFRAME := 0.7        # sekmeden sonra zemin bedeli alınmayan süre
 const TEMP_START := 100.0
 const START_TEMP_RATIO := 0.7     # tur, en yüksek sıcaklığın %60'ıyla başlar
 const DECAY_BASE := 5.0           # saniyede sıcaklık kaybı (başta)
-const DECAY_RANGE := 3.6          # zorluk eğrisi sonunda eklenen kayıp (Güneş Ocağı sonu 8.6)
+const DECAY_RANGE := 3.0          # zorluk eğrisi sonunda eklenen kayıp (Güneş Ocağı sonu 8.6)
 ## Tek zorluk eğrisi: D = (mesafe / 2400) ^ DIFF_POW, 7 dünyaya yayılır
 const DIFF_POW := 1.4
 const BREATHER_M := 40.0          # her yeni dünyanın ilk 40 m'si biraz rahat
@@ -219,7 +219,7 @@ const SPLIT_START_M := 150.0
 const LEDGE_HIT := 10.0
 const CHASE_START_M := 250.0
 const CHASE_LEN := 7.5
-const CHASE_COLD := 11.0
+const CHASE_COLD := 9.0
 const CHASE_WARN := 2.5
 ## Atılma: sağa kaydırınca kısa, hızlı hamle; ısı harcar, kısa süre engellerden etkilenmez
 var _press_pos := Vector2.ZERO
@@ -238,7 +238,7 @@ var beacon_timer := 8.0
 var light_chain := 0
 var light_chain_t := 0.0
 const BEACON_START_M := 40.0
-const LIGHT_HEAT := 5.0
+const LIGHT_HEAT := 8.0
 const LIGHT_SCORE := 12
 var next_camp_m := CAMP_FIRST_M
 var camp_announced := false
@@ -1630,7 +1630,7 @@ func _finalize_run() -> void:
 	if level_mode and death_cause != "finale" and ProgressScript.heart_costs(level_g) and not autoplay:
 		progress.use_heart()
 	# Yakın kayıp: bölümün yüzde kaçı geçildi, en iyisi neydi (sonuç ekranında gösterilir)
-	if level_mode and death_cause != "finale":
+	if level_mode and death_cause != "finale" and death_cause != "quit":
 		last_pct = clampi(int((meters - start_m) / maxf(level_len, 1.0) * 100.0), 0, 99)
 		last_pct_prev = progress.record_level_fail(level_g, last_pct)
 	else:
@@ -2254,7 +2254,7 @@ func _update_heart_row() -> void:
 		heart_row = HeartRowScript.new()
 		heart_row.size = Vector2(view.x, 44.0)
 		ui_layer.add_child(heart_row)
-	heart_row.position = Vector2(0.0, view.y - 400.0)
+	heart_row.position = Vector2(0.0, view.y - 478.0)
 	var on := state == State.READY and not launching and not menu.is_open() and progress.level_unlocked(ProgressScript.HEART_FREE_LEVELS) and not (hearts_box != null and hearts_box.visible)
 	heart_row.visible = on
 	if on:
@@ -3119,7 +3119,7 @@ func _update_play(delta: float) -> void:
 				in_rain = true
 				if last_hit_t > 1.0:
 					# Bir yağmur bandı yıldız hedefinde tek hasar sayılır
-					_hurt("rain", not h.has_meta("hurt"))
+					_hurt("rain", false)
 					h.set_meta("hurt", true)
 			HazardScript.Kind.LEDGE:
 				# Dikenli dala çarpınca geri seker
@@ -3198,7 +3198,7 @@ func _update_play(delta: float) -> void:
 				temp -= MOTH_HIT * _cold_mult()
 				world_hit = true
 				_hurt("moth")
-				vel.y += 260.0
+				vel.y += 170.0
 				shake = 0.35
 				juice.flash(Color(0.8, 0.65, 0.5), 0.2, 0.2)
 				_hitstop(0.05)
@@ -3596,14 +3596,19 @@ func _scroll(delta: float, spd: float) -> void:
 
 ## Ekrandaki etkileşimli nesne sayısı (odun, engel, fener, güçlendirici, kor yumağı).
 ## Ekran boğulmasın diye yeni nesneler bu sayıya bakarak bekler.
-func _screen_busy() -> int:
+func _screen_busy(for_wood := false) -> int:
 	var n := 0
 	for w in woods:
 		if w.position.x < view.x + 40.0:
 			n += 1
 	for h in hazards:
 		if h.position.x < view.x + 40.0 and h.kind != HazardScript.Kind.RAIN and h.kind != HazardScript.Kind.WIND and h.kind != HazardScript.Kind.THERMAL:
+			# 1.86: odun sayımında uçan engeller (güve/sarkıt) yakıtı aç bırakmasın
+			if for_wood and (h.kind == HazardScript.Kind.MOTH or h.kind == HazardScript.Kind.ICICLE):
+				continue
 			n += 1
+	if for_wood:
+		return n + powerups.size()
 	for b in beacons:
 		if is_instance_valid(b) and b.position.x < view.x + 40.0 and b.position.x > 0.0:
 			n += 1
@@ -3624,10 +3629,12 @@ func _spawn(delta: float) -> void:
 	for w in woods:
 		if w.position.x > 0.0:
 			wood_on += 1
-	if wood_on >= 2 or _screen_busy() >= 3:
+	if wood_on >= 2 or _screen_busy(true) >= 3:
 		spawn_timer = 0.4
 		return
-	spawn_timer = randf_range(1.85, 3.1) * (1.0 + 0.15 * _diff()) * biome_rules.wood_interval_mult()
+	# 1.86: macerada ileri dünyalarda odun seyrelmesin, biraz sıklaşsın (ısı kaybı arttıkça)
+	var wd := (1.0 - 0.2 * _diff()) if level_mode else (1.0 + 0.15 * _diff())
+	spawn_timer = randf_range(1.85, 3.1) * wd * biome_rules.wood_interval_mult()
 	if biome_rules.take_fireflies() and boss_t <= 0.0:
 		_spawn_firefly_path()
 		spawn_timer += 1.5
@@ -5171,6 +5178,10 @@ func _advance_level() -> void:
 	_enter_ready()
 	if nx >= Levels.COUNT:
 		return
+	# Kalp yoksa bir sonraki bölüme zorla girmesin, kalp kutusu açılsın
+	if _hearts_block(nx):
+		_show_hearts_box(nx)
+		return
 	pending_level = nx
 	_start()
 
@@ -5290,6 +5301,9 @@ func _spawn_new_segment() -> float:
 			var amp := lerpf(110.0, 150.0, d)
 			var gy := mid - amp if seg_flip else mid + amp
 			segments.add_pillar(view.x + 80.0, gy, gap)
+			# 1.86: zikzakta ısı tükenmesin, boşluğun ortasında yarı yarıya odun
+			if randf() < 0.5:
+				_add_wood(view.x + 80.0 + 40.0, gy, _pick_fuel(view.x + 200.0))
 			return (520.0 + spd * 0.4) / spd
 		"rainband":
 			var h := _seg_hazard()
@@ -5302,7 +5316,7 @@ func _spawn_new_segment() -> float:
 			h.position.x = view.x + 60.0
 			h.setup_moth(randf_range(300.0, ground_y - 180.0))
 			h.target_y = fire.position.y
-			return lerpf(1.5, 1.1, d)
+			return lerpf(1.9, 1.5, d)
 		"icefall":
 			var h := _seg_hazard()
 			h.position.x = fire_home_x + spd * (HazardScript.ICICLE_WARN + 0.35) * randf_range(0.7, 1.3) + randf_range(-60.0, 60.0)
