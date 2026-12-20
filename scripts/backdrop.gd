@@ -65,7 +65,7 @@ const THEMES := [
 		"layers": [Color(0.26, 0.06, 0.05), Color(0.173, 0.036, 0.0288), Color(0.052, 0.0096, 0.0096)],
 		"fog": Color(1.0, 0.35, 0.1, 0.06), "ground": Color(0.06, 0.012, 0.01),
 		"moon": Color(1.0, 0.42, 0.22), "stars": 0.15, "shape": "ashland", "ambient": "embers",
-		"hazards": [0.3, 0.3, 0.4], "decay": 1.1, "dark": 0.22, "freq": 0.55,
+		"hazards": [0.3, 0.3, 0.4], "decay": 1.05, "dark": 0.22, "freq": 0.55,
 	},
 ]
 const FINAL_THEME := 6

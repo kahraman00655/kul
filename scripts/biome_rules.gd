@@ -19,7 +19,7 @@ const RULES := {
 	"Harabe": "Dünya kuralı: taşlar düşüyor",
 	"Güneş Ocağı": "Dünya kuralı: nadir yakıtlar bol",
 }
-const SNOW_DECAY := 1.12          # Karlı Dağ soğuma çarpanı
+const SNOW_DECAY := 1.05          # Karlı Dağ soğuma çarpanı
 const HEATWAVE_DECAY := 0.3       # Çöl: dalga sırasında soğuma çarpanı
 const HEATWAVE_LEN := 4.0
 const STEPPE_GUST := 0.6          # Bozkır: esinti aralığı çarpanı

@@ -111,6 +111,18 @@ jobs:
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/derece_test.gd 2>&1 | tee derece.log
           if grep -E "SCRIPT ERROR|Parse Error" derece.log; then echo "Derece testinde betik hatası"; exit 1; fi
           grep -q "DERECE PASS" derece.log || { echo "Derece testi başarısız"; exit 1; }
+          # Uzun bölüm testi: uzunluklar, olay sayısı, yarı yol kaydı
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/uzun_test.gd 2>&1 | tee uzun.log
+          if grep -E "SCRIPT ERROR|Parse Error" uzun.log; then echo "uzun testinde betik hatası"; exit 1; fi
+          grep -q "UZUN PASS" uzun.log || { echo "uzun testi başarısız"; exit 1; }
+          # Engel testi: su fıskiyesi, sallanan gülle, yel değirmeni
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/engel_test.gd 2>&1 | tee engel.log
+          if grep -E "SCRIPT ERROR|Parse Error" engel.log; then echo "engel testinde betik hatası"; exit 1; fi
+          grep -q "ENGEL PASS" engel.log || { echo "engel testi başarısız"; exit 1; }
+          # Yakıt testi: yağ testisi, saman demeti, çakmaktaşı
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/yakit_test.gd 2>&1 | tee yakit.log
+          if grep -E "SCRIPT ERROR|Parse Error" yakit.log; then echo "yakit testinde betik hatası"; exit 1; fi
+          grep -q "YAKIT PASS" yakit.log || { echo "yakit testi başarısız"; exit 1; }
           # İçerik testi: kor çiçeği ve kül girdabı (çarpışma, ödül, hasar, bağışıklık)
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/icerik_test.gd 2>&1 | tee icerik.log
           if grep -E "SCRIPT ERROR|Parse Error" icerik.log; then echo "İçerik testinde betik hatası"; exit 1; fi

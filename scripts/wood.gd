@@ -2,7 +2,7 @@ extends Node2D
 ## Toplanabilir yakıt: normal odun, kuru odun, ıslak odun, kömür, reçine.
 ## Karanlıkta görülsün diye her birinin etrafında hafif bir parıltı ve kenar çizgisi var.
 
-enum Fuel { NORMAL, DRY, WET, COAL, RESIN, FIREFLY, CONE, LEAF, METEOR, CHEST }
+enum Fuel { NORMAL, DRY, WET, COAL, RESIN, FIREFLY, CONE, LEAF, METEOR, CHEST, OIL, STRAW, FLINT }
 
 ## Isı (°) ve puan değerleri
 const INFO := {
@@ -17,6 +17,12 @@ const INFO := {
 	# Rastgele olaylar (random_events.gd): gökten düşen meteor yakıtı ve gizemli sandık
 	Fuel.METEOR: {"heat": 32.0, "score": 30, "name": "Meteor yakıtı", "glow": Color(0.55, 0.85, 1.0)},
 	Fuel.CHEST: {"heat": 8.0, "score": 30, "name": "Gizemli sandık", "glow": Color(1.0, 0.85, 0.3)},
+	# 1.88 yeni yakıtlar (main.gd: _pick_fuel, _new_fuel_pickup):
+	# yağ testisi az ısıtır ama 5 sn sonraki yakıtları güçlendirir; saman dizisinin hepsi alınırsa bonus;
+	# çakmaktaşı iki vuruş ister (ilk vuruşta çatlar ve ileri sıçrar), ikinci vuruşta büyük ısı
+	Fuel.OIL: {"heat": 8.0, "score": 15, "name": "Yağ testisi", "glow": Color(1.0, 0.78, 0.2)},
+	Fuel.STRAW: {"heat": 5.0, "score": 6, "name": "Saman demeti", "glow": Color(1.0, 0.88, 0.45)},
+	Fuel.FLINT: {"heat": 30.0, "score": 40, "name": "Çakmaktaşı", "glow": Color(0.75, 0.85, 1.0)},
 }
 
 var fuel: Fuel = Fuel.NORMAL
@@ -41,13 +47,19 @@ var _phase := 0.0
 
 
 var _rot0 := 0.0
+## Çakmaktaşı: kaç kez vuruldu, yeniden vurulabilmesi için bekleme, vuruşla gelen sıçrama
+var hits := 0
+var hit_cd := 0.0
+var kick := Vector2.ZERO
 
 
 func setup(kind: Fuel, y: float) -> void:
 	fuel = kind
 	_base_y = y
 	position.y = y
-	rotation = randf_range(-0.6, 0.6) if kind != Fuel.RESIN else 0.0
+	rotation = randf_range(-0.6, 0.6) if kind != Fuel.RESIN and kind != Fuel.OIL else 0.0
+	if kind == Fuel.STRAW:
+		rotation = randf_range(-0.35, 0.35)
 	_rot0 = rotation
 	_bob_phase = randf() * TAU
 
@@ -78,6 +90,8 @@ func pull_toward(target: Vector2, amount: float) -> void:
 func _ready() -> void:
 	# Küçük ekranlarda da kolay seçilsin
 	scale = Vector2(1.15, 1.15)
+	if fuel == Fuel.OIL or fuel == Fuel.FLINT:
+		scale = Vector2(1.35, 1.35)   # küçük gövdeli yeni yakıtlar uzaktan seçilsin
 	match fuel:
 		Fuel.FIREFLY:
 			motion = "orbit"
@@ -92,9 +106,25 @@ func _ready() -> void:
 	_phase = randf() * TAU
 
 
+## Çakmaktaşı ilk vuruşta çatlar ve ileri-yukarı sıçrar (ikinci vuruş için geri gelir)
+func crack() -> void:
+	hits = 1
+	hit_cd = 0.45
+	kick = Vector2(720.0, -230.0 if _base_y > 420.0 else 160.0)
+	rotation = 0.0
+	_rot0 = 0.0
+
+
 func _process(delta: float) -> void:
 	_bob_phase += delta * 2.2
 	_t += delta
+	hit_cd = maxf(0.0, hit_cd - delta)
+	if kick != Vector2.ZERO:
+		position.x += kick.x * delta
+		_base_y = clampf(_base_y + kick.y * delta, 200.0, ground_y - 80.0)
+		kick *= exp(-4.0 * delta)
+		if kick.length() < 8.0:
+			kick = Vector2.ZERO
 	match motion:
 		"orbit":
 			var o := Vector2(cos(_t * 2.2 + _phase) * 46.0, sin(_t * 2.2 + _phase) * 30.0)
@@ -120,7 +150,7 @@ func _process(delta: float) -> void:
 			position.x += sin(_t * 3.0 + _phase) * 70.0 * delta - 25.0 * delta
 			rotation = sin(_t * 3.0 + _phase) * 0.6
 	position.y = _base_y + sin(_bob_phase) * 6.0
-	if motion == "" and fuel != Fuel.RESIN:
+	if motion == "" and fuel != Fuel.RESIN and fuel != Fuel.OIL:
 		# Havada hafifçe salınır (canlı dursun)
 		rotation = _rot0 + sin(_bob_phase * 0.8) * 0.12
 	queue_redraw()
@@ -165,6 +195,12 @@ func _draw() -> void:
 			_draw_meteor(pulse)
 		Fuel.CHEST:
 			_draw_chest(pulse)
+		Fuel.OIL:
+			_draw_oil(pulse)
+		Fuel.STRAW:
+			_draw_straw()
+		Fuel.FLINT:
+			_draw_flint(pulse)
 		_:
 			_draw_log()
 	if gift:
@@ -353,4 +389,114 @@ func _draw_chest(pulse: float) -> void:
 	draw_rect(Rect2(-5, -10, 10, 10), gold)
 	var q := Color(1.0, 0.95, 0.6, 0.6 + 0.4 * pulse)
 	draw_string(ThemeDB.fallback_font, Vector2(-6, -26), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, q)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Yağ testisi: pişmiş topraktan şişkin küp (silindir gölgesi), bez tıpa, ağzından sızan parlak yağ
+func _draw_oil(pulse: float) -> void:
+	var clay := Color(0.72, 0.38, 0.2)
+	var hi := clay.lightened(0.35)
+	var lo := clay.darkened(0.5)
+	var ink := Color(0.12, 0.06, 0.03, 0.9)
+	# Gövde: sol üstten ışık alan şişkin küp (soldan sağa ton geçişi = hacim)
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	for i in 20:
+		var a := TAU * i / 20.0
+		var p := Vector2(cos(a) * 19.0, 4.0 + sin(a) * 17.0)
+		pts.append(p)
+		var lit := clampf(0.5 - (p.x * 0.6 + p.y * 0.4) / 30.0, 0.0, 1.0)
+		cols.append(lo.lerp(hi, lit))
+	draw_polygon(pts, cols)
+	var ol := pts.duplicate()
+	ol.append(pts[0])
+	draw_polyline(ol, ink, 2.0, true)
+	# Boyun ve ağız
+	draw_colored_polygon(PackedVector2Array([Vector2(-8, -16), Vector2(8, -16), Vector2(6, -10), Vector2(-6, -10)]), clay.darkened(0.15))
+	draw_set_transform(Vector2(0, -17), 0.0, Vector2(1.0, 0.38))
+	draw_circle(Vector2.ZERO, 10.0, clay.lightened(0.1))
+	draw_arc(Vector2.ZERO, 10.0, 0.0, TAU, 20, ink, 3.0, true)
+	draw_circle(Vector2.ZERO, 6.0, Color(0.15, 0.08, 0.03))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# Kulp
+	draw_arc(Vector2(17, -4), 7.0, -PI * 0.6, PI * 0.6, 10, clay.darkened(0.25), 3.5, true)
+	# Gövde süsü: iki koyu bant ve dalga deseni
+	draw_arc(Vector2(0, 4), 18.0, PI * 1.12, PI * 1.88, 14, Color(lo, 0.9), 2.0, true)
+	var wave := PackedVector2Array()
+	for k in 9:
+		wave.append(Vector2(-14.0 + k * 3.5, 9.0 + sin(k * 1.6) * 2.0))
+	draw_polyline(wave, Color(0.98, 0.85, 0.55, 0.8), 1.5, true)
+	# Parlak yansıma
+	draw_arc(Vector2(-4, 2), 12.0, PI * 1.05, PI * 1.4, 8, Color(1, 1, 1, 0.45), 2.5, true)
+	# Bez tıpa ve ağızdan sızan yağ (nabız gibi parlar)
+	draw_circle(Vector2(0, -21), 5.0, Color(0.9, 0.82, 0.62))
+	draw_circle(Vector2(-1.5, -22.5), 2.0, Color(1, 0.97, 0.85))
+	var oil := Color(1.0, 0.75 + 0.15 * pulse, 0.2, 0.95)
+	draw_line(Vector2(-7, -15), Vector2(-11, -4), Color(oil, 0.4), 5.0, true)
+	draw_line(Vector2(-7, -15), Vector2(-11, -4), oil, 2.5, true)
+	var drop := fposmod(_t * 0.8, 1.0)
+	draw_circle(Vector2(-11, -2 + drop * 10.0), 2.6 * (1.0 - drop * 0.5), Color(oil, 1.0 - drop))
+
+
+## Saman demeti: bağlanmış altın sap destesi; her sap gölgeli çizgi, ortada kırmızı bağ
+func _draw_straw() -> void:
+	var gold := Color(0.98, 0.82, 0.4)
+	var dark := Color(0.7, 0.5, 0.18)
+	var ink := Color(0.25, 0.15, 0.05, 0.85)
+	# Arka saplar koyu, öndekiler açık (deste derinliği)
+	for i in 7:
+		var k := float(i) / 6.0
+		var y := -8.0 + i * 2.7
+		var spread := (k - 0.5) * 14.0
+		var c := dark.lerp(gold, 1.0 - absf(k - 0.45) * 1.4)
+		draw_line(Vector2(-24, y + spread * 0.55), Vector2(0, y), ink, 4.5, true)
+		draw_line(Vector2(0, y), Vector2(24, y + spread * 0.55), ink, 4.5, true)
+		draw_line(Vector2(-24, y + spread * 0.55), Vector2(0, y), c, 2.6, true)
+		draw_line(Vector2(0, y), Vector2(24, y + spread * 0.55), c, 2.6, true)
+	# Uçlarda başak taneleri
+	for s in [-1.0, 1.0]:
+		for j in 3:
+			draw_circle(Vector2(s * 25.0, -6.0 + j * 6.0), 2.2, gold.lightened(0.2))
+	# Bağ: silindir gibi gölgeli kırmızı ip
+	draw_rect(Rect2(-4, -11, 8, 24), Color(0.75, 0.18, 0.12))
+	draw_rect(Rect2(-4, -11, 3, 24), Color(0.92, 0.35, 0.25))
+	draw_rect(Rect2(-4, -11, 8, 24), ink, false, 1.5)
+	draw_line(Vector2(-20, -6), Vector2(-6, -7), Color(1, 1, 1, 0.35), 1.5, true)
+
+
+## Çakmaktaşı: mavi-gri kesik taş, açık renkli yontuk kenarlar; çatlayınca içten turuncu yanar
+func _draw_flint(pulse: float) -> void:
+	draw_set_transform(Vector2.ZERO, -rotation, Vector2.ONE)
+	var pts := PackedVector2Array([Vector2(-20, -4), Vector2(-10, -17), Vector2(6, -19), Vector2(20, -8), Vector2(19, 9), Vector2(5, 18), Vector2(-14, 14)])
+	var c := Vector2(-1, -2)
+	var tones := [0.78, 0.7, 0.58, 0.42, 0.34, 0.4, 0.55]
+	for k in pts.size():
+		var t: float = tones[k]
+		draw_colored_polygon(PackedVector2Array([c, pts[k], pts[(k + 1) % pts.size()]]), Color(t * 0.82, t * 0.9, t))
+	var ol := pts.duplicate()
+	ol.append(pts[0])
+	draw_polyline(ol, Color(0.08, 0.09, 0.13, 0.95), 2.0, true)
+	# Kırık yüzeylerde çakmaktaşına özgü midye kabuğu halkaları
+	draw_arc(Vector2(8, 6), 7.0, PI * 0.9, PI * 1.6, 8, Color(1, 1, 1, 0.22), 1.5, true)
+	draw_arc(Vector2(8, 6), 11.0, PI * 0.95, PI * 1.55, 8, Color(1, 1, 1, 0.15), 1.5, true)
+	# Yontuk kenar parıltısı
+	draw_line(Vector2(-18, -5), Vector2(-9, -15), Color(1, 1, 1, 0.55), 2.0, true)
+	draw_line(Vector2(-9, -15), Vector2(5, -17), Color(0.9, 0.95, 1.0, 0.4), 2.0, true)
+	if hits > 0:
+		# Çatlak: içten yanan turuncu çizgi ve fışkıran kıvılcımlar
+		var hot := Color(1.0, 0.55 + pulse * 0.35, 0.15, 1.0)
+		var cr := PackedVector2Array([Vector2(-12, -10), Vector2(-3, -2), Vector2(2, 6), Vector2(12, 4)])
+		draw_polyline(cr, Color(hot, 0.35), 7.0, true)
+		draw_polyline(cr, hot, 2.5, true)
+		draw_line(Vector2(-3, -2), Vector2(6, -12), hot, 2.0, true)
+		for k in 4:
+			var tk := fposmod(_t * 1.6 + k * 0.25, 1.0)
+			var a := -PI * 0.5 + (k - 1.5) * 0.5
+			draw_circle(Vector2(cos(a), sin(a)) * (14.0 + tk * 26.0), 2.4 * (1.0 - tk), Color(1.0, 0.8, 0.3, 1.0 - tk))
+	else:
+		# Ara sıra kendiliğinden çakan küçük kıvılcım: "vur beni"
+		var f := fmod(_t * 0.9, 1.6)
+		if f < 0.18:
+			var k2 := sin(f / 0.18 * PI)
+			draw_circle(Vector2(14, -12), 4.0 * k2, Color(1.0, 0.95, 0.7, k2))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

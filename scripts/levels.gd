@@ -3,6 +3,8 @@ extends RefCounted
 ## açılış hikâye satırı var. Her dünyanın 7. bölümü Bekçi (patron) bölümüdür.
 ## Bölüm türleri: rings (ocak halkaları), gates (dar geçit), storm (fırtına), chase (Soğuk kovalar),
 ## lanterns (fener yakma). "boss" bayrağı bölümün ortasında dünyanın Bekçisini getirir.
+## 1.88: bölümler uzadı (1. dünya ~40-60 sn, sonrakiler ~60-85 sn) ve akışlar 3-6 olaya çıktı; olaylar
+## arasında sakin nefes payı korunur (main._update_level_pace). Bölümün yarısında kayıt alınır (main._check_halfway).
 
 const PER_WORLD := 7
 const COUNT := 49
@@ -19,6 +21,27 @@ const NEW_AT := {
 	15: "moving", 17: "zigzag",
 	21: "rainband", 23: "moths",
 	28: "icefall", 31: "orbs", 36: "vortex",
+	# 1.88 yeni engeller (EXTRA_SEGS ile bölüm akışına eklenir)
+	11: "mill", 24: "geyser", 32: "pendulum",
+}
+
+## 1.88: yeni engel bölümleri. Bölümün kendi akışının ("segs") sonuna eklenir; ayrı tutuldu ki
+## bölüm uzunlukları ve akışlar ayrıca ayarlanabilsin.
+##   mill     yel değirmeni (Bozkır'da tanıtılır)    geyser   su fıskiyesi (Bataklık'ta)
+##   pendulum sallanan gülle (Karlı Dağ'da; Harabe'de taş)
+const EXTRA_SEGS := {
+	11: ["mill"],       # 2-5 rüzgâr ve geçitler + değirmen (YENİ)
+	18: ["mill"],       # 3-5
+	39: ["mill"],       # 6-5
+	43: ["mill"],       # 7-2
+	24: ["geyser"],     # 4-4 (YENİ)
+	26: ["geyser"],     # 4-6
+	30: ["geyser"],     # 5-3 sıcak su kaynakları
+	44: ["geyser"],     # 7-3
+	32: ["pendulum"],   # 5-5 (YENİ)
+	33: ["pendulum"],   # 5-6
+	37: ["pendulum"],   # 6-3 taş gülle
+	45: ["pendulum"],   # 7-4
 }
 
 ## Bölüm sürprizleri (1.87): bazı bölümlere tek bir özel kural gelir, bölüm farklı hissettirir.
@@ -51,9 +74,9 @@ const WORLDS := [
 	# İlk 10 bölüm ayrı ayrı tasarlandı (her biri tek bir şey öğretir ya da sınar):
 	#   1-1 kontrol (engel yok)  1-2 enerji: fenerlerle ısın  1-3 ilk engel: kaya geçidi
 	#   1-4 hareketli tehlike: Soğuk kovalıyor  1-5 ustalık + bekçi
-	"segs": [["rings"], ["lanterns"], ["gates", "rings"], ["fireflies", "chase"], ["lanterns", "rings"], ["fireflies", "gates"], ["fireflies", "gates"]],
-	"len": [210, 270, 310, 340, 300, 330, 340],
-	"goal3": [{"kind": "hits", "n": 1}, {"kind": "collect", "n": 24}, {"kind": "hits", "n": 1}, {"kind": "flow", "n": 10}, {"kind": "collect", "n": 26}, {"kind": "hits", "n": 1}, {"kind": "hits", "n": 1}]},
+	"segs": [["rings", "rings"], ["lanterns", "rings", "lanterns"], ["gates", "rings", "gates"], ["fireflies", "chase", "rings"], ["lanterns", "rings", "gates"], ["fireflies", "gates", "lanterns"], ["fireflies", "gates"]],
+	"len": [300, 400, 440, 480, 440, 470, 500],
+	"goal3": [{"kind": "hits", "n": 1}, {"kind": "collect", "n": 32}, {"kind": "hits", "n": 1}, {"kind": "flow", "n": 10}, {"kind": "collect", "n": 35}, {"kind": "hits", "n": 1}, {"kind": "hits", "n": 1}]},
 	{"intro": [
 		"Orman bitti, açık bozkır başladı. Rüzgâr seni savurur, dikkat et.",
 		"Yerden yükselen sıcak hava seni yukarı taşır. İçinden geçip ısın.",
@@ -65,9 +88,9 @@ const WORLDS := [
 	], "outro": "Hanın duvarında küçük bir alev resmi vardı. Senden önceki kıvılcım burada da durmuş.",
 	#   2-1 yeni biyom: rüzgâr  2-2 gizli rota: sıcak hava seni tepedeki altın rotaya taşır
 	#   2-3 karışık: fener + geçit  2-4 zor: fırtına, hiç hasar alma  2-5 final: bekçi ve özel ödül
-	"segs": [["wind", "rings"], ["updraft"], ["lanterns", "gates"], ["blooms", "wind"], ["wind", "gates"], ["blooms", "updraft", "rings"], ["updraft", "gates"]],
-	"len": [310, 340, 360, 390, 370, 380, 360],
-	"goal3": [{"kind": "hits", "n": 1}, {"kind": "collect", "n": 32}, {"kind": "flow", "n": 12}, {"kind": "nohit", "n": 0}, {"kind": "flow", "n": 12}, {"kind": "collect", "n": 34}, {"kind": "hits", "n": 1}]},
+	"segs": [["wind", "rings", "gates"], ["updraft", "lanterns", "updraft"], ["lanterns", "gates", "wind", "rings"], ["blooms", "wind", "gates", "blooms"], ["wind", "gates", "updraft", "gates"], ["blooms", "updraft", "rings", "wind"], ["updraft", "gates", "wind"]],
+	"len": [520, 560, 580, 620, 600, 610, 600],
+	"goal3": [{"kind": "hits", "n": 1}, {"kind": "collect", "n": 50}, {"kind": "flow", "n": 12}, {"kind": "nohit", "n": 0}, {"kind": "flow", "n": 12}, {"kind": "collect", "n": 55}, {"kind": "hits", "n": 1}]},
 	{"intro": [
 		"Çöle girdin. Burada odun az, bulduğun her parçayı yak.",
 		"Kum taşından sütunlar yükseliyor. Aralarındaki parlayan boşluktan geç; aşağı hızlı kaydırırsan dalarsın.",
@@ -77,8 +100,8 @@ const WORLDS := [
 		"Sıcak hava seni yukarı atıyor, zikzak geçitler bekliyor. Ritmi bul.",
 		"Çölün bekçisi Kum Solucanı uyandı. 16 saniye dayan.",
 	], "outro": "Bir taşa oyulmuş resim buldun: bir kıvılcım büyük bir ocağa giriyor ve gökte güneş doğuyor.",
-	"segs": [["updraft", "rings"], ["moving"], ["rings", "moving"], ["zigzag", "blooms"], ["blooms", "moving"], ["updraft", "zigzag"], ["moving", "zigzag"]],
-	"len": [320, 350, 380, 400, 390, 390, 360]},
+	"segs": [["updraft", "rings", "blooms", "gates"], ["moving", "rings", "updraft", "moving"], ["rings", "moving", "wind", "moving"], ["zigzag", "blooms", "moving", "rings", "zigzag"], ["blooms", "moving", "updraft", "gates"], ["updraft", "zigzag", "blooms", "moving"], ["moving", "rings", "zigzag"]],
+	"len": [600, 630, 660, 690, 670, 680, 640]},
 	{"intro": [
 		"Bataklığa geldin. Yağmur seni hızla söndürür, altında oyalanma.",
 		"Sis çöktü, önünü göremiyorsun. Ateş böceklerinin ışığını izle.",
@@ -88,8 +111,8 @@ const WORLDS := [
 		"Güveler halkaların çevresinde dolaşıyor. Halkalardan geç, güvelerden kaç.",
 		"Bataklığın bekçisi Güve Kraliçesi ışığa aç. 16 saniye dayan.",
 	], "outro": "Halkaların her biri sönmüş bir evin son sıcaklığıymış. Hepsi Güneş Ocağı'na doğru akıyor.",
-	"segs": [["rainband", "rings"], ["fireflies", "lanterns"], ["moths", "gates"], ["rainband", "moving"], ["fireflies", "rainband"], ["moths", "rings", "gates"], ["moths", "zigzag"]],
-	"len": [340, 360, 390, 420, 400, 410, 380]},
+	"segs": [["rainband", "rings", "fireflies", "rainband"], ["fireflies", "lanterns", "rainband", "gates"], ["moths", "gates", "rainband", "rings", "moths"], ["rainband", "moving", "fireflies", "zigzag", "rainband"], ["fireflies", "rainband", "lanterns", "moths", "gates"], ["moths", "rings", "gates", "rainband", "zigzag"], ["moths", "rainband", "zigzag"]],
+	"len": [640, 670, 700, 740, 720, 730, 680]},
 	{"intro": [
 		"Karlı dağlara çıktın. Burada çok daha hızlı soğursun.",
 		"Buz sütunlarının arasında dar bir geçit var. Aşağı hızlı kaydırıp dal.",
@@ -99,8 +122,8 @@ const WORLDS := [
 		"Sıcak hava seni zirveye taşıyor ama buz düşüyor ve geçitler zikzak.",
 		"Dağın bekçisi Buz Devi zirvede bekliyor. 16 saniye dayan.",
 	], "outro": "Zirveye çıktın. Uzakta, dağların ardında kırmızı bir ışık var: Güneş Ocağı! Artık çok uzak değil.",
-	"segs": [["icefall", "rings"], ["zigzag", "updraft"], ["icefall", "moving"], ["chase", "orbs"], ["icefall", "lanterns"], ["updraft", "icefall", "zigzag"], ["icefall", "chase"]],
-	"len": [350, 380, 400, 430, 410, 420, 390]},
+	"segs": [["icefall", "rings", "gates", "updraft", "icefall"], ["zigzag", "updraft", "rings", "icefall", "gates"], ["icefall", "moving", "lanterns", "icefall", "zigzag"], ["orbs", "chase", "icefall", "orbs", "moving"], ["icefall", "lanterns", "orbs", "rings", "zigzag"], ["updraft", "icefall", "zigzag", "orbs", "icefall"], ["icefall", "orbs", "chase"]],
+	"len": [680, 710, 740, 780, 750, 770, 720]},
 	{"intro": [
 		"Eski bir kentin yıkıntılarındasın. Duvarlar hâlâ isli; burada da ocaklar yanmış.",
 		"Harabede güveler uçuşuyor, taş kapılar kayıyor. Zamanlamana dikkat et.",
@@ -110,8 +133,8 @@ const WORLDS := [
 		"Kor yumakları, kayan kapılar ve güveler. Harabenin en zor yolu.",
 		"Harabenin bekçisi Taş Bekçi tapınağın kapısında. 16 saniye dayan.",
 	], "outro": "Tapınağın duvarında yüzlerce küçük alev çizilmiş. Her biri ayrı bir Uzun Gece. Hepsinin yolu aynı yerde bitiyor: Güneş Ocağı.",
-	"segs": [["lanterns", "icefall"], ["vortex", "moving"], ["orbs", "zigzag"], ["chase", "rainband", "icefall"], ["vortex", "rings"], ["orbs", "moving", "moths"], ["moving", "moths"]],
-	"len": [360, 390, 420, 440, 420, 430, 400]},
+	"segs": [["lanterns", "icefall", "rings", "orbs", "moving"], ["vortex", "moving", "rings", "vortex", "zigzag"], ["orbs", "zigzag", "lanterns", "moths", "orbs"], ["chase", "rainband", "icefall", "vortex", "zigzag"], ["vortex", "rings", "moths", "icefall", "vortex"], ["orbs", "moving", "moths", "rainband", "zigzag"], ["moving", "vortex", "moths"]],
+	"len": [750, 780, 810, 840, 810, 830, 780]},
 	{"intro": [
 		"Toprak ısınmaya başladı. Güneş Ocağı artık çok yakın.",
 		"Güneş Ocağı'nın çevresinde bütün tehlikeler bir arada. Dikkatli ol.",
@@ -121,8 +144,8 @@ const WORLDS := [
 		"Soğuk son bir kez peşinde. Zikzak geçitlerden geç, kor yumaklarını kap.",
 		"Ayaz, Güneş Ocağı'nın önünde seni bekliyor. Güneş parçalarıyla onu yen!",
 	], "outro": "",
-	"segs": [["wind", "moving", "icefall"], ["zigzag", "moths", "lanterns"], ["rainband", "vortex", "orbs"], ["chase", "icefall", "zigzag"], ["vortex", "icefall", "rings"], ["chase", "zigzag", "orbs"], ["moving", "rings", "moths", "icefall"]],
-	"len": [390, 420, 440, 470, 450, 460, 460]},
+	"segs": [["wind", "moving", "icefall", "orbs", "rainband"], ["zigzag", "moths", "lanterns", "vortex", "gates"], ["rainband", "vortex", "orbs", "lanterns", "icefall"], ["chase", "icefall", "zigzag", "moths", "orbs", "rainband"], ["vortex", "icefall", "rings", "moving", "orbs", "zigzag"], ["chase", "zigzag", "orbs", "vortex", "icefall", "moths"], ["moving", "rings", "moths", "icefall"]],
+	"len": [810, 850, 880, 920, 890, 910, 900]},
 ]
 
 
@@ -142,7 +165,7 @@ static func data(g: int) -> Dictionary:
 		"index": i,
 		"intro": w["intro"][i],
 		"outro": w["outro"] if i == PER_WORLD - 1 else "",
-		"segs": w["segs"][i],
+		"segs": segs_of(g),
 		"len": float(w["len"][i]),
 		"boss": i == PER_WORLD - 1,
 		"calm": g == 0,          # 1-1: engel yok, yalnızca kontrolü öğren
@@ -152,6 +175,19 @@ static func data(g: int) -> Dictionary:
 		"new": NEW_AT.get(g, ""),
 		"twist": twist(g),
 	}
+
+
+## Bölüm akışı: dünyanın kendi listesi + EXTRA_SEGS eklentileri (yeni bir dizi döner)
+static func segs_of(g: int) -> Array:
+	var lst: Array = (WORLDS[world_of(g)]["segs"][index_in_world(g)] as Array).duplicate()
+	for k in EXTRA_SEGS.get(g, []):
+		if not lst.has(k):
+			# Tanıtıldığı bölümde yeni engel ilk olay olur (YENİ! afişi en başta)
+			if str(NEW_AT.get(g, "")) == k:
+				lst.push_front(k)
+			else:
+				lst.append(k)
+	return lst
 
 
 static func twist(g: int) -> String:
@@ -175,7 +211,8 @@ static func goal3(g: int) -> Dictionary:
 	if wd.has("goal3"):
 		return wd["goal3"][i]
 	if i == 1:
-		return {"kind": "collect", "n": 26 + w * 6}
+		# Toplama hedefi bölüm uzunluğuyla ölçeklenir (1.88: bölümler uzadı)
+		return {"kind": "collect", "n": int(roundf(float(wd["len"][i]) * (0.08 + 0.01 * float(w))))}
 	if i == 3:
 		return {"kind": "flow", "n": 12 + w * 2}
 	return {"kind": "hits", "n": 1}

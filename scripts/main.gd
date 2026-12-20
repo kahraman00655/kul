@@ -6,6 +6,7 @@ const WoodScript := preload("res://scripts/wood.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const HazardScript := preload("res://scripts/hazard.gd")
 const FieldScript := preload("res://scripts/field_obj.gd")
+const ObstacleScript := preload("res://scripts/obstacle.gd")
 const LaneScript := preload("res://scripts/lane_obj.gd")
 const LaneGuide := preload("res://scripts/lane_guide.gd")
 ## Şerit koşusu (1.76 denemesi): macera bölümleri 3 şeritte oynanır, ısı barı can olur
@@ -142,7 +143,7 @@ const GROUND_IFRAME := 0.7        # sekmeden sonra zemin bedeli alınmayan süre
 const TEMP_START := 100.0
 const START_TEMP_RATIO := 0.7     # tur, en yüksek sıcaklığın %60'ıyla başlar
 const DECAY_BASE := 5.0           # saniyede sıcaklık kaybı (başta)
-const DECAY_RANGE := 3.0          # zorluk eğrisi sonunda eklenen kayıp (Güneş Ocağı sonu 8.6)
+const DECAY_RANGE := 2.4          # zorluk eğrisi sonunda eklenen kayıp (1.88: 3.0 -> 2.4, uzun bölümlerde geç dünyalar)
 ## Tek zorluk eğrisi: D = (mesafe / 2400) ^ DIFF_POW, 7 dünyaya yayılır
 const DIFF_POW := 1.4
 const BREATHER_M := 40.0          # her yeni dünyanın ilk 40 m'si biraz rahat
@@ -157,7 +158,9 @@ const SPEED_START := 300.0
 const SPEED_MAX := 500.0
 const PX_PER_METER := 50.0
 const FINAL_SPEED := 1.22     # son düzlükte hız çarpanı
-const FINAL_AT := 0.82        # bölümün yüzde kaçında son düzlük başlar
+const FINAL_AT := 0.82        # bölümün yüzde kaçında son düzlük başlar (kısa bölümlerde)
+const FINAL_STRAIGHT_M := 90.0  # uzun bölümlerde son düzlük en fazla bu kadar (boş koşu uzamasın)
+const BOSS_TAIL_M := 55.0     # Bekçi bitince son düzlüğe kadar sakin pay
 const HIT_DIST := 52.0
 const WET_CHANCE := 0.3
 
@@ -342,13 +345,23 @@ var level_embers := 0       # bölümde toplanan kor tozu
 var level_chain := 0        # bölümdeki en uzun kor tozu zinciri
 var level_goal3 := {}
 var level_secret_done := false
-## Son düzlük: bölümün son %18'inde hız artar, bitişte ışık kapısı görünür
+## Son düzlük: bölümün son %18'inde (uzun bölümde son 90 m) hız artar, bitişte ışık kapısı görünür
 var level_final := false
 var level_twist := ""         # bölüm sürprizi (Levels.TWISTS): night, tailwind, emberrain, golden
 var twist_timer := 0.0
 var level_assist := 0          # yardım eli: 0 yok, 1 hafif, 2 güçlü (art arda sönmelerden)
 var rescue_used := false       # "Son kıvılcım": bölümde bir kez, ısı kritikken önüne odun gelir
 var last_pct := -1             # son sönmede bölümün yüzde kaçı geçildi
+## Yarı yol kaydı (1.88): bölümün yarısı geçilince durum saklanır. Bu denemede sönersen kalp gitmez,
+## sonuç ekranındaki düğme bölümü bir kez yarı yoldan sürdürür (ısı %60). İkinci sönüş normal sayılır.
+const CHECKPOINT_AT := 0.5
+const CHECKPOINT_HEAT := 0.6
+var level_cp_hit := false      # bu denemede yarı yol geçildi
+var level_cp_used := false     # bu deneme yarı yoldan başladı (kayıt denemede bir kez)
+var level_cp_snap := {}        # yarı yoldaki durum: mesafe, parçalar, kor tozu, hasar
+var cp_ready_g := -1           # sonuç ekranı: bu bölüm yarı yoldan sürdürülebilir
+var cp_pending := false        # sıradaki bölüm kurulumu yarı yoldan başlasın
+var level_cp_msg := ""         # kayıt nasıl duyuruldu: banner ya da popup (test için)
 var last_pct_prev := 0
 const RESCUE_AT := 0.16        # ısı / en yüksek ısı bu oranın altına inince kurtarma odunu
 var finish_gate: Node2D = null
@@ -360,6 +373,7 @@ var level_adv_t := 0.0
 var hearts_box: Control = null
 var ghosts: Node2D = null   # atılma/dalış izleri
 var fields: Array[Node2D] = []   # kor çiçekleri ve kül girdapları
+var obstacles: Array[Node2D] = []  # 1.88: su fıskiyesi, sallanan gülle, yel değirmeni (obstacle.gd)
 var lane_mode := false
 var lane := 1                 # 0 üst, 1 orta, 2 alt
 var lane_y: Array[float] = [530.0, 760.0, 990.0]
@@ -375,6 +389,10 @@ var lane_fill := false       # ilk karede ısıyı (canı) doldur
 const BLOOM_HEAT := 12.0
 const BLOOM_LAUNCH := 560.0
 const VORTEX_HIT := 14.0
+## 1.88 yeni engeller: değince ısı kaybı (koruma ve atılma korur)
+const GEYSER_HIT := 15.0
+const PENDULUM_HIT := 16.0
+const MILL_HIT := 13.0
 var heart_row: Control = null
 var hearts_label: Label = null
 var hearts_ad_btn: Button = null
@@ -398,6 +416,9 @@ const SEG_BANNERS := {
 	"orbs": "Kor yağmuru!\nPatlayan kor yumaklarını kap",
 	"blooms": "Kor çiçekleri!\nYere yakın uç, çiçeğe değ: ısıtır ve seni fırlatır",
 	"vortex": "Kül girdabı!\nSeni içine çeker, merkezine değme. Atılırsan etkilenmezsin",
+	"geyser": "Su fıskiyeleri!\nYer kabarınca işaretli çizginin üstüne çık",
+	"pendulum": "Sallanan gülle!\nEn alçak noktasının altından geç ya da arkasından süzül",
+	"mill": "Yel değirmeni!\nKanatların üstünden geç ya da arasından süzül",
 }
 var seg_last := ""
 var seg_spawn := 0.0
@@ -531,6 +552,27 @@ var powerups: Array[PowerupScript] = []
 var powerup_timer := 25.0
 var pw_time := {"shield": 0.0, "magnet": 0.0, "slow": 0.0}
 var resin_timer := 0.0
+## 1.88 yeni yakıtlar (wood.gd OIL/STRAW/FLINT). Dünya sırasıyla açılır: 2. dünya yağ testisi,
+## 3. dünya saman dizisi, 4. dünya çakmaktaşı (serbest uçuşta biyom sırası = her 300 m).
+const NEW_FUEL_WORLD := {WoodScript.Fuel.OIL: 1, WoodScript.Fuel.STRAW: 2, WoodScript.Fuel.FLINT: 3}
+const NEW_FUEL_CHANCE := {WoodScript.Fuel.OIL: 0.05, WoodScript.Fuel.STRAW: 0.035, WoodScript.Fuel.FLINT: 0.035}
+const NEW_FUEL_INTRO := 3.0       # henüz hiç görülmemiş yakıt tanınsın diye ilk kez 3 kat sık gelir
+const NEW_FUEL_HINT := {
+	WoodScript.Fuel.OIL: ["seen_oil", "Yağ testisi! Al: 5 saniye yakıtlar %50 fazla ısıtır"],
+	WoodScript.Fuel.STRAW: ["seen_straw", "Saman dizisi! Hepsini sırayla topla, bonus ısı"],
+	WoodScript.Fuel.FLINT: ["seen_flint", "Çakmaktaşı! İki kez vur: önce çatlar, sonra alev alır"],
+}
+const OIL_BOOST_T := 5.0          # yağ etkisi süresi
+const OIL_BOOST := 1.5            # yağ etkisinde yakıt ısısı çarpanı
+const STRAW_N := 5                # saman dizisindeki demet sayısı
+const STRAW_BONUS_HEAT := 15.0    # dizinin hepsi sırayla alınırsa
+const STRAW_BONUS_SCORE := 40
+const FLINT_SPARK_HEAT := 6.0     # çakmaktaşı ilk vuruş (çatlama)
+var oil_t := 0.0
+var straw_seq := 0                # verilen son dizi numarası
+var straw_id := -1                # şu an toplanan dizi
+var straw_got := 0                # o dizide sırayla alınan demet (kopunca -1)
+var _straw_building := false
 ## Alev seli: 10'luk seride 5 saniye soğumazsın, puan iki kat, yakıt sana çekilir
 var fever_t := 0.0
 ## Tur görevi: her turun başında küçük bir hedef, tamamlanınca Kor
@@ -1375,6 +1417,11 @@ func _start() -> void:
 	pw_time = {"shield": 0.0, "magnet": 0.0, "slow": 0.0}
 	sun_charge = 0.0
 	resin_timer = 0.0
+	if oil_t > 0.0:
+		fire.modulate = Color.WHITE
+	oil_t = 0.0
+	straw_id = -1
+	straw_got = 0
 	fever_t = 0.0
 	chase_t = 0.0
 	chase_warn = 0.0
@@ -1634,6 +1681,12 @@ func _cause_text() -> String:
 			return tr("Engellere çarptın. İpucu: yukarı/aşağı kaydırıp şerit değiştir, kütükleri sağa kaydırıp yak.")
 		"vortex":
 			return tr("Kül girdabı ısını çaldı. İpucu: girdabın kenarından geç, yaklaşınca sağa atıl.")
+		"geyser":
+			return tr("Fıskiyenin suyu seni söndürdü. İpucu: yer kabarınca yanıp sönen çizginin üstüne çık.")
+		"pendulum":
+			return tr("Sallanan gülle ısını aldı. İpucu: güllenin en alçak noktasının altından geç.")
+		"mill":
+			return tr("Yel değirmenine çarptın. İpucu: kanatların üstünden geç ya da arada boşluk açılınca süzül.")
 		"rock":
 			return tr("Kaya sütununa çarptın. İpucu: parlayan boşluğu hedefle, aşağı hızlı kaydırırsan dalarsın.")
 		"rain":
@@ -1652,8 +1705,13 @@ func _finalize_run() -> void:
 	revive_box.hide()
 	dead_time = minf(dead_time, 0.3)
 	var score := _score()
+	# Yarı yol kaydı: bu denemede ilk kez yarıdan sonra sönersen kalp gitmez, bölüm yarıdan sürer
+	var cp_free := level_mode and level_cp_hit and not level_cp_used and not level_cp_snap.is_empty() \
+		and death_cause != "finale" and death_cause != "quit"
+	cp_ready_g = level_g if cp_free else -1
+	retry_btn.text = tr("Yarıdan devam") if cp_free else tr("Tekrar")
 	# Macerada sönmek 1 kalbe mal olur (ilk dünya ve final hariç)
-	if level_mode and death_cause != "finale" and ProgressScript.heart_costs(level_g) and not autoplay:
+	if level_mode and death_cause != "finale" and ProgressScript.heart_costs(level_g) and not autoplay and not cp_free:
 		progress.use_heart()
 	# Yakın kayıp: bölümün yüzde kaçı geçildi, en iyisi neydi (sonuç ekranında gösterilir)
 	if level_mode and death_cause != "finale" and death_cause != "quit":
@@ -2129,7 +2187,10 @@ func _show_result(score: int, kor_gain: int, rec_text: String, rec_col: Color, r
 			pct_line = tr("Bölüm ilerlemesi: %%%d · yeni en iyi!") % last_pct
 		else:
 			pct_line = tr("Bölüm ilerlemesi: %%%d") % last_pct
-		if last_pct >= 75:
+		if cp_ready_g == level_g:
+			res_record.text = tr("Yarı yol kaydı var: kalp gitmedi, yarıdan devam et") if ProgressScript.heart_costs(level_g) else tr("Yarı yol kaydı var: yarıdan devam et")
+			res_record.add_theme_color_override("font_color", Color(1.0, 0.82, 0.45))
+		elif last_pct >= 75:
 			res_record.text = tr("Bitişe çok az kaldı! Bir daha dene")
 			res_record.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
 		elif progress.assist_level(level_g) > level_assist:
@@ -2344,6 +2405,8 @@ func _update_atmosphere(delta: float) -> void:
 		parts.append(tr("Alev seli %d") % int(ceilf(fever_t)))
 	elif resin_timer > 0.0 and state == State.PLAYING:
 		parts.append(tr("Reçine"))
+	if oil_t > 0.0 and state == State.PLAYING:
+		parts.append(tr("Yağ %d") % int(ceilf(oil_t)))
 	power_label.text = "  ·  ".join(parts)
 	var show_hint := state == State.PLAYING and not progress.tutorial_done and tut_time < 15.0
 	tut_hint.visible = show_hint
@@ -2795,11 +2858,13 @@ func _retry() -> void:
 	var was_daily := daily_run
 	var was_endless := endless
 	var was_level := level_g if level_mode else -1
+	var from_cp := was_level >= 0 and cp_ready_g == was_level
 	_enter_ready()
-	if was_level >= 0 and _hearts_block(was_level):
+	if was_level >= 0 and not from_cp and _hearts_block(was_level):
 		_show_hearts_box(was_level)
 	elif was_level >= 0:
 		pending_level = was_level
+		cp_pending = from_cp
 		_start()
 	elif was_daily:
 		_start_daily()
@@ -2912,7 +2977,9 @@ func _autoplay_step() -> void:
 			if lane_mode:
 				_lane_bot()
 				return
-			var ty := segments.next_target_y(fire.position.x)
+			var ty := _obstacle_target_y()
+			if ty <= 0.0:
+				ty = segments.next_target_y(fire.position.x)
 			if ty <= 0.0:
 				ty = _field_target_y()
 			if ty > 0.0:
@@ -3093,6 +3160,7 @@ func _update_play(delta: float) -> void:
 	for k in pw_time.keys():
 		pw_time[k] = maxf(0.0, float(pw_time[k]) - delta)
 	resin_timer = maxf(0.0, resin_timer - delta)
+	_update_new_fuels(delta)
 	dash_t = maxf(0.0, dash_t - delta)
 	# Güçlendirici ve hareket görselleri
 	fire.shield_t = float(pw_time["shield"])
@@ -3138,6 +3206,7 @@ func _update_play(delta: float) -> void:
 		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * biome_rules.decay_mult() * _newbie_mult() * _assist_decay() * _early_mult() * RunCards.mult(cards, "decay") * delta * (1.15 if night_event == "frost" else 1.0)
 
 	_update_fields(delta)
+	_update_obstacles()
 	# Engel bölgeleri
 	in_rain = false
 	var wind_target := Vector2.ZERO
@@ -3633,6 +3702,12 @@ func _scroll(delta: float, spd: float) -> void:
 		if f.position.x < -FieldScript.VORTEX_PULL_R - 40.0:
 			f.queue_free()
 			fields.remove_at(i)
+	for i in range(obstacles.size() - 1, -1, -1):
+		var ob := obstacles[i]
+		ob.position.x -= spd * delta
+		if ob.right_edge() < -60.0:
+			ob.queue_free()
+			obstacles.remove_at(i)
 
 
 ## Ekrandaki etkileşimli nesne sayısı (odun, engel, fener, güçlendirici, kor yumağı).
@@ -3647,6 +3722,9 @@ func _screen_busy(for_wood := false) -> int:
 			# 1.86: odun sayımında uçan engeller (güve/sarkıt) yakıtı aç bırakmasın
 			if for_wood and (h.kind == HazardScript.Kind.MOTH or h.kind == HazardScript.Kind.ICICLE):
 				continue
+			n += 1
+	for ob in obstacles:
+		if ob.position.x < view.x + 40.0 and not ob.passed:
 			n += 1
 	if for_wood:
 		return n + powerups.size()
@@ -3696,10 +3774,15 @@ func _spawn(delta: float) -> void:
 	if meters > 50.0 and randf() < 0.12:
 		_spawn_moving()
 		return
-	_add_wood(view.x + 60.0, randf_range(220.0, ground_y - 60.0), _pick_fuel(view.x + 60.0))
+	_add_wood(view.x + 60.0, randf_range(220.0, ground_y - 60.0), _pick_fuel(view.x + 60.0, true))
 
 
 func _add_wood(x: float, y: float, kind: WoodScript.Fuel) -> void:
+	if kind == WoodScript.Fuel.STRAW and not _straw_building:
+		_spawn_straw_chain(x, y)
+		return
+	if NEW_FUEL_HINT.has(kind):
+		_new_fuel_hint(kind)
 	var w: WoodScript = WoodScript.new()
 	w.ground_y = ground_y
 	w.position.x = x
@@ -3869,7 +3952,12 @@ func _pick_power() -> int:
 
 
 ## Yakıt türü seçimi: yağmur bölgesinde çoğunlukla ıslak odun, nadiren kömür/reçine
-func _pick_fuel(x: float) -> WoodScript.Fuel:
+func _pick_fuel(x: float, special := false) -> WoodScript.Fuel:
+	# 1.88: yeni yakıtlar yalnızca serbest odun akışında (geçit boşluklarında değil), ekran sakinken
+	if special:
+		var nf := _roll_new_fuel()
+		if nf >= 0:
+			return nf as WoodScript.Fuel
 	var raining := false
 	for h in hazards:
 		if h.kind == HazardScript.Kind.RAIN and x > h.position.x and x < h.right_edge():
@@ -4012,9 +4100,16 @@ func _collide() -> void:
 			w.pull_toward(fire.position, 0.12)
 		if d >= reach:
 			continue
+		if w.fuel == WoodScript.Fuel.FLINT and w.hits == 0:
+			_flint_crack(w)
+			continue
+		if w.fuel == WoodScript.Fuel.FLINT and w.hit_cd > 0.0:
+			continue
 		var heat_gain := w.heat() * ProgressScript.wk("heat") * (1.3 if night_event == "frost" else 1.0) * (GOLDEN_HEAT if level_mode and level_twist == "golden" else 1.0) * (1.08 if skin == 7 else 1.0) * RunCards.mult(cards, "heat")
 		if w.fuel == WoodScript.Fuel.DRY or w.fuel == WoodScript.Fuel.NORMAL:
 			heat_gain += progress.dry_heat_bonus()
+		if oil_t > 0.0 and w.fuel != WoodScript.Fuel.OIL:
+			heat_gain *= OIL_BOOST
 		temp = minf(temp_max, temp + heat_gain)
 		combo = combo + 1 if combo_timer > 0.0 else 1
 		if combo >= 3:
@@ -4043,6 +4138,8 @@ func _collide() -> void:
 			resin_timer = 2.5
 		if w.fuel == WoodScript.Fuel.METEOR or w.fuel == WoodScript.Fuel.CHEST:
 			_random_event_pickup(w)
+		if NEW_FUEL_WORLD.has(w.fuel):
+			_new_fuel_pickup(w)
 		if w.gift:
 			var gl := progress.add_gift()
 			sfx.play("gift", -4.0, 0.05)
@@ -4272,8 +4369,9 @@ func _update_rescue() -> void:
 ## İlk 3 tur biraz daha yavaş soğur: yeni oyuncu oyunu öğrenirken hemen sönmesin
 func _newbie_mult() -> float:
 	var runs := int(progress.life["runs"])
-	# İlk dünyada ısı kaybı yumuşak: odun toplamak zorunlu iş değil, hızlanmanın ödülü olsun
-	var w1 := 0.85 if level_mode and level_g < Levels.PER_WORLD else 1.0
+	# İlk dünyada ısı kaybı yumuşak: odun toplamak zorunlu iş değil, hızlanmanın ödülü olsun.
+	# 1.88: yalnızca ilk üç bölümde (1-4..1-7 uzun bölümlerde bile çok kolaydı)
+	var w1 := 0.85 if level_mode and level_g < 3 else 1.0
 	if runs >= 3 or daily_run:
 		return w1
 	return (0.7 + runs * 0.1) * w1
@@ -4559,7 +4657,7 @@ func _suck_into_fire(w: Node2D) -> void:
 
 ## Toplama hissi: sarsıntı, kıvılcım patlaması, alevin şişmesi, katmanlı ses
 func _pickup_feedback(pos: Vector2, heat_gain: float, pts: int, col: Color, kind: int) -> void:
-	var big := kind == WoodScript.Fuel.COAL or kind == WoodScript.Fuel.RESIN
+	var big := kind == WoodScript.Fuel.COAL or kind == WoodScript.Fuel.RESIN or kind == WoodScript.Fuel.FLINT
 	if big:
 		shake = maxf(shake, 0.45)
 		fire.pulse_ring(Color(col.lightened(0.3), 1.0))
@@ -4771,7 +4869,7 @@ func _end_segment() -> void:
 	match kind:
 		"storm":
 			bonus += 40
-		"icefall", "moths", "rainband", "wind", "vortex", "blooms":
+		"icefall", "moths", "rainband", "wind", "vortex", "blooms", "geyser", "pendulum", "mill":
 			bonus += 30
 	# Kovalamaca kendi sonucunu verir; sönmüşken ya da final sahnesinde derece yok
 	if kind == "chase" or state != State.PLAYING:
@@ -4869,7 +4967,7 @@ func _update_segment(delta: float) -> void:
 	if segments == null:
 		return
 	# Halka ve geçitte kor tozu dizisi yok: ekran sade, hedef net
-	if seg_kind in ["rings", "gates", "moving", "zigzag", "blooms", "vortex"]:
+	if seg_kind in ["rings", "gates", "moving", "zigzag", "blooms", "vortex", "geyser", "pendulum", "mill"]:
 		ember_timer = maxf(ember_timer, 0.5)
 	# Üretim: bölüm sürerken (son 1.5 sn hariç, ekran temiz kapansın)
 	if pace_phase == 1 and _seg_open() and state == State.PLAYING:
@@ -5076,6 +5174,13 @@ func _setup_level(g: int) -> void:
 	level_final = false
 	rescue_used = false
 	last_pct = -1
+	var resume := cp_pending and cp_ready_g == g and not level_cp_snap.is_empty()
+	cp_pending = false
+	cp_ready_g = -1
+	level_cp_hit = resume
+	level_cp_used = resume
+	if not resume:
+		level_cp_snap = {}
 	level_assist = progress.assist_level(g)
 	level_twist = str(level_info.get("twist", "")) if not LANE_RUN else ""
 	twist_timer = 2.0
@@ -5096,11 +5201,14 @@ func _setup_level(g: int) -> void:
 		next_camp_m += CAMP_EVERY_M
 	speed = (SPEED_START + (SPEED_MAX - SPEED_START) * pow(_diff(), 0.8)) * ProgressScript.wk("speed")
 	backdrop.update_meters(level_w * backdrop.THEME_LENGTH + 150.0)
+	# Dünya değişimi (kart sunma, mesafeye bakar) bölümün başında olur; sürdürme ondan sonra
+	if resume:
+		_resume_checkpoint()
 	# Bekçi bölümün sonlarına doğru: önce bölümün olayları, sonra Bekçi, sonra bitiş
-	boss_next = start_m + level_len * 0.72 if level_info["boss"] else 1.0e9
-	level_seg_a1 = level_len * FINAL_AT
+	boss_next = start_m + level_len * _boss_at() if level_info["boss"] else 1.0e9
+	level_seg_a1 = level_len * _final_at()
 	if level_info["boss"]:
-		level_seg_a1 = minf(level_seg_a1, level_len * 0.72 - (BOSS_LEN * speed / PX_PER_METER + 5.0) - 8.0)
+		level_seg_a1 = minf(level_seg_a1, level_len * _boss_at() - (BOSS_LEN * speed / PX_PER_METER + 5.0) - 8.0)
 	level_seg_open = false
 	bev_at = start_m + level_len * 0.6 if int(level_info["index"]) == 2 else -1.0
 	chase_timer = 1.0e9
@@ -5115,6 +5223,59 @@ func _setup_level(g: int) -> void:
 	crashlog.note("bölüm " + Levels.title(g))
 	if LANE_RUN:
 		_lane_begin()
+
+
+## Son düzlüğün başladığı oran: kısa bölümde %82, uzun bölümde son FINAL_STRAIGHT_M metre
+func _final_at() -> float:
+	return 1.0 - minf(1.0 - FINAL_AT, FINAL_STRAIGHT_M / maxf(level_len, 1.0))
+
+
+## Bekçi'nin bittiği oran: en az %72; uzun bölümde bitişe aşağı yukarı sabit uzaklıkta kalır,
+## böylece Bekçi'den sonra uzun boş bir koşu olmaz (Ayaz 20 sn sürdüğü için biraz daha erken)
+func _boss_at() -> float:
+	var tail := BOSS_TAIL_M + (50.0 if bool(level_info.get("final", false)) else 0.0)
+	return clampf(_final_at() - tail / maxf(level_len, 1.0), 0.72, 0.85)
+
+
+## Yarı yol kaydından sürdür: alev yarı yolda, o ana kadarki parçalar ve hedef sayaçları geri gelir.
+## Bölüm akışı (_update_level_pace) mesafeden hesaplandığı için kalan olaylar kendiliğinden sırayla gelir.
+func _resume_checkpoint() -> void:
+	var sn := level_cp_snap
+	meters = start_m + float(sn.get("m", level_len * CHECKPOINT_AT))
+	next_mile = floorf(meters / 100.0) * 100.0 + 100.0
+	while next_camp_m < meters + 120.0:
+		next_camp_m += CAMP_EVERY_M
+	level_shards = int(sn.get("shards", 0))
+	level_shard_next = int(sn.get("shard_next", 0))
+	level_embers = int(sn.get("embers", 0))
+	level_chain = int(sn.get("chain", 0))
+	level_hits = int(sn.get("hits", 0))
+	level_secret_done = bool(sn.get("secret", false))
+	rescue_used = bool(sn.get("rescue", false))
+	temp = temp_max * CHECKPOINT_HEAT
+	crashlog.note("yarı yoldan devam %d" % int(sn.get("m", 0.0)))
+	if not autoplay:
+		_show_banner(tr("Yarı yoldan devam! Bu şans bir kez"), true)
+
+
+## Bölümün yarısı: durumu sakla, oyuncuya kısa bir işaret ver
+func _check_halfway(done: float) -> void:
+	if level_cp_hit or level_cp_used or done < level_len * CHECKPOINT_AT or boss_t > 0.0:
+		return
+	level_cp_hit = true
+	level_cp_snap = {"m": done, "shards": level_shards, "shard_next": level_shard_next, "embers": level_embers,
+		"chain": level_chain, "hits": level_hits, "secret": level_secret_done, "rescue": rescue_used}
+	crashlog.note("yarı yol %d" % int(done))
+	# Ortadaki yazı doluysa (olay duyurusu, sürpriz) kayıt kaybolmasın: alevin üstünde kısa yazı
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _banner_until or _banner_next != "":
+		_popup(fire.position + Vector2(-150, -150), tr("Yarı yol! Kıvılcım kaydedildi"), Color(1.0, 0.82, 0.45))
+		level_cp_msg = "popup"
+	else:
+		_show_banner(tr("Yarı yol! Kıvılcım kaydedildi"), true)
+		level_cp_msg = "banner"
+	fire.pulse_ring(Color(1.0, 0.75, 0.4))
+	sfx.play("pickup", -6.0, 0.0)
 
 
 ## Üçüncü yıldız hedefinin yazısı ve tutup tutmadığı
@@ -5161,6 +5322,7 @@ func _update_level() -> void:
 	# Güneş parçaları: 1. kolay (alevin hizasında), 2. beceri ister (tavana yakın),
 	# 3. gizli ve riskli (zemine çok yakın, soğuk toprağın hemen üstünde)
 	var marks := [0.25, 0.55, 0.85]
+	_check_halfway(done)
 	# Hareketli kayaların arasında parça taşın içine düşebilir: o geçit bitince gelir
 	var rocky := (seg_kind == "moving" or seg_kind == "zigzag") and pace_phase == 1
 	if level_shard_next < marks.size() and done >= level_len * float(marks[level_shard_next]) - 14.0 and not rocky:
@@ -5193,7 +5355,7 @@ func _update_level() -> void:
 		embers.add_line(Vector2(view.x + 260.0, 215.0), 16, 40.0, 3, 0.0, true)
 		_show_banner(tr("Gizli rota! Sıcak havaya gir, seni tepeye taşısın"))
 	# Son düzlük: hızlan, bitiş kapısına koş
-	if not level_final and done >= level_len * FINAL_AT and boss_t <= 0.0:
+	if not level_final and done >= level_len * _final_at() and boss_t <= 0.0:
 		level_final = true
 		_show_banner(tr("Son düzlük! Bitişe koş"))
 		fire.do_flare()
@@ -5382,6 +5544,14 @@ func _sun_blast() -> void:
 		f.queue_free()
 		fields.remove_at(i)
 		cleared += 1
+	for i in range(obstacles.size() - 1, -1, -1):
+		var ob := obstacles[i]
+		if ob.position.x > view.x + 120.0:
+			continue
+		_burst(ob.position, Color(1.0, 0.85, 0.4), 20, 300.0)
+		ob.queue_free()
+		obstacles.remove_at(i)
+		cleared += 1
 	cleared += boss_fx.clear_shots()
 	temp = minf(temp + temp_max * 0.12, temp_max)
 	ground_iframe = maxf(ground_iframe, 1.0)
@@ -5486,7 +5656,159 @@ func _spawn_new_segment() -> float:
 			var side := -1.0 if vy > view.y * 0.5 else 1.0
 			embers.add_line(Vector2(view.x + FieldScript.VORTEX_PULL_R - 120.0, vy + side * (FieldScript.VORTEX_PULL_R - 30.0)), 6, 48.0, 0, 0.0, false)
 			return lerpf(2.4, 1.9, d)
+		"geyser", "pendulum", "mill":
+			return _spawn_obstacle(seg_kind, spd, d)
 	return 99.0
+
+
+## 1.88 yeni engeller. Her biri tek başına gelir (ekran sade), güvenli yolu görünür ve
+## güvenli yolda bazen bir odun bekler (doğru yolu öğretir). Sonraki üretime kalan süreyi döndürür.
+func _spawn_obstacle(k: String, spd: float, d: float) -> float:
+	var ob: Node2D = ObstacleScript.new()
+	var play_h := ground_y - 170.0
+	match k:
+		"geyser":
+			# Su sütunu alt %55-%72'yi kaplar; üstte en az ~250 px kuru yol kalır
+			var top := ground_y - play_h * randf_range(0.55, lerpf(0.66, 0.72, d))
+			var x := view.x + 120.0
+			# İlk fışkırma: sütun alevin hizasına gelirken (biraz önce ya da sonra)
+			var reach := (x - fire_home_x) / spd
+			ob.setup_geyser(x, ground_y, top, reach - ObstacleScript.GEYSER_RISE - 0.3 + randf_range(-0.25, 0.2))
+			if randf() < 0.5:
+				_add_wood(x + 40.0, clampf(top - 120.0, 250.0, ground_y - 300.0), _pick_fuel(x + 200.0))
+			hazard_layer.add_child(ob)
+			obstacles.append(ob)
+			return (ObstacleScript.GEYSER_W + lerpf(560.0, 470.0, d)) / spd
+		"pendulum":
+			# Asma noktası tavanda; en alçak nokta ekranın ortası ile alt üçte biri arasında
+			var anchor := 150.0
+			var low := ground_y - play_h * randf_range(0.3, 0.4)
+			var L := low - ObstacleScript.BALL_R - anchor
+			var reach := L * sin(ObstacleScript.SWING_A) + ObstacleScript.BALL_R
+			var x := view.x + reach + 20.0
+			ob.setup_pendulum(x, anchor, L, lerpf(2.0, 2.4, d), randf() * TAU, biome_rules.is_stone_world())
+			if randf() < 0.5:
+				_add_wood(x, minf(ground_y - 150.0, low + 110.0), _pick_fuel(x + 200.0))
+			hazard_layer.add_child(ob)
+			obstacles.append(ob)
+			return (reach * 2.0 + lerpf(460.0, 380.0, d)) / spd
+		"mill":
+			var blade := lerpf(200.0, 240.0, d)
+			# Göbek alçakta: kanatların üstünde en az ~250 px açık yol kalır
+			var hub_y := clampf(ground_y - blade - randf_range(150.0, 260.0), 170.0 + 250.0 + blade + ObstacleScript.BLADE_HW, ground_y - blade - 120.0)
+			var x := view.x + blade + 40.0
+			ob.setup_mill(x, hub_y, ground_y, blade, lerpf(0.9, 1.25, d) * (1.0 if randf() < 0.5 else -1.0))
+			if randf() < 0.5:
+				_add_wood(x, maxf(250.0, hub_y - blade - 110.0), _pick_fuel(x + 200.0))
+			hazard_layer.add_child(ob)
+			obstacles.append(ob)
+			sfx.play("creak", -8.0, 0.1)
+			return (blade * 2.0 + lerpf(560.0, 460.0, d)) / spd
+	ob.free()
+	return 99.0
+
+
+## Yeni engellerle etkileşim: değince ısı kaybı, geçince bölüm derecesi
+func _update_obstacles() -> void:
+	var fp := fire.position
+	for ob in obstacles:
+		# Ses: fıskiye kabarırken uğultu, fışkırınca su sesi; gülle dipten geçerken vınlama
+		if ob.kind == ObstacleScript.Kind.GEYSER and ob.position.x < view.x + 40.0:
+			var st: int = ob.geyser_state()[0]
+			var last: int = ob.get_meta("st", 0)
+			if st != last:
+				ob.set_meta("st", st)
+				if st == 1:
+					sfx.play("rumble", -6.0, 0.1)
+				elif st == 2:
+					sfx.play("gush", -3.0, 0.08)
+		elif ob.kind == ObstacleScript.Kind.PENDULUM and absf(ob.position.x - fp.x) < 520.0:
+			var side := signf(ob.swing_angle())
+			if side != float(ob.get_meta("side", side)):
+				sfx.play("swish", -9.0, 0.1)
+			ob.set_meta("side", side)
+		if ob.kind == ObstacleScript.Kind.MILL and not ob.used and fp.distance_to(ob.position) < ob.length:
+			ob.near = true
+		if not ob.passed and ob.behind(fp.x):
+			ob.passed = true
+			seg_seen += 1
+			# Koruma ya da kalkanla savuşturulan engel de temiz geçiş sayılır
+			if not ob.get_meta("hurt", false):
+				seg_good += 1
+				seg_chain += 1
+				bonus += GATE_SCORE * mini(seg_chain, 5) * combo_mult()
+				if ob.near and not ob.used:
+					# Dönen kanatların arasından süzüldü: kıl payı
+					bonus += GATE_SCORE * 2 * combo_mult()
+					temp = minf(temp + 4.0, temp_max)
+					stats["near"] = int(stats["near"]) + 1
+					_add_thrill(fp)
+			continue
+		if ob.passed or not ob.hits(fp):
+			continue
+		if dash_t > 0.0:
+			continue
+		ob.used = true
+		seg_chain = 0
+		if _shield_blocks(fp):
+			continue
+		ob.set_meta("hurt", true)
+		ob.flash_hit()
+		world_hit = true
+		shake = 0.45
+		hud.flash = 1.0
+		_hitstop(0.07)
+		match ob.kind:
+			ObstacleScript.Kind.GEYSER:
+				temp -= GEYSER_HIT * _cold_mult()
+				_hurt("geyser")
+				# Su alevi yukarı fırlatır: kendiliğinden sütunun dışına çıkar
+				vel.y = -560.0
+				fire.chill()
+				juice.flash(Color(0.55, 0.78, 1.0), 0.3, 0.25)
+				_popup(fp, "-%d°" % int(GEYSER_HIT), Color(0.65, 0.85, 1.0))
+				_burst(fp, Color(0.8, 0.9, 1.0, 0.9), 28, 260.0)
+				sfx.play("hiss", 0.0)
+			ObstacleScript.Kind.PENDULUM:
+				temp -= PENDULUM_HIT * _cold_mult()
+				_hurt("pendulum")
+				# Gülle alevi kendi gidiş yönüne savurur
+				vel = (ob.ball_vel() * 0.5 + (fp - ob.ball_pos()).normalized() * 380.0).limit_length(700.0)
+				if ob.stone:
+					_burst(fp, Color(0.45, 0.35, 0.3, 0.95), 26, 260.0)
+					sfx.play("hiss", 0.0)
+				else:
+					fire.chill()
+					juice.flash(Color(0.75, 0.9, 1.0), 0.3, 0.25)
+					_burst(fp, Color(0.85, 0.95, 1.0, 0.95), 26, 260.0)
+					sfx.play("cold", 0.0)
+				_popup(fp, "-%d°" % int(PENDULUM_HIT), Color(0.75, 0.9, 1.0) if not ob.stone else Color(0.95, 0.75, 0.6))
+			ObstacleScript.Kind.MILL:
+				temp -= MILL_HIT * _cold_mult()
+				_hurt("mill")
+				# Kanat alevi göbekten dışarı ve yukarı iter (kanatların üstündeki güvenli yola)
+				var out := (fp - ob.position).normalized()
+				vel = Vector2(out.x * 260.0, minf(-420.0, out.y * 420.0))
+				_popup(fp, "-%d°" % int(MILL_HIT), Color(1.0, 0.75, 0.55))
+				_burst(fp, Color(0.75, 0.65, 0.5, 0.9), 22, 240.0)
+				sfx.play("creak", -2.0, 0.05)
+		_vibrate(60)
+
+
+## Test oyuncusu için: önündeki yeni engelin güvenli yüksekliği
+func _obstacle_target_y() -> float:
+	var best := INF
+	var y := -1.0
+	for ob in obstacles:
+		if ob.passed or ob.used:
+			continue
+		# Engelin sol (ilk tehlikeli) kenarına uzaklık: uzun gülle ve kanatlarda erken hazırlan
+		var dx: float = ob.left_edge() - fire.position.x
+		if dx > 560.0 or dx >= best:
+			continue
+		best = dx
+		y = ob.safe_y(170.0)
+	return y
 
 
 func _add_field(kind: int, pos: Vector2) -> void:
@@ -5501,6 +5823,9 @@ func _clear_fields() -> void:
 	for f in fields:
 		f.queue_free()
 	fields.clear()
+	for ob in obstacles:
+		ob.queue_free()
+	obstacles.clear()
 	# Şerit engelleri: devam edince alevin önü temizlenir
 	for o in lane_objs:
 		o.queue_free()
@@ -5551,6 +5876,116 @@ func _update_fields(delta: float) -> void:
 
 
 ## Test oyuncusu için: önündeki çiçeğe in, girdabın kenarından geç
+# ---------------------------------------------------------------- 1.88 yeni yakıtlar
+
+## Bu dünyada açılmış yeni yakıtlardan biri gelir mi? (-1: hayır). Toplam şans 2. dünyada %5,
+## 3. dünyada %8,5, 4. dünyadan sonra %12 (serbest odun akışında). Hiç görülmemiş olan ilk kez 3 kat sık gelir.
+## Patron, şerit koşusu ve kalabalık ekranda hiç gelmez.
+func _roll_new_fuel() -> int:
+	if boss_t > 0.0 or lane_mode or _screen_busy(true) > 1:
+		return -1
+	var roll := randf()
+	var acc := 0.0
+	for k: int in NEW_FUEL_WORLD.keys():
+		if not new_fuel_open(k):
+			continue
+		var seen := bool(progress.settings.get(NEW_FUEL_HINT[k][0], false))
+		acc += float(NEW_FUEL_CHANCE[k]) * (1.0 if seen else NEW_FUEL_INTRO)
+		if roll < acc:
+			return k
+	return -1
+
+
+## Yeni yakıt bu dünyada açık mı (macera: bölümün dünyası, serbest uçuş: biyom = her 300 m)
+func new_fuel_open(kind: int) -> bool:
+	return cur_world >= int(NEW_FUEL_WORLD.get(kind, 99))
+
+
+## İlk görüşte tek seferlik tanıtım (ayarlara kaydedilir, bir daha çıkmaz)
+func _new_fuel_hint(kind: int) -> void:
+	var h: Array = NEW_FUEL_HINT[kind]
+	if bool(progress.settings.get(h[0], false)):
+		return
+	progress.settings[h[0]] = true
+	if not autoplay:
+		progress.save()
+	_show_banner(tr(h[1]))
+
+
+## Saman dizisi: hafif yay çizen 5 demet; hepsi sırayla alınırsa bonus (Alto tarzı "ritim çizgisi")
+func _spawn_straw_chain(x: float, y: float) -> void:
+	straw_seq += 1
+	var y0 := clampf(y, 320.0, ground_y - 200.0)
+	var amp := randf_range(70.0, 110.0) * (1.0 if y0 > view.y * 0.5 else -1.0)
+	var gap := 66.0
+	_straw_building = true
+	for i in STRAW_N:
+		var t := float(i) / float(STRAW_N - 1)
+		_add_wood(x + i * gap, clampf(y0 - sin(t * PI) * amp, 220.0, ground_y - 90.0), WoodScript.Fuel.STRAW)
+		var w: WoodScript = woods[woods.size() - 1]
+		w.set_meta("chain", straw_seq)
+		w.set_meta("chain_i", i)
+	_straw_building = false
+	spawn_timer += STRAW_N * gap / maxf(speed, 1.0)
+
+
+## Çakmaktaşı ilk vuruş: çatlar, kıvılcım saçar ve ileri sıçrar; ikinci vuruşta büyük ısı
+func _flint_crack(w: WoodScript) -> void:
+	w.crack()
+	temp = minf(temp_max, temp + FLINT_SPARK_HEAT)
+	_burst(w.position, Color(1.0, 0.85, 0.45, 1.0), 22, 340.0)
+	_popup(w.position + Vector2(-80, -80), tr("Çatladı! Bir daha vur"), Color(1.0, 0.8, 0.4))
+	sfx.play("flint", -3.0, 0.1)
+	fire.kick(-2.0)
+	shake = maxf(shake, 0.25)
+	_vibrate(30)
+
+
+## Yeni yakıtın kendine özgü etkisi (_collide ısıyı ve puanı zaten verdi)
+func _new_fuel_pickup(w: WoodScript) -> void:
+	match w.fuel:
+		WoodScript.Fuel.OIL:
+			oil_t = OIL_BOOST_T
+			fire.pulse_ring(Color(1.0, 0.8, 0.25))
+			sfx.play("glug", -3.0, 0.05)
+			_popup(w.position + Vector2(-90, -120), tr("Yağ! Yakıtlar +%50"), Color(1.0, 0.85, 0.3))
+		WoodScript.Fuel.STRAW:
+			var id := int(w.get_meta("chain", -1))
+			var i := int(w.get_meta("chain_i", 0))
+			if id != straw_id:
+				straw_id = id
+				straw_got = 0
+			if straw_got >= 0 and i == straw_got:
+				straw_got += 1
+			else:
+				straw_got = -1
+			if straw_got == STRAW_N:
+				straw_got = -1
+				temp = minf(temp_max, temp + STRAW_BONUS_HEAT)
+				bonus += STRAW_BONUS_SCORE
+				fire.pulse_ring(Color(1.0, 0.9, 0.5))
+				fire.swell(1.0)
+				_burst(w.position, Color(1.0, 0.9, 0.5, 1.0), 34, 320.0)
+				_popup(w.position + Vector2(-110, -150), tr("Saman dizisi! +%d°") % int(STRAW_BONUS_HEAT), Color(1.0, 0.92, 0.55))
+				sfx.play("record", -6.0, 0.0)
+				_vibrate(40)
+			elif straw_got > 1:
+				_popup(w.position + Vector2(-40, -110), "%d/%d" % [straw_got, STRAW_N], Color(1.0, 0.9, 0.6))
+		WoodScript.Fuel.FLINT:
+			sfx.play("flint", 0.0, 0.05)
+			_burst(w.position, Color(1.0, 0.6, 0.2, 1.0), 30, 380.0)
+
+
+## Yağ etkisi süresi ve alevin parlaklığı (alev selinin rengine dokunmaz)
+func _update_new_fuels(delta: float) -> void:
+	if oil_t <= 0.0:
+		return
+	oil_t = maxf(0.0, oil_t - delta)
+	if fever_t <= 0.0:
+		var k := clampf(oil_t / 0.6, 0.0, 1.0)
+		fire.modulate = Color(1.0 + 0.3 * k, 1.0 + 0.18 * k, 1.0 - 0.05 * k)
+
+
 func _field_target_y() -> float:
 	for f in fields:
 		var dx: float = f.position.x - fire.position.x

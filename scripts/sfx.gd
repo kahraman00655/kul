@@ -65,6 +65,13 @@ func _ready() -> void:
 	_streams["gift"] = _wav(_gen_gift())
 	_streams["shard"] = _wav(_gen_shard())
 	_streams["gate"] = _wav(_gen_gate())
+	# 1.88 yeni engeller
+	_streams["rumble"] = _wav(_gen_rumble())
+	_streams["gush"] = _wav(_gen_gush())
+	_streams["swish"] = _wav(_gen_swish())
+	_streams["creak"] = _wav(_gen_creak())
+	_streams["flint"] = _wav(_gen_flint())
+	_streams["glug"] = _wav(_gen_glug())
 	# Her sesin kendi oynatıcısı var; aynı anda birkaç kopya için max_polyphony kullanılır.
 	# (Çalan bir oynatıcının akışını değiştirmek bazı cihazlarda ses iş parçacığını çökertiyordu.)
 	_ensure_buses()
@@ -295,6 +302,41 @@ func _gen_pickup() -> PackedFloat32Array:
 	return out
 
 
+## Çakmaktaşı: sert taş "tık" + parlak kıvılcım cızırtısı (1.88)
+func _gen_flint() -> PackedFloat32Array:
+	var n := int(RATE * 0.35)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var hp := 0.0
+	var prev := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var r := randf_range(-1.0, 1.0)
+		hp = 0.7 * (hp + r - prev)   # yüksek geçiren: ince kıvılcım sesi
+		prev = r
+		var click := sin(TAU * 1900.0 * t) * exp(-t * 90.0) * 0.6
+		out[i] = click + hp * 0.35 * exp(-t * 9.0) * (0.6 + 0.4 * sin(TAU * 31.0 * t))
+	return out
+
+
+## Yağ testisi: alçalan iki "lık" (glu-glu) + yumuşak alev "vuf" (1.88)
+func _gen_glug() -> PackedFloat32Array:
+	var n := int(RATE * 0.5)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph := 0.0
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var seg := fmod(t, 0.16) / 0.16
+		var f := lerpf(520.0, 240.0, seg) if t < 0.32 else 180.0
+		ph += TAU * f / RATE
+		var e := sin(PI * seg) if t < 0.32 else 0.0
+		lp += (randf_range(-1.0, 1.0) - lp) * 0.05
+		out[i] = sin(ph) * e * 0.45 + lp * 1.1 * _env(i, n, 0.5, 2.0)
+	return out
+
+
 func _gen_chime() -> PackedFloat32Array:
 	# Yumuşak çan: temel + iki üst ton, hızlı düşüş
 	var n := int(RATE * 0.5)
@@ -384,6 +426,71 @@ func _gen_cold() -> PackedFloat32Array:
 	for i in n:
 		var t := float(i) / RATE
 		out[i] += (sin(TAU * 1760.0 * t) * 0.18 + sin(TAU * 2637.0 * t) * 0.1) * _env(i, n, 0.01, 3.0)
+	return out
+
+
+## Fıskiye uyarısı: yerin altından gelen boğuk guruldama (0,8 sn, giderek yükselir)
+func _gen_rumble() -> PackedFloat32Array:
+	var n := int(RATE * 0.8)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var k := float(i) / n
+		lp += (randf_range(-1.0, 1.0) - lp) * 0.015
+		var bub := sin(TAU * (60.0 + 40.0 * k) * t) * (0.5 + 0.5 * sin(TAU * 11.0 * t))
+		out[i] = (lp * 2.2 + bub * 0.3) * (0.25 + 0.75 * k) * minf(1.0, (1.0 - k) * 12.0)
+	return out
+
+
+## Fıskiye: suyun fışkırması (sert başlayan, alçalan gürültü + su sıçraması)
+func _gen_gush() -> PackedFloat32Array:
+	var n := int(RATE * 0.7)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var k := float(i) / n
+		lp += (randf_range(-1.0, 1.0) - lp) * lerpf(0.45, 0.08, k)
+		out[i] = lp * 1.4 * _env(i, n, 0.02, 1.6)
+	for c in 9:
+		var at := randi_range(0, n - 300)
+		var f := randf_range(700.0, 1400.0)
+		for j in 260:
+			out[at + j] += sin(TAU * f * (1.0 + j / 520.0) * j / RATE) * 0.25 * pow(1.0 - j / 260.0, 3.0)
+	return out
+
+
+## Gülle: dipten geçerken havayı yaran vınlama (bant geçiren gürültü, yükselip alçalan)
+func _gen_swish() -> PackedFloat32Array:
+	var n := int(RATE * 0.35)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in n:
+		var k := float(i) / n
+		var cut := 0.05 + 0.25 * sin(k * PI)
+		lp += (randf_range(-1.0, 1.0) - lp) * cut
+		lp2 += (lp - lp2) * cut * 0.5
+		out[i] = (lp - lp2) * 2.4 * sin(k * PI)
+	return out
+
+
+## Değirmen: eski tahtanın gıcırtısı (titreşen, sürtünen testere dalga)
+func _gen_creak() -> PackedFloat32Array:
+	var n := int(RATE * 0.5)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph := 0.0
+	for i in n:
+		var k := float(i) / n
+		var f := 190.0 + 60.0 * sin(k * PI * 1.5) + 25.0 * sin(TAU * 23.0 * k)
+		ph += f / RATE
+		var saw := fposmod(ph, 1.0) * 2.0 - 1.0
+		var grit := 0.6 + 0.4 * sin(TAU * 37.0 * float(i) / RATE)
+		out[i] = saw * 0.3 * grit * _env(i, n, 0.1, 1.2)
 	return out
 
 

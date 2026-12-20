@@ -5,7 +5,7 @@ extends SceneTree
 ## Çalıştırma: godot --headless -s res://tests/bolum_test.gd  → "BOLUM PASS" / "BOLUM FAIL"
 
 const KINDS := ["rings", "gates", "storm", "chase", "lanterns", "fireflies", "wind", "updraft", "moving",
-	"zigzag", "rainband", "moths", "icefall", "orbs", "vortex", "blooms"]
+	"zigzag", "rainband", "moths", "icefall", "orbs", "vortex", "blooms", "geyser", "pendulum", "mill"]
 
 var ok := true
 
