@@ -920,6 +920,8 @@ const EN := {
 	"2. dünyadan sonra çıkar. Sadece +8°, ama 5 saniye boyunca topladığın her yakıt %50 fazla ısıtır.": "Appears from world 2. Only +8°, but for 5 seconds every fuel you collect heats 50% more.",
 	"3. dünyadan sonra 5'li bir yay halinde gelir. Her biri +5°; hepsini sırayla toplarsan +15° ve +40 puan.": "Comes as an arc of 5 from world 3. Each +5°; collect all of them in order for +15° and +40 points.",
 	"4. dünyadan sonra çıkar. İlk vuruşta çatlar ve ileri sıçrar (+6°); yakalayıp ikinci kez vurursan +30° ve +40 puan.": "Appears from world 4. The first hit cracks it and it bounces ahead (+6°); catch it and hit it again for +30° and +40 points.",
+	"Dokun: sıçra · Basılı tut: yüksel\nOdun topla, sıcak kal!": "Tap: hop · Hold: rise\nCollect wood, stay warm!",
+	"Hoş geldin hediyesi: +%d Kor": "Welcome gift: +%d Embers",
 }
 
 

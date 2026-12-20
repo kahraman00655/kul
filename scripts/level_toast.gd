@@ -14,12 +14,14 @@ var _title := ""
 var _best_mask := 0
 var _run_mask := 0
 var _line := ""
+var _sub := ""     # şeridin altında ikinci satır (ör. ilk zaferde hoş geldin hediyesi)
 var _t := 0.0
 var _popped := [false, false, false]
 
 
-func setup(title: String, best_mask: int, run_mask: int, line: String, _sub: String, _outro: String, d: float) -> void:
+func setup(title: String, best_mask: int, run_mask: int, line: String, sub: String, _outro: String, d: float) -> void:
 	_title = title
+	_sub = sub
 	_best_mask = best_mask
 	_run_mask = run_mask
 	_line = line
@@ -79,6 +81,14 @@ func _draw() -> void:
 	if _line != "":
 		var lw := Font600.get_string_size(_line, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
 		draw_string(Font600, Vector2(x0 + w - 30.0 - lw, y0 + 46.0), _line, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1.0, 0.8, 0.45, a))
+	# İkinci satır: şeridin hemen altında, ortalı, hafif parlayarak
+	if _sub != "":
+		var sa := a * clampf((_t - 0.5) / 0.25, 0.0, 1.0)
+		var fs := 30
+		var sw := FontBold.get_string_size(_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var sp := Vector2((view.x - sw) * 0.5, y0 + h + 48.0)
+		draw_string_outline(FontBold, sp, _sub, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0.05, 0.03, 0.03, 0.85 * sa))
+		draw_string(FontBold, sp, _sub, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.86 + 0.08 * sin(_t * 5.0), 0.5, sa))
 	# Otomatik geçiş çizgisi (şeridin altında, ince)
 	var k2 := clampf(_t / dur, 0.0, 1.0)
 	draw_rect(Rect2(x0 + 37.0, y0 + h - 6.0, (w - 74.0) * k2, 3.0), Color(1.0, 0.8, 0.45, 0.55 * a))

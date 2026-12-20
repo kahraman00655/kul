@@ -301,6 +301,7 @@ var boss_next := 300.0
 var boss_wood_t := 0.0
 var share_card: ShareCardScript = null
 const RESULT_MAX_REWARDS := 4
+const TUT_HINT_T := 15.0         # alttaki dokun/basılı tut ipucunun süresi (ilk tur)
 const FIRST_RUNS_SIMPLE := 3     # bu kadar tur oynanana kadar ana ekran sade
 const READY_FIRE_SCALE := 1.7    # ana ekranda ateşin büyüklüğü
 var run_start_best_m := 0
@@ -362,6 +363,7 @@ var level_cp_snap := {}        # yarı yoldaki durum: mesafe, parçalar, kor toz
 var cp_ready_g := -1           # sonuç ekranı: bu bölüm yarı yoldan sürdürülebilir
 var cp_pending := false        # sıradaki bölüm kurulumu yarı yoldan başlasın
 var level_cp_msg := ""         # kayıt nasıl duyuruldu: banner ya da popup (test için)
+var level_msg := ""            # bölüm açılışında kart kapanınca çıkacak yazı (sürpriz, yarıdan devam, yardım)
 var last_pct_prev := 0
 const RESCUE_AT := 0.16        # ısı / en yüksek ısı bu oranın altına inince kurtarma odunu
 var finish_gate: Node2D = null
@@ -433,6 +435,9 @@ var grade_label: Label
 var grade_sub: Label
 var _grade_tw: Tween
 const GRADE_KOR := [0, 8, 15]
+## Bölüm biterken önünde geçilmemiş engel/kaya/halka kaldıysa derece onlar geçilince verilir (en çok bu kadar sn)
+const GRADE_WAIT_MAX := 3.5
+var grade_wait := -1.0
 const GRADE_COLS := [Color(1.0, 0.97, 0.92), Color(1.0, 0.62, 0.25), Color(1.0, 0.85, 0.3)]
 var seg_chain := 0
 var gate_iframe := 0.0
@@ -594,6 +599,7 @@ const FEVER_COMBO := 10
 const FIRST_FEVER_COMBO := 5
 const WELCOME_LINE_M := 16.0
 const WELCOME_KOR := 40
+const FIRST_CLEAR_EXTRA_T := 1.4   # ilk bölüm zaferinde şerit bu kadar uzun kalır
 const FEVER_TIME := 5.0
 var heart_timer := 0.0
 var danger := 0.0
@@ -1038,6 +1044,12 @@ func _enter_ready() -> void:
 	hud.max_temp = temp_max
 	stats = {"meters": 0, "rain_m": 0.0, "nowet_score": 0, "fuel": 0, "coal": 0, "powers": 0, "cold_dodged": 0, "score": 0, "combo": 0, "camps": 0, "near": 0, "lit": 0, "record": false, "finale": false}
 	seg_hits = 0
+	grade_wait = -1.0
+	# Önceki turdan sıraya girmiş yazı yeni turda çıkmasın
+	_banner_next = ""
+	# Yağ (ve alev seli) parıltısı ana ekrana taşınmasın
+	oil_t = 0.0
+	fire.modulate = Color.WHITE
 	if grade_box != null and is_instance_valid(grade_box):
 		if _grade_tw != null and _grade_tw.is_valid():
 			_grade_tw.kill()
@@ -1050,7 +1062,7 @@ func _enter_ready() -> void:
 	backdrop.reset()
 	picker.owned = progress.skins_owned
 	picker.hide()  # alev seçimi artık Koleksiyon panelinde
-	menu.show_buttons(true, int(progress.life["runs"]) < FIRST_RUNS_SIMPLE)
+	menu.show_buttons(true, _first_runs_simple())
 	meters = 0.0
 	bonus = 0
 	combo = 0
@@ -1095,6 +1107,11 @@ func _enter_ready() -> void:
 	score_label.text = ""
 
 
+## İlk birkaç tur: ana ekran sade, tek yol macera
+func _first_runs_simple() -> bool:
+	return int(progress.life["runs"]) < FIRST_RUNS_SIMPLE
+
+
 func _refresh_ready_text() -> void:
 	if state != State.READY:
 		return
@@ -1110,11 +1127,13 @@ func _refresh_ready_text() -> void:
 	elif progress.level_stars.size() > 0 and int(progress.level_stars[0]) > 0:
 		var nx := progress.level_next()
 		slogan = tr("Uzun Gece sürüyor. Sıradaki: Bölüm %s, %s") % [Levels.title(nx), tr(str(BackdropScript.THEMES[Levels.world_of(nx)]["name"]))]
-	if ProgressScript.xmas_on():
+	# Etkinlik satırı yeni oyuncunun ilk hedefini örtmesin: ilk turlarda gösterilmez
+	if ProgressScript.xmas_on() and not _first_runs_simple():
 		slogan = tr("Yılbaşı etkinliği: hediyeleri topla!") + "  %d/%d" % [mini(progress.xmas_gifts, ProgressScript.XMAS_GIFTS), ProgressScript.XMAS_GIFTS]
-	if int(progress.life["runs"]) < FIRST_RUNS_SIMPLE:
-		# İlk açılışlar: sadece slogan, iki kontrol ve başla. Ayrıntılar birkaç tur sonra gelir
-		hint_label.text = slogan + "\n\n" + (tr("Kaydır: şerit değiştir · Sağa kaydır: atıl\nEngellerden kaç, kor tozlarını topla!\n\nBaşlamak için dokun") if LANE_RUN else tr("Dokun: sıçra · Basılı tut: yüksel\nDonmuş odunları yak, sönme!\n\nBaşlamak için dokun"))
+	if _first_runs_simple():
+		# İlk açılışlar: sadece slogan ve iki kontrol; başlatmak için OYNA düğmesi yeter
+		# (kısa metin alevin üstüne binmez). Ayrıntılar birkaç tur sonra gelir
+		hint_label.text = slogan + "\n\n" + (tr("Kaydır: şerit değiştir · Sağa kaydır: atıl\nEngellerden kaç, kor tozlarını topla!\n\nBaşlamak için dokun") if LANE_RUN else tr("Dokun: sıçra · Basılı tut: yüksel\nOdun topla, sıcak kal!"))
 	else:
 		hint_label.text = slogan + "\n\n" + top_line
 	fire.level = progress.fire_level()
@@ -1525,6 +1544,7 @@ func _start() -> void:
 	boss_next = floorf(meters / 300.0) * 300.0 + 300.0
 	level_mode = pending_level >= 0 and not daily_run and not finale_test
 	level_twist = ""
+	level_msg = ""
 	embers.glow = 1.0
 	if level_mode:
 		_setup_level(pending_level)
@@ -1565,7 +1585,7 @@ func _start() -> void:
 	if run_intro_t > 0.0:
 		hazard_timer = maxf(hazard_timer, run_intro_t + 2.5)
 		spawn_timer = maxf(spawn_timer, 1.0)
-		if night_event == "" and not endless and not fghost.visible and level_twist == "":
+		if night_event == "" and not endless and not fghost.visible and level_msg == "":
 			_show_banner(tr(backdrop.current_name()) + "\n" + tr("Dokun ve uç!"))
 
 
@@ -1590,6 +1610,7 @@ func _die() -> void:
 		death_cause = last_hit if (last_hit != "" and last_hit_t < 2.5) else ("rain" if in_rain else "cold")
 	crashlog.note("söndü %d sıcaklık=%d y=%d" % [_score(), int(temp), int(fire.position.y)])
 	state = State.DEAD
+	grade_wait = -1.0   # sönünce bekleyen bölüm derecesi verilmez
 	pause_btn.hide()
 	dead_time = 0.0
 	pressing = false
@@ -1771,7 +1792,8 @@ func _finalize_run() -> void:
 		progress.kor += WELCOME_KOR
 		progress.kor_lifetime += WELCOME_KOR
 		progress.save()
-		rewards.insert(0, tr("Hoş geldin hediyesi: +%d Kor. Menüde ilk geliştirmeni al!") % WELCOME_KOR)
+		# İlk turlarda menü sade (geliştirme düğmesi gizli): satır yalnızca hediyeyi söyler
+		rewards.insert(0, tr("Hoş geldin hediyesi: +%d Kor") % WELCOME_KOR)
 	# İlk satır "+N Kor": Kor zaten istatistikte görünüyor. Başarımlar öne alınır
 	var achv_prefix := tr("Başarım: %s +%d Kor").split("%")[0]
 	var others := PackedStringArray()
@@ -2210,6 +2232,10 @@ func _show_result(score: int, kor_gain: int, rec_text: String, rec_col: Color, r
 	res_goal.text = (tr("Hedef: ") + goal) if goal != "" else ""
 	res_goal.visible = goal != ""
 	res_pass.show_progress(pass_xp_start, progress.pass_xp, ProgressScript.PASS_XP, ProgressScript.PASS_TIERS, progress.pass_claimable())
+	# İlk turların sonuç ekranı sade: Kor Yolu ve rekor paylaşma birkaç tur sonra gelir
+	var simple_res := int(progress.life["runs"]) <= FIRST_RUNS_SIMPLE and not autoplay
+	res_pass.visible = not simple_res
+	res_share.visible = not simple_res
 	score_label.hide()  # skor zaten panelde
 	banner_label.hide()  # yarıda kalan duyurular panelin arkasından görünmesin
 	result_panel.show()
@@ -2322,7 +2348,7 @@ func _hide_hearts_box() -> void:
 	hearts_box.hide()
 	hearts_g = -1
 	if state == State.READY:
-		menu.show_buttons(true, int(progress.life["runs"]) < FIRST_RUNS_SIMPLE)
+		menu.show_buttons(true, _first_runs_simple())
 		_refresh_ready_text()
 
 
@@ -2408,7 +2434,7 @@ func _update_atmosphere(delta: float) -> void:
 	if oil_t > 0.0 and state == State.PLAYING:
 		parts.append(tr("Yağ %d") % int(ceilf(oil_t)))
 	power_label.text = "  ·  ".join(parts)
-	var show_hint := state == State.PLAYING and not progress.tutorial_done and tut_time < 15.0
+	var show_hint := state == State.PLAYING and not progress.tutorial_done and tut_time < TUT_HINT_T
 	tut_hint.visible = show_hint
 	if show_hint:
 		tut_hint.set("target", fire.position)
@@ -2583,11 +2609,25 @@ func _tutorial(key: String, text: String) -> void:
 	# İlk tur sade: yalnızca temel dört ipucu. Gerisi sonraki turlarda yeri gelince
 	if int(progress.life["runs"]) == 0 and not key in ["tap", "hold", "cold", "dry", "lane", "dashl"]:
 		return
+	# Alttaki ipucu ya da oyuncunun kendisi bunu zaten gösterdi: görüldü say, ikinci yazı koyma
+	if _tutorial_redundant(key):
+		tut_seen[key] = true
+		return
 	# Yazı alanı boş değilse bu ipucu sonraki karelerde yeniden denenir
 	if Time.get_ticks_msec() / 1000.0 < _banner_until + 4.0:
 		return
 	tut_seen[key] = true
 	_show_banner(text)
+
+
+## Aynı şeyi iki kez söyleme: dokun/basılı tut ipucu alttaki el ipucunda yazıyor;
+## birkaç odun toplamış oyuncuya "odun topla" demeye gerek yok
+func _tutorial_redundant(key: String) -> bool:
+	if key in ["tap", "hold"]:
+		return tut_time < TUT_HINT_T and not lane_mode
+	if key == "dry":
+		return int(stats.get("fuel", 0)) >= 2
+	return false
 
 
 func _show_banner(text: String, important := false) -> void:
@@ -2832,6 +2872,11 @@ func _on_press() -> void:
 			daily_run = false
 			# Şerit koşusu: ekrana dokunmak da sıradaki macera bölümünü başlatır
 			if LANE_RUN and pending_level < 0 and not autoplay:
+				_start_level(progress.level_next())
+				return
+			# İlk turlarda ekrana dokunmak da OYNA ile aynı: maceranın sıradaki bölümü.
+			# Yeni oyuncu hedefsiz serbest uçuşa düşmesin (serbest uçuş düğmesi o sırada gizli)
+			if _first_runs_simple() and pending_level < 0 and not autoplay:
 				_start_level(progress.level_next())
 				return
 			_launch()
@@ -4826,6 +4871,11 @@ func _begin_segment() -> void:
 		if seg_kind == "chase" and (chase_t > 0.0 or chase_warn > 0.0):
 			seg_kind = "storm"
 	seg_last = seg_kind
+	# Önceki bölümün derecesi hâlâ bekliyorsa sayaçlar sıfırlanmadan önce verilir
+	if grade_wait >= 0.0:
+		grade_wait = -1.0
+		if state == State.PLAYING:
+			_grade_segment(seg_grade(seg_seen, seg_good, seg_hits))
 	seg_seen = 0
 	seg_good = 0
 	seg_hits = 0
@@ -4874,7 +4924,41 @@ func _end_segment() -> void:
 	# Kovalamaca kendi sonucunu verir; sönmüşken ya da final sahnesinde derece yok
 	if kind == "chase" or state != State.PLAYING:
 		return
+	# Bölümün son engeli (geniş değirmen/gülle, son kaya) henüz geçilmediyse derece beklesin:
+	# yoksa alev engelin içindeyken MÜKEMMEL çıkar ve o engel dereceye hiç sayılmaz
+	if _seg_objs_ahead() > 0:
+		grade_wait = GRADE_WAIT_MAX
+		return
 	_grade_segment(seg_grade(seg_seen, seg_good, seg_hits))
+
+
+## Bölümden kalan, alevin henüz geçmediği engel, kaya ve halka sayısı
+func _seg_objs_ahead() -> int:
+	var n := 0
+	for ob in obstacles:
+		if not ob.passed:
+			n += 1
+	if segments != null:
+		for p in segments.pillars:
+			if not p["done"]:
+				n += 1
+		for r in segments.rings:
+			if not r["done"]:
+				n += 1
+	return n
+
+
+## Bekleyen derece: son engel geçilince (ya da süre dolunca) verilir
+func _update_grade_wait(delta: float) -> void:
+	if grade_wait < 0.0:
+		return
+	if state != State.PLAYING:
+		grade_wait = -1.0
+		return
+	grade_wait -= delta
+	if grade_wait <= 0.0 or _seg_objs_ahead() == 0:
+		grade_wait = -1.0
+		_grade_segment(seg_grade(seg_seen, seg_good, seg_hits))
 
 
 ## Bölüm derecesi: 2 = MÜKEMMEL (hepsi temiz, hiç darbe yok), 1 = HARİKA (en az %70 temiz
@@ -4914,6 +4998,11 @@ func _grade_segment(g: int) -> void:
 	_show_grade(names[g], (tr("+%d Kor") % kor) if kor > 0 else "", GRADE_COLS[g], g)
 
 
+## Duyuru yazısı şu an ekranda mı (ya da görünmek üzere)
+func _banner_active() -> bool:
+	return banner_label.visible and banner_label.text != "" and (banner_label.modulate.a > 0.05 or Time.get_ticks_msec() / 1000.0 < _banner_until)
+
+
 ## Ekranın üst üçte birinde büyüyerek gelen tek derece yazısı (alevi kapatmaz), ~1,1 sn
 func _show_grade(title: String, sub: String, col: Color, g: int) -> void:
 	if grade_box == null or not is_instance_valid(grade_box):
@@ -4947,6 +5036,15 @@ func _show_grade(title: String, sub: String, col: Color, g: int) -> void:
 	# Alev üstteyse yazı alevin altına geçer
 	if fire != null and absf(fire.position.y - (y + box.size.y * 0.5)) < 170.0:
 		y = view.y * 0.44
+	# Ortadaki duyuru yazısı (yarı yol, yeni bölüm, son düzlük) ekrandaysa derece onun üstüne binmesin:
+	# yazının altına, alev oradaysa yazının üstüne geçer
+	if _banner_active():
+		var b0: float = banner_label.position.y
+		var b1: float = b0 + banner_label.size.y
+		if y < b1 + 8.0 and y + box.size.y > b0 - 8.0:
+			y = b1 + 12.0
+			if fire != null and absf(fire.position.y - (y + box.size.y * 0.5)) < 150.0:
+				y = maxf(top_inset + 150.0, b0 - box.size.y - 12.0)
 	box.position = Vector2(0, y)
 	box.pivot_offset = Vector2(view.x * 0.5, box.size.y * 0.5)
 	box.scale = Vector2(0.4, 0.4)
@@ -4966,6 +5064,7 @@ func _show_grade(title: String, sub: String, col: Color, g: int) -> void:
 func _update_segment(delta: float) -> void:
 	if segments == null:
 		return
+	_update_grade_wait(delta)
 	# Halka ve geçitte kor tozu dizisi yok: ekran sade, hedef net
 	if seg_kind in ["rings", "gates", "moving", "zigzag", "blooms", "vortex", "geyser", "pendulum", "mill"]:
 		ember_timer = maxf(ember_timer, 0.5)
@@ -5187,10 +5286,6 @@ func _setup_level(g: int) -> void:
 	embers.glow = 1.7 if level_twist == "night" else 1.0
 	if level_twist != "":
 		crashlog.note("sürpriz " + level_twist)
-		if not autoplay:
-			_show_banner(tr(TWIST_BANNERS[level_twist]), true)
-	if level_assist > 0 and not autoplay:
-		_show_banner(tr("Yardım eli: bu deneme biraz daha kolay") if level_assist == 1 else tr("Güçlü yardım: alev daha yavaş soğur, geçitler geniş"), true)
 	_clear_finish_gate()
 	cur_world = level_w
 	start_m = Levels.base_m(g)
@@ -5220,6 +5315,21 @@ func _setup_level(g: int) -> void:
 	if LANE_RUN:
 		intro = tr("Yukarı ya da aşağı kaydır: şerit değiştir. Sağa kaydır: atıl, kütükleri yakıp geç.") if g < 3 else ""
 	world_card.show_world(wname, tr("Bölüm %s") % Levels.title(g), goal, WORLD_COLS[clampi(level_w, 0, 6)], intro)
+	# Bölüm açılış yazısı (yarıdan devam > sürpriz > yardım eli): kart görünürken sıraya girer, kart
+	# kapanınca çıkar. Önceden kart açılmadan gösteriliyordu: dünya değişimi (backdrop.update_meters ->
+	# _flush_world_card) onu hemen söndürüyor ya da _start'taki "Dokun ve uç!" sıradan atıyordu.
+	level_msg = ""
+	if not autoplay:
+		if resume:
+			level_msg = tr("Yarı yoldan devam! Bu şans bir kez")
+		elif level_twist != "":
+			level_msg = tr(TWIST_BANNERS[level_twist])
+		elif level_assist > 0:
+			level_msg = tr("Yardım eli: bu deneme biraz daha kolay") if level_assist == 1 else tr("Güçlü yardım: alev daha yavaş soğur, geçitler geniş")
+	if level_msg != "":
+		# Yeniden denemede eski yazı etikette kalıyor; aynı metin sıraya girmeden kartın altında çıkmasın
+		banner_label.text = ""
+		_show_banner(level_msg, true)
 	crashlog.note("bölüm " + Levels.title(g))
 	if LANE_RUN:
 		_lane_begin()
@@ -5254,8 +5364,6 @@ func _resume_checkpoint() -> void:
 	rescue_used = bool(sn.get("rescue", false))
 	temp = temp_max * CHECKPOINT_HEAT
 	crashlog.note("yarı yoldan devam %d" % int(sn.get("m", 0.0)))
-	if not autoplay:
-		_show_banner(tr("Yarı yoldan devam! Bu şans bir kez"), true)
 
 
 ## Bölümün yarısı: durumu sakla, oyuncuya kısa bir işaret ver
@@ -5450,15 +5558,20 @@ func _complete_level() -> void:
 			progress.kor += twist_kor
 			progress.kor_lifetime += twist_kor
 			kor_total += twist_kor
+	# İlk bölümü ilk denemede geçen oyuncu da hoş geldin hediyesini alır (önceden yalnızca
+	# sönünce sonuç ekranında veriliyordu) ve şerit biraz daha uzun kalır: ilk zafer anı
+	var welcome_gift := _grant_first_clear_gift()
+	kor_total += welcome_gift
 	# Alev büyümesi: her bölüm puan verir, eşikte alev seviye atlar (+Kor)
 	var up: int = progress.add_flame_xp((20 + 10 * nst) if bool(res[2]) else (8 + 4 * nst))
 	# Kısa şerit, sonra kendiliğinden sıradaki bölüm
-	level_adv_t = LEVEL_ADV_T
+	level_adv_t = LEVEL_ADV_T + (FIRST_CLEAR_EXTRA_T if welcome_gift > 0 else 0.0)
 	var ui := LevelToastScript.new()
 	ui.view = view
 	ui.top_y = 175.0 + top_inset
 	ui_layer.add_child(ui)
-	ui.setup(Levels.title(level_g), int(progress.level_stars[level_g]), mask, (tr("+%d Kor") % kor_total) if kor_total > 0 else "", "", "", level_adv_t)
+	var gift_line := (tr("Hoş geldin hediyesi: +%d Kor") % welcome_gift) if welcome_gift > 0 else ""
+	ui.setup(Levels.title(level_g), int(progress.level_stars[level_g]), mask, (tr("+%d Kor") % kor_total) if kor_total > 0 else "", gift_line, "", level_adv_t)
 	ui.star_pop.connect(func(i: int) -> void:
 		sfx.play("star", -4.0 + i * 1.5, 0.0)
 		_vibrate(20 + i * 10))
@@ -5478,6 +5591,16 @@ func _complete_level() -> void:
 		_popup(Vector2(view.x * 0.5 - 150.0, 440.0 + top_inset + 50.0 * i), str(notes[i]), Color(1.0, 0.88, 0.5))
 	progress.save()
 	level_end_ui = ui
+
+
+## İlk turda bölüm bitiren yeni oyuncuya hoş geldin hediyesi (bir kez). Verilen Kor'u döndürür
+func _grant_first_clear_gift() -> int:
+	if not first_run or daily_run or progress.welcome_done:
+		return 0
+	progress.welcome_done = true
+	progress.kor += WELCOME_KOR
+	progress.kor_lifetime += WELCOME_KOR
+	return WELCOME_KOR
 
 
 ## Bölüm bitti kartından sonra (ya da dokununca) sıradaki bölüm hemen başlar

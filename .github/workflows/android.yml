@@ -123,6 +123,14 @@ jobs:
           timeout 200 godot --headless --fixed-fps 60 -s res://tests/yakit_test.gd 2>&1 | tee yakit.log
           if grep -E "SCRIPT ERROR|Parse Error" yakit.log; then echo "yakit testinde betik hatası"; exit 1; fi
           grep -q "YAKIT PASS" yakit.log || { echo "yakit testi başarısız"; exit 1; }
+          # Denetim testi: afiş sırası, derece zamanlaması, yağ sıfırlama
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/denetim_test.gd 2>&1 | tee denetim.log
+          if grep -E "SCRIPT ERROR|Parse Error" denetim.log; then echo "denetim testinde betik hatası"; exit 1; fi
+          grep -q "DENETIM PASS" denetim.log || { echo "denetim testi başarısız"; exit 1; }
+          # İlk 10 dakika testi: yeni oyuncu akışı
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/ilk10_test.gd 2>&1 | tee ilk10.log
+          if grep -E "SCRIPT ERROR|Parse Error" ilk10.log; then echo "ilk10 testinde betik hatası"; exit 1; fi
+          grep -q "ILK10 PASS" ilk10.log || { echo "ilk10 testi başarısız"; exit 1; }
           # İçerik testi: kor çiçeği ve kül girdabı (çarpışma, ödül, hasar, bağışıklık)
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/icerik_test.gd 2>&1 | tee icerik.log
           if grep -E "SCRIPT ERROR|Parse Error" icerik.log; then echo "İçerik testinde betik hatası"; exit 1; fi

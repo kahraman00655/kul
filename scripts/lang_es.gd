@@ -918,4 +918,6 @@ const DICT := {
 	"2. dünyadan sonra çıkar. Sadece +8°, ama 5 saniye boyunca topladığın her yakıt %50 fazla ısıtır.": "Aparece desde el mundo 2. Solo +8°, pero durante 5 segundos cada combustible calienta un 50% más.",
 	"3. dünyadan sonra 5'li bir yay halinde gelir. Her biri +5°; hepsini sırayla toplarsan +15° ve +40 puan.": "Llega en un arco de 5 desde el mundo 3. Cada uno +5°; si los recoges todos en orden, +15° y +40 puntos.",
 	"4. dünyadan sonra çıkar. İlk vuruşta çatlar ve ileri sıçrar (+6°); yakalayıp ikinci kez vurursan +30° ve +40 puan.": "Aparece desde el mundo 4. El primer golpe lo agrieta y salta hacia delante (+6°); atrápalo y golpéalo otra vez: +30° y +40 puntos.",
+	"Dokun: sıçra · Basılı tut: yüksel\nOdun topla, sıcak kal!": "Toca: salta · Mantén: sube\n¡Recoge leña, mantente caliente!",
+	"Hoş geldin hediyesi: +%d Kor": "Regalo de bienvenida: +%d Brasas",
 }
