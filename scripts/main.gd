@@ -346,6 +346,7 @@ var level_seg_i := 0
 var level_seg_a1 := 0.0     # bölüm olaylarının bittiği mesafe (son düzlük ya da Bekçi'den önce)
 var level_seg_open := false
 var level_hits := 0
+var level_t0 := 0.0                 # bölüm başlangıç zamanı (analitik: bölüm süresi)
 var level_embers := 0       # bölümde toplanan kor tozu
 var level_chain := 0        # bölümdeki en uzun kor tozu zinciri
 var level_goal3 := {}
@@ -1385,11 +1386,13 @@ func _update_boss(delta: float) -> void:
 	sfx.play("boss", -3.0, 0.0)
 	_start_trial(w_idx)
 	crashlog.note("patron " + nm)
+	Analytics.event(Analytics.BOSS_START, {"boss": bk + 1, "level": level_g + 1 if level_mode else 0})
 
 
 ## Patron süresi doldu (ya da Ayaz yenildi): yenilgi animasyonu; ilk kez yenilirse +100 Kor ve hikâye
 func _boss_defeated() -> void:
 	var k := boss_fx.kind
+	Analytics.event(Analytics.BOSS_DEFEAT, {"boss": k + 1, "first": not progress.bosses_beaten.has(k)})
 	boss_fx.defeat()
 	shake = maxf(shake, 0.6)
 	juice.flash(Color(1.0, 0.85, 0.55), 0.35, 0.5)
@@ -1916,6 +1919,7 @@ func _finalize_run() -> void:
 	if level_mode and death_cause != "finale" and death_cause != "quit":
 		last_pct = clampi(int((meters - start_m) / maxf(level_len, 1.0) * 100.0), 0, 99)
 		last_pct_prev = progress.record_level_fail(level_g, last_pct)
+		Analytics.event(Analytics.LEVEL_FAIL, {"level": level_g + 1, "pct": last_pct, "cause": death_cause})
 	else:
 		last_pct = -1
 	var new_best := score > best and not level_mode
@@ -5488,6 +5492,8 @@ func _setup_level(g: int) -> void:
 	level_g = g
 	level_info = Levels.data(g)
 	level_w = int(level_info["world"])
+	level_t0 = Time.get_ticks_msec() / 1000.0
+	Analytics.event(Analytics.LEVEL_START, {"level": g + 1, "world": level_w + 1, "fails": int(progress.level_fails[g]) if g < progress.level_fails.size() else 0})
 	level_len = float(level_info["len"])
 	level_seg_i = 0
 	level_hits = 0
@@ -5749,6 +5755,7 @@ func _complete_level() -> void:
 		progress.kor_lifetime += bonus_kor
 		res[1] = int(res[1]) + bonus_kor
 	crashlog.note("bölüm bitti %s maske=%d" % [Levels.title(level_g), mask])
+	Analytics.event(Analytics.LEVEL_COMPLETE, {"level": level_g + 1, "stars": ProgressScript.star_bits(mask), "hits": level_hits, "seconds": int(Time.get_ticks_msec() / 1000.0 - level_t0)})
 	if autoplay:
 		print("AUTOPLAY level done ", Levels.title(level_g), " mask=", mask)
 	if level_info["final"]:

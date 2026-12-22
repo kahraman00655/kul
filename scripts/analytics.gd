@@ -1,12 +1,12 @@
-## Analitik olay katmanı (hazırlık).
-## Oyun bu dosyadaki event() çağrılarıyla olay bildirir. Firebase Analytics eklentisi
-## henüz projede YOK: google-services.json ve Android eklentisi eklenene kadar olaylar
-## hiçbir yere gönderilmez, yalnızca bellekte tutulur (testler ve hata ayıklama için).
-## Eklenti eklendiğinde BACKENDS listesindeki adla bir singleton bulunursa olaylar ona iletilir.
+## Analitik olay katmanı. Oyun bu dosyadaki event() çağrılarıyla olay bildirir.
+## 1.91 (Ahmet onayladı): Android'de godotx_firebase "GodotxFirebaseAnalytics" eklentisi.
+## crashlog.gd Firebase çekirdeği hazır olunca eklentiyi başlatır ve attach() ile bağlar;
+## bağlanmadan önceki olaylar yalnızca bellekte tutulur (masaüstü ve testlerde de böyle).
+## Kişisel veri gönderilmez: yalnızca oyun içi olay adları ve sayılar.
 ## Olay listesi ve parametreler: docs/analytics_plan.md
 extends RefCounted
 
-const BACKENDS := ["GodotFirebaseAnalytics", "FirebaseAnalytics", "Firebase"]
+const BACKENDS := ["GodotxFirebaseAnalytics"]
 const KEEP := 50
 
 ## Olay adları (Firebase kuralı: küçük harf, alt çizgi, en çok 40 karakter)
@@ -19,6 +19,11 @@ const TASK_COMPLETE := "task_complete"
 const AD_WATCH := "ad_watch"
 const SESSION_END := "session_end"
 const NEW_RECORD := "new_record"
+const LEVEL_START := "level_start"
+const LEVEL_COMPLETE := "level_complete"
+const LEVEL_FAIL := "level_fail"
+const BOSS_START := "boss_start"
+const BOSS_DEFEAT := "boss_defeat"
 
 static var recent: Array = []
 static var _backend: Object = null
@@ -27,13 +32,13 @@ static var _session_start_ms := -1
 
 
 static func _find_backend() -> Object:
-	if not _looked:
-		_looked = true
-		for n: String in BACKENDS:
-			if Engine.has_singleton(n):
-				_backend = Engine.get_singleton(n)
-				break
 	return _backend
+
+
+## crashlog.gd çağırır: eklenti başlatıldı, olaylar artık Firebase'e gider
+static func attach(b: Object) -> void:
+	_backend = b
+	_looked = true
 
 
 ## Bağlı bir analitik eklentisi var mı? (Yoksa olaylar yalnızca yerelde tutulur)
@@ -50,10 +55,12 @@ static func event(event_name: String, params: Dictionary = {}) -> void:
 	var b := _find_backend()
 	if b == null:
 		return
-	if b.has_method("log_event"):
-		b.call("log_event", event_name, params)
-	elif b.has_method("logEvent"):
-		b.call("logEvent", event_name, params)
+	# Firebase parametreleri metin ya da sayı olmalı: bool -> 0/1
+	var p := {}
+	for k in params.keys():
+		var v = params[k]
+		p[str(k)] = (1 if v else 0) if typeof(v) == TYPE_BOOL else v
+	b.call("log_event", event_name, p)
 
 
 static func session_seconds() -> int:

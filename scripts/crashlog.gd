@@ -18,6 +18,8 @@ var _lines: PackedStringArray = []
 var _timer := 0.0
 var status_fn: Callable      # main.gd verir: o anki durumu tek satır döndürür
 var _fb_core: Object = null  # Firebase Core (yalnızca Android, eklenti varsa)
+const AnalyticsRef := preload("res://scripts/analytics.gd")
+
 var _crash: Object = null    # Firebase Crashlytics: hazır olunca dolar
 
 
@@ -58,6 +60,8 @@ func _init_firebase() -> void:
 
 
 func _on_core_ready(ok: bool) -> void:
+	if ok:
+		_init_analytics()
 	if not ok or not Engine.has_singleton("GodotxFirebaseCrashlytics"):
 		return
 	var c: Object = Engine.get_singleton("GodotxFirebaseCrashlytics")
@@ -70,6 +74,20 @@ func _on_core_ready(ok: bool) -> void:
 		for l in _lines:
 			c.call("log_message", l))
 	c.call("initialize")
+
+
+## Firebase Analytics (1.91): yalnızca analitik depolama izni; reklam kimliği/kişiselleştirme izni verilmez
+func _init_analytics() -> void:
+	if not Engine.has_singleton("GodotxFirebaseAnalytics"):
+		return
+	var a: Object = Engine.get_singleton("GodotxFirebaseAnalytics")
+	a.connect("analytics_initialized", func(ok2: bool) -> void:
+		if not ok2:
+			return
+		a.call("set_consent", {"analytics_storage": true, "ad_storage": false, "ad_user_data": false, "ad_personalization": false})
+		a.call("set_analytics_collection_enabled", true)
+		AnalyticsRef.attach(a))
+	a.call("initialize")
 
 
 func note(event: String) -> void:

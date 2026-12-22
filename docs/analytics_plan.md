@@ -31,3 +31,9 @@
    `BACKENDS` listesinde olmalı (yoksa eklenir).
 4. Gizlilik politikasında analitik verisinin belirtilmesi, Play Console "Veri güvenliği" formu.
 5. Cihazda Firebase DebugView ile olayların geldiğinin doğrulanması.
+
+## 1.91: Firebase Analytics açık
+- Eklenti: godotx_firebase 3.1.0 `firebase_analytics` modülü (android/firebase_analytics/*.aar), export_presets `firebase/enable_analytics=true`.
+- crashlog.gd Firebase çekirdeği hazır olunca `GodotxFirebaseAnalytics` eklentisini başlatır, izin: yalnızca `analytics_storage`; reklam depolama/kişiselleştirme izni verilmez. Sonra `analytics.gd attach()`.
+- Yeni olaylar: level_start (level, world, fails), level_complete (level, stars, hits, seconds), level_fail (level, pct, cause), boss_start (boss, level), boss_defeat (boss, first). Oturum ve geri dönüş (retention) Firebase'in otomatik olaylarıyla ölçülür.
+- Firebase konsolunda: Analytics > Events / Retention. Huni önerisi: level_start(level=1) → level_complete(level=1) → level_complete(level=7) → boss_defeat(boss=1).
