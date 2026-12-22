@@ -51,6 +51,8 @@ const RandomEvents := preload("res://scripts/random_events.gd")
 const CompanionScript := preload("res://scripts/companion.gd")
 const TitleScript := preload("res://scripts/title.gd")
 const EmbersScript := preload("res://scripts/embers.gd")
+const RareKorScript := preload("res://scripts/rare_kor.gd")
+const Rewards := preload("res://scripts/rewards.gd")
 const WorldCardScript := preload("res://scripts/worldcard.gd")
 const GroundGlowScript := preload("res://scripts/groundglow.gd")
 const JourneyScript := preload("res://scripts/journey.gd")
@@ -294,7 +296,9 @@ const BOSS_LEN := 16.0
 const BOSS_KOR := 15
 const AYAZ_KOR := 100
 const AYAZ_LEN := 20.0
+const BOSS_FIRST_KOR := 100   # bir patronu ilk kez yenince
 var boss_hp_seen := 0
+var boss_phase_seen := 1
 const BOSS_NAMES := ["Kıvılcım fırtınası", "Hortum geçidi", "Kum duvarı", "Güve sürüsü", "Buz devi", "Çöken kule", "Karanlık dalgası"]
 var boss_t := 0.0
 var boss_next := 300.0
@@ -352,6 +356,14 @@ var level_twist := ""         # bölüm sürprizi (Levels.TWISTS): night, tailwi
 var twist_timer := 0.0
 var level_assist := 0          # yardım eli: 0 yok, 1 hafif, 2 güçlü (art arda sönmelerden)
 var rescue_used := false       # "Son kıvılcım": bölümde bir kez, ısı kritikken önüne odun gelir
+var rescue_at := -99.0         # Son kıvılcımın geldiği an (run_seconds); Kömürcük hemen üstüne binmesin
+## Ateş ruhu yetenekleri (companion.gd, 1.90). comp_lv: seçili ruhun seviyesi (tur başında okunur)
+var comp_lv := 1
+var comp_fetch_cd := 4.0
+var comp_rescue_used := false  # Kömürcük: bölümde (serbest uçuşta turda) bir kez
+var comp_shield := 0           # İlk Alev: ruh kalkanı (0/1)
+var comp_shield_cd := 0.0      # İlk Alev 2-3. seviye: yeniden dolma
+var comp_guide_ref: Variant = null   # Fener: çizginin gösterdiği engel (Dictionary geçit ya da Node2D engel)
 var last_pct := -1             # son sönmede bölümün yüzde kaçı geçildi
 ## Yarı yol kaydı (1.88): bölümün yarısı geçilince durum saklanır. Bu denemede sönersen kalp gitmez,
 ## sonuç ekranındaki düğme bölümü bir kez yarı yoldan sürdürür (ısı %60). İkinci sönüş normal sayılır.
@@ -448,6 +460,16 @@ var _banner_tw: Tween
 var pace_phase := 0
 var pace_t := 0.0
 var gold_got := 0
+# Ödül hissi (rewards.gd): seri kademesi etiketi, nadir/efsanevi kor, riskli rota
+var rare: Node2D = null
+var tier_label: Label = null
+var _tier_prev := 0          # bir önceki karedeki seri (kademe geçişini yakalar)
+var _tier_tw: Tween = null
+var rare_kind := 0           # sıradaki özel korun türü (Rewards.NONE/RARE/LEGEND)
+var rare_next_d := 1.0e9     # tur başından bu kadar yol sonra yer aranır
+var rare_wait := 0.0         # riskli yer beklenen süre; dolarsa yüksek tavana konur
+var risky_want := false      # bu bölümde riskli rota kurulacak
+var risky_done := false
 var ember_timer := 1.0
 var ember_chain := 0
 var ember_chain_t := 0.0
@@ -653,6 +675,8 @@ func _ready() -> void:
 	world.add_child(companion)
 	embers = EmbersScript.new()
 	world.add_child(embers)
+	rare = RareKorScript.new()
+	world.add_child(rare)
 	segments = SegmentsScript.new()
 	world.add_child(segments)
 	ground_glow = GroundGlowScript.new()
@@ -743,6 +767,8 @@ func _ready() -> void:
 	combo_label = _make_label(30, HORIZONTAL_ALIGNMENT_LEFT)
 	combo_label.add_theme_font_override("font", FontBold)
 	combo_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
+	tier_label = _make_label(24, HORIZONTAL_ALIGNMENT_LEFT)
+	tier_label.add_theme_font_override("font", FontBold)
 	chase = ChaseScript.new()
 	world.add_child(chase)
 	chase.z_index = 5
@@ -892,6 +918,8 @@ func _on_resize() -> void:
 	thrill_label.size.x = view.x - 80.0
 	thrill_label.pivot_offset = Vector2(thrill_label.size.x * 0.5, 20.0)
 	combo_label.size.x = 300.0
+	tier_label.position = Vector2(124, 156.0 + top_inset)
+	tier_label.size.x = 360.0
 	for l: Label in [temp_label, score_label, center_label, hint_label, banner_label]:
 		l.size.x = view.x - 80.0
 		l.position.x = 40.0
@@ -1156,6 +1184,121 @@ func _cold_mult() -> float:
 	return (0.85 if skin == 8 else 1.0) * RunCards.mult(cards, "cold")
 
 
+## Buzkıran: soğuk akım, buz sarkıtı ve buz güllesi hasarı %35/45/55 azalır (taş dünyada taşlar etkilenmez)
+func _ice_mult() -> float:
+	var v := CompanionScript.val_if(companion.kind, comp_lv, "ice")
+	if v <= 0.0:
+		return 1.0
+	_comp_cue()
+	return 1.0 - v / 100.0
+
+
+func _dash_cost() -> float:
+	if CompanionScript.val_if(companion.kind, comp_lv, "dash") > 0.0:
+		return 0.0
+	return DASH_COST - (2.0 if skin == 3 else 0.0)
+
+
+## Bölüm (ya da tur) başında ruh yeteneklerini kur
+func _comp_reset_level() -> void:
+	comp_lv = progress.spirit_level(companion.kind)
+	comp_fetch_cd = 4.0
+	comp_rescue_used = false
+	comp_shield = 1 if CompanionScript.ability(companion.kind) == "shield" else 0
+	comp_shield_cd = 0.0
+	comp_guide_ref = null
+	rescue_at = -99.0
+
+
+## Yetenek tetiklendi: ruh kısa bir an belirir ve kendi sesini çalar (en çok 3 sn'de bir)
+func _comp_cue(force_sound := false) -> void:
+	if companion.cue() or force_sound:
+		var snd: Array = CompanionScript.SPIRITS[companion.kind]["snd"]
+		sfx.play_pitch(str(snd[0]), -7.0, float(snd[1]))
+
+
+## Her karede: Kıvılcım odun getirir, Kömürcük kurtarır, İlk Alev kalkanı dolar, Fener yolu çizer
+func _update_comp(delta: float) -> void:
+	if state != State.PLAYING or run_intro_t > 0.0:
+		return
+	var k := companion.kind
+	match CompanionScript.ability(k):
+		"fetch":
+			comp_fetch_cd -= delta
+			if comp_fetch_cd <= 0.0:
+				comp_fetch_cd = 1.0   # odun yoksa kısa süre sonra yine bak
+				var best_w: Node2D = null
+				var best_d := 300.0
+				for w in woods:
+					if w.has_meta("buddy") or w.position.x < fire.position.x - 20.0 or w.fuel == WoodScript.Fuel.FLINT:
+						continue
+					var d := w.position.distance_to(fire.position)
+					if d < best_d:
+						best_d = d
+						best_w = w
+				if best_w != null:
+					best_w.set_meta("buddy", true)   # _collide odunu aleve çeker
+					comp_fetch_cd = CompanionScript.power(k, comp_lv)
+					_comp_cue()
+		"rescue":
+			# Kömürcük: Son kıvılcım ile aynı anda gelmez (3 sn arayla), boss anında da çalışır
+			if not comp_rescue_used and temp > 0.0 and temp < temp_max * CompanionScript.RESCUE_FRAC \
+					and meters - start_m >= 20.0 and run_seconds - rescue_at >= 3.0:
+				comp_rescue_used = true
+				var heat := CompanionScript.power(k, comp_lv)
+				temp = minf(temp_max, temp + heat)
+				fire.pulse_ring(Color(1.0, 0.55, 0.2))
+				_popup(fire.position + Vector2(-40, -90), "+%d°" % int(heat), Color(1.0, 0.7, 0.4))
+				_comp_cue(true)
+		"shield":
+			if comp_shield == 0 and comp_shield_cd > 0.0:
+				comp_shield_cd -= delta
+				if comp_shield_cd <= 0.0:
+					comp_shield = 1
+					_comp_cue()
+		"guide":
+			_update_fener()
+
+
+## Fener: yeni gelen geçidin/engelin güvenli hizasına soluk çizgi (engel daha ekrana girmeden)
+func _update_fener() -> void:
+	if lane_mode:
+		return
+	var fx := fire.position.x
+	var best_x := INF
+	var ref: Variant = null
+	if segments != null:
+		for p: Dictionary in segments.pillars:
+			if not p["done"] and not p.has("fener") and float(p["x"]) > fx + 120.0 and float(p["x"]) < best_x:
+				best_x = float(p["x"])
+				ref = p
+	for ob in obstacles:
+		if is_instance_valid(ob) and not ob.has_meta("fener") and ob.position.x > fx + 120.0 and ob.position.x < best_x and ob.safe_y(170.0) > 0.0:
+			best_x = ob.position.x
+			ref = ob
+	if ref != null and (comp_guide_ref == null or companion.guide_t <= 0.0):
+		if ref is Dictionary:
+			(ref as Dictionary)["fener"] = true
+		else:
+			(ref as Node2D).set_meta("fener", true)
+		comp_guide_ref = ref
+		companion.guide_t = CompanionScript.power(companion.kind, comp_lv)
+		_comp_cue()
+	if companion.guide_t > 0.0 and comp_guide_ref != null:
+		var tx := -1.0
+		var ty := -1.0
+		if comp_guide_ref is Dictionary:
+			tx = float(comp_guide_ref["x"])
+			ty = float(comp_guide_ref["gap_y"])
+		elif is_instance_valid(comp_guide_ref):
+			tx = (comp_guide_ref as Node2D).position.x
+			ty = comp_guide_ref.safe_y(170.0)
+		if tx < fx + 20.0 or ty < 0.0:
+			companion.guide_t = 0.0
+		else:
+			companion.show_guide(fire.position + Vector2(40.0, 0.0), Vector2(tx, ty), 0.0)
+
+
 ## Patron anı: dünyanın sonuna yaklaşınca 16 saniyelik sınav; dayanırsan bonus
 func _update_boss(delta: float) -> void:
 	if state != State.PLAYING or finale_test:
@@ -1169,6 +1312,13 @@ func _update_boss(delta: float) -> void:
 			shake = maxf(shake, 0.35)
 			sfx.play("flare", -2.0, 0.0)
 			fire.cheer(1.0)
+			_vibrate(40)
+		if boss_fx.phase != boss_phase_seen:
+			# 2. evre: patron öfkelenir, kısa parlama
+			boss_phase_seen = boss_fx.phase
+			juice.flash(Color(1.0, 0.35, 0.2), 0.25, 0.3)
+			shake = maxf(shake, 0.3)
+			sfx.play("rumble", -4.0, 0.05)
 			_vibrate(40)
 		if boss_fx.defeated:
 			boss_t = minf(boss_t, 0.0001)
@@ -1198,7 +1348,7 @@ func _update_boss(delta: float) -> void:
 				stats["ayaz_down"] = int(stats.get("ayaz_down", 0)) + 1
 				_show_banner(tr("Ayaz'ı yendin!") + "\n" + tr("+%d Kor") % AYAZ_KOR)
 				_burst(boss_fx.boss_pos(), Color(0.7, 0.9, 1.0, 1.0), 60, 420.0)
-			boss_fx.finish()
+			_boss_defeated()
 			trial.show_guardian = true
 		return
 	var w_idx := level_w if level_mode else (int(fmod(meters, FINAL_M - 300.0) / 300.0) if endless else int(meters / 300.0))
@@ -1218,18 +1368,39 @@ func _update_boss(delta: float) -> void:
 	boss_t = BOSS_LEN
 	boss_wood_t = 0.5
 	var nm: String = BOSS_NAMES[clampi(w_idx, 0, 6)]
-	var creature := boss_fx.start(w_idx if not endless else (6 if randf() < 0.3 else w_idx))
+	var bk := w_idx if not endless else (6 if randf() < 0.3 else w_idx)
+	boss_fx.start(bk, AYAZ_LEN if clampi(bk, 0, 6) == 6 else BOSS_LEN)
 	boss_hp_seen = boss_fx.hp
+	boss_phase_seen = 1
 	trial.show_guardian = false
+	shake = maxf(shake, 0.45)
+	sfx.play("rumble", -2.0, 0.0)
 	if boss_fx.max_hp > 0:
 		boss_t = AYAZ_LEN
-		_show_banner(tr(creature) + "\n" + tr("Güneş parçalarına dokun, Ayaz'a ışık fırlat!"))
+		_show_banner(tr("Güneş parçalarına dokun, Ayaz'a ışık fırlat!"))
 	else:
-		_show_banner(tr(creature) + "\n" + tr("16 saniye dayan!"))
+		# Adı giriş kartı gösterir; yazı yalnızca ne yapılacağını söyler
+		_show_banner(tr("16 saniye dayan!"))
 	juice.flash(Color(1.0, 0.3, 0.25), 0.18, 0.4)
 	sfx.play("boss", -3.0, 0.0)
 	_start_trial(w_idx)
 	crashlog.note("patron " + nm)
+
+
+## Patron süresi doldu (ya da Ayaz yenildi): yenilgi animasyonu; ilk kez yenilirse +100 Kor ve hikâye
+func _boss_defeated() -> void:
+	var k := boss_fx.kind
+	boss_fx.defeat()
+	shake = maxf(shake, 0.6)
+	juice.flash(Color(1.0, 0.85, 0.55), 0.35, 0.5)
+	sfx.play("rumble", 0.0, 0.0)
+	sfx.play("flare", -3.0, 0.1)
+	_vibrate(60)
+	if progress.boss_first_defeat(k):
+		progress.kor += BOSS_FIRST_KOR
+		progress.kor_lifetime += BOSS_FIRST_KOR
+		progress.save()
+		_show_banner(tr(boss_fx.story()) + "\n" + tr("İlk zafer! +%d Kor") % BOSS_FIRST_KOR, true)
 
 
 ## Patron yaratığının saldırıları: uyarıdan sonra gelir, çarparsa alev soğur
@@ -1416,6 +1587,7 @@ func _start() -> void:
 	pace_phase = 0
 	pace_t = 0.0
 	gold_got = 0
+	_odul_reset()
 	segments.clear()
 	seg_kind = ""
 	seg_last = ""
@@ -1501,6 +1673,7 @@ func _start() -> void:
 		crashlog.note("gece " + night_event)
 	var active := progress.consume_equipped()
 	shield_hits = 2 if active.has("shield") else 0
+	_comp_reset_level()
 	newbie_bounce = 1 if int(progress.life["runs"]) < 3 and not daily_run and not autoplay else 0
 	first_run = (int(progress.life["runs"]) == 0 and not daily_run and not autoplay and start_m <= 0.0) or force_first_run
 	welcome_line_done = false
@@ -1548,6 +1721,7 @@ func _start() -> void:
 	embers.glow = 1.0
 	if level_mode:
 		_setup_level(pending_level)
+		_odul_plan_level()
 		# Bölümün kendi 3. yıldız hedefi var: serbest uçuş görevi araya girmesin
 		run_goal = {}
 	pending_level = -1
@@ -1576,6 +1750,8 @@ func _start() -> void:
 	var notes := PackedStringArray()
 	if shield_hits > 0:
 		notes.append(tr("Kalkan açık"))
+	if comp_shield > 0:
+		notes.append(tr("Ruh kalkanı"))
 	if calm:
 		notes.append(tr("Rüzgâr yavaş"))
 	if notes.size() > 0:
@@ -1596,6 +1772,8 @@ func _hurt(src: String, count := true) -> void:
 	last_hit = src
 	last_hit_t = 0.0
 	fire.hurt()
+	if src != "rain":
+		_combo_break()   # yalnızca gerçek darbe seriyi koparır (yağmurun ısı emmesi koparmaz)
 	seg_hits += 1
 	if level_mode and count:
 		level_hits += 1
@@ -1756,6 +1934,11 @@ func _finalize_run() -> void:
 	# Eşlikçi ruhun Kor eki (mesafe ve skoru etkilemez)
 	var sp_gain := progress.kor - kor_before
 	var sp_bonus := ceili(sp_gain * CompanionScript.kor_bonus(companion.kind) / 100.0) if sp_gain > 0 else 0
+	# Köz: turda kazanılan Kor'a ayrıca +%25/35/45
+	var koz := CompanionScript.val_if(companion.kind, comp_lv, "kor")
+	if koz > 0.0 and sp_gain > 0:
+		sp_bonus += ceili(sp_gain * koz / 100.0)
+		_comp_cue()
 	# Kor kesesi kartı ve Kül Köyü feneri
 	sp_bonus += ceili(sp_gain * (RunCards.mult(cards, "kor") - 1.0)) if sp_gain > 0 else 0
 	sp_bonus += ceili(sp_gain * menu.village.kor_bonus_pct() / 100.0) if sp_gain > 0 else 0
@@ -1785,6 +1968,9 @@ func _finalize_run() -> void:
 	var rewards := PackedStringArray()
 	if run_goal_done:
 		rewards.append(tr("Tur görevi tamam: +%d Kor") % RUN_GOAL_KOR)
+	var rare_line := _odul_result_line()
+	if rare_line != "":
+		rewards.append(rare_line)
 	if not progress.welcome_done and (first_run or int(progress.life["runs"]) > 1):
 		progress.welcome_done = true
 		progress.save()
@@ -1830,7 +2016,7 @@ func _finalize_run() -> void:
 			progress.rate_state = 1
 			progress.rate_later_run = int(progress.life["runs"])
 			progress.save()
-	_show_result(score, maxi(0, progress.kor - kor_before), rec_text, rec_col, rewards, goal)
+	_show_result(score, maxi(0, progress.kor - kor_before) + int(stats.get("rare_kor", 0)), rec_text, rec_col, rewards, goal)
 	menu_btn.show()
 	retry_btn.show()
 	center_label.hide()
@@ -3023,6 +3209,10 @@ func _autoplay_step() -> void:
 				_lane_bot()
 				return
 			var ty := _obstacle_target_y()
+			if boss_t > 0.0 or boss_fx.active:
+				var bty := boss_fx.bot_target_y(fire.position)
+				if bty > 0.0:
+					ty = bty
 			if ty <= 0.0:
 				ty = segments.next_target_y(fire.position.x)
 			if ty <= 0.0:
@@ -3161,13 +3351,24 @@ func _process(delta: float) -> void:
 		hud.marks = [[0.25, level_shards >= 1], [0.55, level_shards >= 2], [0.85, level_shards >= 3]]
 	else:
 		hud.prog = -1.0
+	# Patron çubuğu: kalan süre patronun canı gibi azalır
+	if state == State.PLAYING and boss_t > 0.0 and boss_fx.active:
+		var bl := AYAZ_LEN if boss_fx.max_hp > 0 else BOSS_LEN
+		hud.boss_frac = clampf(boss_t / bl, 0.0, 1.0) if boss_fx.max_hp <= 0 else float(boss_fx.hp) / float(maxi(boss_fx.max_hp, 1))
+		hud.boss_name = tr(str(boss_fx.BOSSES[boss_fx.kind]["name"]))
+		hud.boss_col = boss_fx.BOSSES[boss_fx.kind]["col"]
+		hud.boss_phase = boss_fx.phase
+		hud.boss_intro = boss_fx.in_intro()
+	else:
+		hud.boss_frac = -1.0
 	companion.target = fire.position
 	ground_glow.active = state == State.PLAYING
 	ground_glow.fire_pos = fire.position
 	ground_glow.ground_y = ground_y
 	ground_glow.heat = fire.heat
 	companion.on_menu = state == State.READY
-	companion.visible = state == State.READY  # ruh artık turda değil, ana ekranın maskotu
+	# Ruh turda görünmez (ana ekranın maskotu); yalnızca yeteneği tetiklenince kısa bir an belirir
+	companion.visible = state == State.READY or (state == State.PLAYING and companion.run_visible())
 	# Ana menüde ısı çubuğu ve derece görünmez; sadece oyunda
 	# Sönünce (dirilme sorusu ve sonuç ekranı) çubuk yumuşakça kaybolur, yeniden denemede geri gelir
 	var hud_a := 0.0 if state == State.DEAD else 1.0
@@ -3306,7 +3507,8 @@ func _update_play(delta: float) -> void:
 				h.used = true
 				if _shield_blocks(h.position):
 					continue
-				temp -= COLD_HIT * _cold_mult()
+				var cold_dmg := COLD_HIT * _cold_mult() * _ice_mult()
+				temp -= cold_dmg
 				world_hit = true
 				_hurt("ice")
 				shake = 0.45
@@ -3314,7 +3516,7 @@ func _update_play(delta: float) -> void:
 				_hitstop(0.07)
 				fire.chill()
 				hud.flash = 1.0
-				_popup(fire.position, "-%d°" % int(COLD_HIT), Color(0.65, 0.85, 1.0))
+				_popup(fire.position, "-%d°" % int(cold_dmg), Color(0.65, 0.85, 1.0))
 				_burst(fire.position, Color(0.8, 0.92, 1.0, 0.9))
 				sfx.play("cold", -2.0)
 				_vibrate(70)
@@ -3322,7 +3524,8 @@ func _update_play(delta: float) -> void:
 				h.used = true
 				if _shield_blocks(h.position):
 					continue
-				temp -= ICICLE_HIT * _cold_mult()
+				var ice_dmg := ICICLE_HIT * _cold_mult() * (1.0 if h.stone else _ice_mult())
+				temp -= ice_dmg
 				world_hit = true
 				_hurt("ice")
 				vel.y += 320.0
@@ -3331,12 +3534,12 @@ func _update_play(delta: float) -> void:
 				_hitstop(0.08)
 				hud.flash = 1.0
 				if h.stone:
-					_popup(fire.position, "-%d°" % int(ICICLE_HIT), Color(0.95, 0.75, 0.6))
+					_popup(fire.position, "-%d°" % int(ice_dmg), Color(0.95, 0.75, 0.6))
 					_burst(fire.position, Color(0.45, 0.35, 0.3, 0.95), 26, 260.0)
 					sfx.play("hiss", 0.0)
 				else:
 					fire.chill()
-					_popup(fire.position, "-%d°" % int(ICICLE_HIT), Color(0.75, 0.9, 1.0))
+					_popup(fire.position, "-%d°" % int(ice_dmg), Color(0.75, 0.9, 1.0))
 					_burst(fire.position, Color(0.85, 0.95, 1.0, 0.95), 26, 260.0)
 					sfx.play("cold", 0.0)
 				_vibrate(80)
@@ -3453,6 +3656,7 @@ func _update_play(delta: float) -> void:
 	_update_pace(delta)
 	_update_segment(delta)
 	_update_embers(delta)
+	_odul_update(delta)
 	_scroll(delta, speed * (1.0 + rush))
 	_spawn(delta)
 	_spawn_hazard(delta)
@@ -3476,6 +3680,7 @@ func _update_play(delta: float) -> void:
 	_update_run_goal()
 	_update_boss(delta)
 	_update_buddy(delta)
+	_update_comp(delta)
 	trail.feed(delta, fire.position)
 	if level_mode:
 		_update_level()
@@ -3662,11 +3867,17 @@ func _update_embers(delta: float) -> void:
 		var p: Vector2 = embers.dots[i][0]
 		if p.distance_to(fire.position) < reach:
 			if embers.dots[i][2]:
-				gold_got += 1
-				bonus += GOLD_SCORE * combo_mult()
-				if gold_got % 4 == 0:
-					progress.kor += 1
-					progress.kor_lifetime += 1
+				# Riskli rota tozu iki kat değerli (puan ve Kor sayacı)
+				var worth := 2 if embers.dots[i].size() > 3 else 1
+				if worth > 1:
+					bonus += EMBER_SCORE * combo_mult()
+					stats["risky"] = int(stats.get("risky", 0)) + 1
+				for _w in worth:
+					gold_got += 1
+					bonus += GOLD_SCORE * combo_mult()
+					if gold_got % 4 == 0:
+						progress.kor += 1
+						progress.kor_lifetime += 1
 				sfx.play("star", -10.0, 0.05)
 			embers.pop(p)
 			embers.dots.remove_at(i)
@@ -3701,6 +3912,8 @@ func _scroll(delta: float, spd: float) -> void:
 		ghosts.scroll(spd * delta)
 	if embers != null:
 		embers.scroll(spd * delta)
+	if rare != null:
+		rare.scroll(spd * delta)
 	if segments != null:
 		segments.scroll(spd * delta)
 	if trail != null:
@@ -4093,6 +4306,14 @@ func _shield_blocks(pos: Vector2) -> bool:
 	if pw_time["shield"] > 0.0:
 		_burst(fire.position, Color(0.6, 0.85, 1.0, 0.9), 20)
 		return true
+	if comp_shield > 0:
+		# İlk Alev: ruh kalkanı önce harcanır (eşya kalkanı saklı kalır)
+		comp_shield = 0
+		comp_shield_cd = CompanionScript.val_if(companion.kind, comp_lv, "shield")
+		_popup(pos + Vector2(-50, -60), tr("Kalkan!"), Color(1.0, 0.95, 0.7))
+		_burst(fire.position, Color(1.0, 0.95, 0.7, 0.9), 24)
+		_comp_cue(true)
+		return true
 	if shield_hits <= 0:
 		return false
 	shield_hits -= 1
@@ -4169,8 +4390,9 @@ func _collide() -> void:
 			_start_fever()
 			_popup(fire.position + Vector2(-120, -200), tr("İlk turuna özel!"), Color(1.0, 0.9, 0.5))
 		elif combo >= FEVER_COMBO and combo % FEVER_COMBO == 0:
-			_start_fever()
-		elif combo >= 5 and combo % 5 == 0:
+			# Güneş öfkesi kademesi alev seliyle aynı an: tek yazı, seli o ad duyurur
+			_start_fever(tr("GÜNEŞ ÖFKESİ!"))
+		elif combo >= 10 and combo % 5 == 0:
 			_popup(fire.position + Vector2(-70, -150), tr("Seri x%d!") % mult, Color(1.0, 0.8, 0.35))
 			sfx.play("flare", -2.0, 0.0)
 		stats["fuel"] = int(stats["fuel"]) + 1
@@ -4400,6 +4622,7 @@ func _update_rescue() -> void:
 	if temp > temp_max * RESCUE_AT or meters - start_m < 20.0:
 		return
 	rescue_used = true
+	rescue_at = run_seconds
 	var y := fire.position.y
 	var ty := segments.next_target_y(fire.position.x) if segments != null else -1.0
 	if ty > 0.0:
@@ -4660,10 +4883,14 @@ func _dash() -> void:
 	if dash_cd > 0.0 or paused:
 		return
 	dash_cd = 1.0 * RunCards.mult(cards, "dash_cd")
-	dash_t = 0.3
+	var golge := CompanionScript.val_if(companion.kind, comp_lv, "dash")
+	# Gölge: atılma ısı harcamaz, koruma süresi uzar
+	dash_t = 0.3 * (1.0 + maxf(golge, 0.0) / 100.0)
 	pressing = false
+	if golge > 0.0:
+		_comp_cue()
 	if not lane_mode:
-		temp = maxf(0.0, temp - (DASH_COST - (2.0 if skin == 3 else 0.0)))
+		temp = maxf(0.0, temp - _dash_cost())
 		vel = Vector2(DASH_SPEED, minf(vel.y, 0.0) * 0.3 - 120.0)
 	fire.do_flare()
 	fire.swell(0.6)
@@ -4673,13 +4900,13 @@ func _dash() -> void:
 	stats["dash"] = int(stats.get("dash", 0)) + 1
 
 
-func _start_fever() -> void:
+func _start_fever(title := "") -> void:
 	juice.flash(Color(1.0, 0.95, 0.7), 0.35, 0.4)
 	zoom_kick = maxf(zoom_kick, 0.05)
 	fever_t = FEVER_TIME
 	resin_timer = maxf(resin_timer, FEVER_TIME)
 	stats["fever"] = int(stats.get("fever", 0)) + 1
-	_show_banner(tr("ALEV SELİ!"))
+	_show_banner(title if title != "" else tr("ALEV SELİ!"))
 	sfx.play("fever", -2.0, 0.0)
 	_burst(fire.position, Color(1.0, 0.95, 0.6, 1.0), 50, 380.0)
 	fire.pulse_ring(Color(1.0, 0.9, 0.5))
@@ -5272,6 +5499,7 @@ func _setup_level(g: int) -> void:
 	level_secret_done = false
 	level_final = false
 	rescue_used = false
+	_comp_reset_level()
 	last_pct = -1
 	var resume := cp_pending and cp_ready_g == g and not level_cp_snap.is_empty()
 	cp_pending = false
@@ -5634,9 +5862,14 @@ func _add_sun_charge(n: float) -> void:
 	if not _sun_unlocked() or state != State.PLAYING:
 		return
 	var was := sun_charge >= SUN_CHARGE_NEED
+	var cira := CompanionScript.val_if(companion.kind, comp_lv, "sun")
+	if cira > 0.0:
+		n *= 1.0 + cira / 100.0
 	sun_charge = minf(sun_charge + n, SUN_CHARGE_NEED)
 	if not was and sun_charge >= SUN_CHARGE_NEED:
 		sfx.play("star", -6.0)
+		if cira > 0.0:
+			_comp_cue()
 		if not sun_hint_done:
 			sun_hint_done = true
 			_show_banner(tr("Güneş Patlaması hazır! Güneş düğmesine dokun"))
@@ -5893,7 +6126,8 @@ func _update_obstacles() -> void:
 				_burst(fp, Color(0.8, 0.9, 1.0, 0.9), 28, 260.0)
 				sfx.play("hiss", 0.0)
 			ObstacleScript.Kind.PENDULUM:
-				temp -= PENDULUM_HIT * _cold_mult()
+				var pend_dmg := PENDULUM_HIT * _cold_mult() * (1.0 if ob.stone else _ice_mult())
+				temp -= pend_dmg
 				_hurt("pendulum")
 				# Gülle alevi kendi gidiş yönüne savurur
 				vel = (ob.ball_vel() * 0.5 + (fp - ob.ball_pos()).normalized() * 380.0).limit_length(700.0)
@@ -5905,7 +6139,7 @@ func _update_obstacles() -> void:
 					juice.flash(Color(0.75, 0.9, 1.0), 0.3, 0.25)
 					_burst(fp, Color(0.85, 0.95, 1.0, 0.95), 26, 260.0)
 					sfx.play("cold", 0.0)
-				_popup(fp, "-%d°" % int(PENDULUM_HIT), Color(0.75, 0.9, 1.0) if not ob.stone else Color(0.95, 0.75, 0.6))
+				_popup(fp, "-%d°" % int(pend_dmg), Color(0.75, 0.9, 1.0) if not ob.stone else Color(0.95, 0.75, 0.6))
 			ObstacleScript.Kind.MILL:
 				temp -= MILL_HIT * _cold_mult()
 				_hurt("mill")
@@ -6292,6 +6526,7 @@ func _lane_update(delta: float) -> void:
 	ember_timer = 99.0
 	orb_timer = 99.0
 	_update_embers(delta)
+	_odul_update(delta)
 	_scroll(delta, spd)
 	_lane_collide()
 	_check_segment_hits()
@@ -6391,3 +6626,222 @@ func _lane_bot() -> void:
 			best = i
 	if best >= 0 and lane_switch_t > 0.12:
 		_lane_move(signi(best - lane))
+
+
+# ---------------------------------------------------------------------------
+# Ödül hissi (rewards.gd, rare_kor.gd): seri kademeleri, nadir/efsanevi kor, riskli rota
+# ---------------------------------------------------------------------------
+
+## Tur başı: ödül durumunu sıfırla, serbest uçuşta ilk özel kor zarını at
+func _odul_reset() -> void:
+	if rare != null:
+		rare.clear()
+	_tier_prev = 0
+	if tier_label != null:
+		tier_label.text = ""
+	stats["rare"] = 0
+	stats["legend"] = 0
+	stats["rare_kor"] = 0
+	stats["risky"] = 0
+	risky_want = false
+	risky_done = false
+	rare_wait = 0.0
+	rare_kind = Rewards.roll_special(randf())
+	rare_next_d = randf_range(Rewards.FREE_GAP_MIN, Rewards.FREE_GAP_MAX)
+
+
+## Bölüm başı: bölüm başına bir zar (çoğunlukla nadir, 8'de bir efsanevi), riskli rota kararı
+func _odul_plan_level() -> void:
+	rare_kind = Rewards.roll_special(randf())
+	rare_next_d = level_len * randf_range(0.3, 0.75)
+	risky_want = Rewards.risky_roll(level_mode, level_w, bool(level_info.get("boss", false)), randf())
+	risky_done = false
+
+
+## Seri kopar: yalnızca gerçek darbede çağrılır (_hurt, yağmur hariç)
+func _combo_break() -> void:
+	var had := combo
+	combo = 0
+	combo_timer = 0.0
+	_tier_prev = 0
+	if had < 2 or tier_label == null or state != State.PLAYING:
+		return
+	sfx.play("crack", -4.0, 0.05)
+	tier_label.text = tr("Zincir koptu")
+	tier_label.add_theme_color_override("font_color", Color(0.78, 0.78, 0.8))
+	_tier_anim(Color(2.0, 2.0, 2.0, 1.0), 0.7, true)
+
+
+## Kademe etiketi: kısa büyüyüp oturur, sonra söner (kopunca gri parlayıp titrer)
+func _tier_anim(start_mod: Color, hold: float, shake_x: bool) -> void:
+	if _tier_tw != null and _tier_tw.is_valid():
+		_tier_tw.kill()
+	tier_label.modulate = start_mod
+	tier_label.pivot_offset = Vector2(0.0, tier_label.size.y * 0.5)
+	tier_label.scale = Vector2(1.35, 1.35) if not shake_x else Vector2.ONE
+	tier_label.position.x = 124.0
+	_tier_tw = tier_label.create_tween()
+	if shake_x:
+		for k in 3:
+			_tier_tw.tween_property(tier_label, "position:x", 124.0 + (8.0 if k % 2 == 0 else -8.0), 0.04)
+		_tier_tw.tween_property(tier_label, "position:x", 124.0, 0.04)
+	else:
+		_tier_tw.tween_property(tier_label, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_tier_tw.parallel().tween_property(tier_label, "modulate", Color(1, 1, 1, 1), 0.25)
+	_tier_tw.tween_interval(hold)
+	_tier_tw.tween_property(tier_label, "modulate:a", 0.0, 0.35)
+
+
+func _odul_update(delta: float) -> void:
+	if state != State.PLAYING or rare == null:
+		return
+	# Seri kademesi: yeni kademeye girilince ad etiketi ve bir perde tiz çan
+	var up := Rewards.tier_up(_tier_prev, combo)
+	_tier_prev = combo
+	if up >= 0:
+		sfx.play_combo(Rewards.TIER_STEP[up], -4.0)
+		if up >= 2:
+			sfx.play("flare", -5.0, 0.0)
+		# Alev seli aynı anda başladıysa adı zaten büyük yazıyla duyurulur: ikinci yazı yok
+		if fever_t < FEVER_TIME - 0.05:
+			tier_label.text = tr(Rewards.tier_name(up))
+			tier_label.add_theme_color_override("font_color", Rewards.TIER_COLS[up])
+			_tier_anim(Color(1.6, 1.5, 1.2, 1.0), 0.9, false)
+	_odul_risky()
+	_odul_spawn_rare(delta)
+	# Toplama
+	var got: Dictionary = rare.take(fire.position, HIT_DIST * 1.1 * progress.reach_mult())
+	if not got.is_empty():
+		_rare_collect(int(got["kind"]), got["pos"])
+
+
+## Nadir/efsanevi kor alındı: Kor hemen eklenir ve kaydedilir, kısa ağır çekim, patlama, ses, kart
+func _rare_collect(kind: int, at: Vector2) -> void:
+	var v := Rewards.value(kind)
+	progress.kor += v
+	progress.kor_lifetime += v
+	progress.save()
+	stats["rare_kor"] = int(stats.get("rare_kor", 0)) + v
+	if kind == Rewards.LEGEND:
+		stats["legend"] = int(stats.get("legend", 0)) + 1
+	else:
+		stats["rare"] = int(stats.get("rare", 0)) + 1
+	var col := RareKorScript.color(kind)
+	_burst(at, Color(col, 1.0), 40 if kind == Rewards.LEGEND else 28, 360.0)
+	fire.pulse_ring(col)
+	juice.flash(col, 0.22 if kind == Rewards.LEGEND else 0.14, 0.35)
+	sfx.play("rare", -1.0 if kind == Rewards.LEGEND else -3.0, 0.0)
+	if kind == Rewards.LEGEND:
+		sfx.play("fever", -8.0, 0.0)
+		zoom_kick = maxf(zoom_kick, 0.05)
+	_vibrate(50)
+	# 0,35 sn ağır çekim (gerçek zaman), testte ve başka ağır çekim sürerken yok
+	if Engine.time_scale >= 0.99 and not autoplay:
+		Engine.time_scale = 0.3
+		get_tree().create_timer(0.35, true, false, true).timeout.connect(func() -> void:
+			if Engine.time_scale == 0.3:
+				Engine.time_scale = 1.0)
+	for c in get_tree().get_nodes_in_group("reward_card"):
+		(c as Node).queue_free()
+	RareKorScript.show_card(ui_layer, "%s +%d" % [tr(Rewards.card_name(kind)), v], col, 236.0 + top_inset, view.x, FontBold)
+	crashlog.note("nadir kor %d" % v)
+
+
+## Riskli bir yer: sabit geçidin kenarı ya da dikenli dalın altı (yoksa INF)
+func _risky_spot() -> Dictionary:
+	for p in segments.pillars:
+		if p.has("rr") or float(p["x"]) < view.x - 10.0:
+			continue
+		p["rr"] = true
+		if p.has("amp"):
+			# Kayan geçit: boşluğun salındığı orta çizgi (boşluk her an kayıp gidebilir)
+			return {"x": float(p["x"]), "y": float(p["base"]), "w": 0.0}
+		var top: float = float(p["gap_y"]) - float(p["gap"]) * 0.5
+		var bot: float = float(p["gap_y"]) + float(p["gap"]) * 0.5
+		var hi := randf() < 0.5
+		var y := (top + 50.0) if hi else (bot - 50.0)
+		return {"x": float(p["x"]), "y": y, "w": 0.0}
+	for h in hazards:
+		if h.kind != HazardScript.Kind.LEDGE or h.has_meta("rr") or h.position.x < view.x - 10.0:
+			continue
+		h.set_meta("rr", true)
+		if h.position.y + 70.0 > ground_y - 90.0:
+			continue
+		return {"x": h.position.x, "y": h.position.y + 66.0, "w": float(h.width)}
+	return {}
+
+
+## Riskli rota: bölüm başına en çok bir kez, 2. dünyadan itibaren, tehlikeli kenardan geçen 5-7 altın toz
+func _odul_risky() -> void:
+	if not risky_want or risky_done or not level_mode or boss_t > 0.0:
+		return
+	var frac := (meters - start_m) / maxf(level_len, 1.0)
+	if frac < 0.15 or frac > 0.85:
+		return
+	var sp := _risky_spot()
+	if sp.is_empty():
+		return
+	risky_done = true
+	var n := randi_range(Rewards.RISKY_DOTS_MIN, Rewards.RISKY_DOTS_MAX)
+	var gap := 44.0
+	var span := gap * (n - 1)
+	var x0: float = float(sp["x"]) + float(sp["w"]) * 0.5 - span * 0.5
+	for i in n:
+		embers.dots.append([Vector2(x0 + i * gap, float(sp["y"])), randf() * TAU, true, true])
+	rare.add(Vector2(x0 + span + 62.0, float(sp["y"])), Rewards.RARE)
+	ember_timer = maxf(ember_timer, 2.0)
+	stats["risky_routes"] = int(stats.get("risky_routes", 0)) + 1
+	_popup(Vector2(clampf(x0, 300.0, view.x - 280.0), float(sp["y"]) - 60.0), tr("Riskli rota!"), Color(1.0, 0.7, 0.35))
+	sfx.play("chime", -7.0, 0.0)
+
+
+## Planlanan özel kor: önce riskli bir yer aranır, birkaç saniye bulunamazsa yüksek tavana konur
+func _odul_spawn_rare(delta: float) -> void:
+	if boss_t > 0.0 or run_intro_t > 0.0 or finale_test:
+		return
+	var d := meters - start_m
+	if d < rare_next_d:
+		return
+	if rare_kind == Rewards.NONE:
+		_odul_next_rare()
+		return
+	rare_wait += delta
+	var sp := _risky_spot()
+	var at := Vector2.INF
+	if not sp.is_empty():
+		at = Vector2(float(sp["x"]) + float(sp["w"]) * 0.5, float(sp["y"]))
+	elif rare_wait > 5.0:
+		# Yüksek tavan: önünde geçit sütunu yoksa
+		var x := view.x + 60.0
+		for p in segments.pillars:
+			if absf(float(p["x"]) - x) < 140.0:
+				return
+		at = Vector2(x, 230.0 + top_inset * 0.5)
+	if at == Vector2.INF:
+		return
+	rare.add(at, rare_kind)
+	_odul_next_rare()
+
+
+func _odul_next_rare() -> void:
+	rare_wait = 0.0
+	if level_mode:
+		rare_kind = Rewards.NONE
+		rare_next_d = 1.0e9   # bölümde tek zar
+	else:
+		rare_kind = Rewards.roll_special(randf())
+		rare_next_d = meters - start_m + randf_range(Rewards.FREE_GAP_MIN, Rewards.FREE_GAP_MAX)
+
+
+## Sonuç satırı: bu turda alınan nadir/efsanevi korlar (yoksa boş)
+func _odul_result_line() -> String:
+	var r := int(stats.get("rare", 0))
+	var l := int(stats.get("legend", 0))
+	if r + l <= 0:
+		return ""
+	var parts := PackedStringArray()
+	if l > 0:
+		parts.append(tr("Efsanevi kor x%d") % l)
+	if r > 0:
+		parts.append(tr("Nadir kor x%d") % r)
+	return tr("%s: +%d Kor") % [", ".join(parts), int(stats.get("rare_kor", 0))]

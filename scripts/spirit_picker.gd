@@ -53,7 +53,7 @@ func _gui_input(e: InputEvent) -> void:
 	if CompanionScript.is_unlocked(progress, i):
 		selected = i
 		picked.emit(i)
-		info.emit(tr("%s · tur sonunda +%d%% Kor") % [tr(d["name"]), int(d["kor"])])
+		info.emit(CompanionScript.info_text(progress, i))
 	else:
 		info.emit(tr("%s kilitli: %s") % [tr(d["name"]), CompanionScript.need_text(i)])
 	accept_event()
@@ -79,6 +79,13 @@ func _draw() -> void:
 			# kilit
 			draw_rect(Rect2(c + Vector2(-10, -2), Vector2(20, 16)), Color(1, 1, 1, 0.35))
 			draw_arc(c + Vector2(0, -3), 7.0, PI, TAU, 12, Color(1, 1, 1, 0.35), 3.0)
+		if open:
+			# Nadirlik rengi (üst kenarda ince şerit) ve seviye noktaları (sağ üst)
+			var rc: Color = CompanionScript.RARITY_COL[int(CompanionScript.SPIRITS[i]["rar"])]
+			draw_rect(Rect2(cell.position + Vector2(16, 4), Vector2(cell.size.x - 32, 4)), Color(rc, 0.85))
+			var lv: int = progress.spirit_level(i)
+			for k in CompanionScript.MAX_LV:
+				draw_circle(cell.position + Vector2(cell.size.x - 16 - k * 13, 20), 4.5, Color(1.0, 0.8, 0.4, 0.95) if CompanionScript.MAX_LV - k <= lv else Color(1, 1, 1, 0.18))
 		var nm: String = tr(CompanionScript.SPIRITS[i]["name"])
 		draw_string(_font, Vector2(cell.position.x, cell.end.y - 14), nm, HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 20,
 			Color(1.0, 0.9, 0.78, 0.95 if open else 0.45))

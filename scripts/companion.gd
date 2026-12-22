@@ -1,23 +1,43 @@
 ## Eşlikçi ateş ruhları: alevi izleyen küçük, gözlü alev karakterleri.
-## Her biri oynayarak açılır (satın alınmaz). Hepsi aynı yardımı yapar (adil kalsın):
-## arada bir yakındaki odunu getirir, gelen tehlikeyi "!" ile haber verir, sevinir, korkar, konuşur.
-## Ruhlar arasındaki fark yalnızca tur sonu Kor eki.
+## Her biri oynayarak açılır (satın alınmaz). Ana ekranda maskot; turda görünmez ama kendi yeteneğiyle yardım eder
+## (ruhlar 1.90): her ruhun ayrı bir yeteneği, nadirliği, 1-3 seviyesi (Kor ile) ve kendi sesi var.
+## Yetenek tetiklenince ruh alevin yanında kısa bir an belirir (en çok 3 sn'de bir). Küçük tur sonu Kor eki korunur.
 extends Node2D
 
 const FontSay := preload("res://fonts/Outfit_800ExtraBold.ttf")
 
 ## name: ad, col: dış renk, core: iç renk, kor: tur sonu Kor eki (%), need: [ölçüt, değer]
+## rar: nadirlik (RARITY), ab: yetenek, snd: [ses, perde] yetenek tetiklenince
 const SPIRITS := [
-	{"name": "Kıvılcım", "col": Color(1.0, 0.55, 0.15), "core": Color(1.0, 0.9, 0.55), "kor": 3, "need": ["", 0]},
-	{"name": "Köz", "col": Color(0.95, 0.3, 0.1), "core": Color(1.0, 0.7, 0.35), "kor": 4, "need": ["best_m", 500]},
-	{"name": "Fener", "col": Color(1.0, 0.8, 0.25), "core": Color(1.0, 1.0, 0.8), "kor": 5, "need": ["runs", 25]},
-	{"name": "Çıra", "col": Color(1.0, 0.65, 0.3), "core": Color(1.0, 0.95, 0.7), "kor": 5, "need": ["fuel", 500]},
-	{"name": "Kömürcük", "col": Color(0.55, 0.2, 0.15), "core": Color(1.0, 0.45, 0.15), "kor": 6, "need": ["coal", 60]},
-	{"name": "Buzkıran", "col": Color(0.4, 0.7, 1.0), "core": Color(0.85, 0.95, 1.0), "kor": 7, "need": ["best_m", 1500]},
-	{"name": "Gölge", "col": Color(0.55, 0.3, 0.8), "core": Color(0.9, 0.75, 1.0), "kor": 8, "need": ["best_m", 1900]},
-	{"name": "İlk Alev", "col": Color(1.0, 0.95, 0.6), "core": Color(1.0, 1.0, 1.0), "kor": 10, "need": ["finale", 1]},
+	{"name": "Kıvılcım", "col": Color(1.0, 0.55, 0.15), "core": Color(1.0, 0.9, 0.55), "kor": 3, "need": ["", 0], "rar": 0, "ab": "fetch", "snd": ["spirit", 1.0]},
+	{"name": "Köz", "col": Color(0.95, 0.3, 0.1), "core": Color(1.0, 0.7, 0.35), "kor": 4, "need": ["best_m", 500], "rar": 0, "ab": "kor", "snd": ["spirit", 0.75]},
+	{"name": "Fener", "col": Color(1.0, 0.8, 0.25), "core": Color(1.0, 1.0, 0.8), "kor": 5, "need": ["runs", 25], "rar": 0, "ab": "guide", "snd": ["spirit", 1.5]},
+	{"name": "Çıra", "col": Color(1.0, 0.65, 0.3), "core": Color(1.0, 0.95, 0.7), "kor": 5, "need": ["fuel", 500], "rar": 1, "ab": "sun", "snd": ["spirit", 1.25]},
+	{"name": "Kömürcük", "col": Color(0.55, 0.2, 0.15), "core": Color(1.0, 0.45, 0.15), "kor": 6, "need": ["coal", 60], "rar": 1, "ab": "rescue", "snd": ["spirit_guard", 0.8]},
+	{"name": "Buzkıran", "col": Color(0.4, 0.7, 1.0), "core": Color(0.85, 0.95, 1.0), "kor": 7, "need": ["best_m", 1500], "rar": 1, "ab": "ice", "snd": ["spirit", 1.9]},
+	{"name": "Gölge", "col": Color(0.55, 0.3, 0.8), "core": Color(0.9, 0.75, 1.0), "kor": 8, "need": ["best_m", 1900], "rar": 2, "ab": "dash", "snd": ["spirit_guard", 1.3]},
+	{"name": "İlk Alev", "col": Color(1.0, 0.95, 0.6), "core": Color(1.0, 1.0, 1.0), "kor": 10, "need": ["finale", 1], "rar": 2, "ab": "shield", "snd": ["spirit_guard", 1.0]},
 ]
 
+const RARITY := ["Yaygın", "Nadir", "Efsanevi"]
+const RARITY_COL := [Color(0.85, 0.82, 0.75), Color(0.45, 0.75, 1.0), Color(1.0, 0.75, 0.25)]
+const MAX_LV := 3
+## Yetenek değerleri, seviye 1/2/3 (2 ve 3 ≈ %40 / %80 daha güçlü)
+const VALS := {
+	"fetch": [9.0, 6.5, 5.0],    # odun getirme aralığı (sn), kısalır
+	"kor": [25.0, 35.0, 45.0],   # tur sonu ek Kor (%)
+	"guide": [1.5, 2.1, 2.7],    # güvenli yol çizgisi süresi (sn)
+	"sun": [25.0, 35.0, 45.0],   # Güneş Patlaması dolma hızı (+%)
+	"rescue": [25.0, 35.0, 45.0],  # kurtarma ısısı (°)
+	"ice": [35.0, 45.0, 55.0],   # soğuk/buz hasarı azaltma (%)
+	"dash": [33.0, 47.0, 60.0],  # atılma koruma süresi (+%); atılma ısı harcamaz
+	"shield": [0.0, 60.0, 40.0], # kalkan yeniden dolma (sn); 0 = bölümde bir kez
+}
+## Yükseltme fiyatı: seviye 1→2, 2→3; nadirlik çarpanı
+const UP_COST := [150, 400]
+const RAR_COST := [1.0, 1.25, 1.5]
+const RESCUE_FRAC := 0.15   # Kömürcük: ısı en yüksek ısının bu oranının altına inince
+const CUE_GAP := 3.0        # yetenek belirişi en çok bu kadar saniyede bir
 var kind := 0
 var target := Vector2.ZERO          # alevin konumu (main.gd her karede verir)
 var on_menu := false                # ana ekranda: alevin çevresinde oynar
@@ -39,6 +59,12 @@ var _say_t := 0.0
 var _say_cd := 0.0
 var _trail: Array = []
 var _hearts: Array = []   # [pos, vel, life]
+## Turda yetenek belirişi ve Fener çizgisi
+var cue_t := 0.0
+var cue_cd := 0.0
+var guide_t := 0.0
+var guide_a := Vector2.ZERO   # dünya koordinatı: alevin önü
+var guide_b := Vector2.ZERO   # dünya koordinatı: engelin güvenli noktası
 
 
 ## Yakındaki odunu alevin yanına getir. true: görevi aldı
@@ -87,6 +113,9 @@ func say(text: String, force := false) -> void:
 
 
 func reset_run() -> void:
+	cue_t = 0.0
+	cue_cd = 0.0
+	guide_t = 0.0
 	_mode = 0
 	_wood = null
 	mood = 0
@@ -141,12 +170,99 @@ static func kor_bonus(i: int) -> int:
 	return int(SPIRITS[clampi(i, 0, SPIRITS.size() - 1)]["kor"])
 
 
+static func ability(i: int) -> String:
+	return str(SPIRITS[clampi(i, 0, SPIRITS.size() - 1)]["ab"])
+
+
+## Yetenek değeri (VALS) bu ruh ve seviye için
+static func power(i: int, lv: int) -> float:
+	return float(VALS[ability(i)][clampi(lv, 1, MAX_LV) - 1])
+
+
+## Ruh i bu yeteneğe sahipse değeri, değilse -1
+static func val_if(i: int, lv: int, ab: String) -> float:
+	return power(i, lv) if ability(i) == ab else -1.0
+
+
+## Bir sonraki seviyenin fiyatı (Kor); en üst seviyede -1
+static func upgrade_cost(i: int, lv: int) -> int:
+	if lv >= MAX_LV:
+		return -1
+	var r := int(SPIRITS[clampi(i, 0, SPIRITS.size() - 1)]["rar"])
+	return int(roundf(UP_COST[clampi(lv, 1, MAX_LV - 1) - 1] * RAR_COST[r] / 10.0)) * 10
+
+
+static func rarity_name(i: int) -> String:
+	return TranslationServer.translate(RARITY[int(SPIRITS[clampi(i, 0, SPIRITS.size() - 1)]["rar"])])
+
+
+## Seçim panelindeki kısa yetenek satırı (çevrilmiş)
+static func desc(i: int, lv: int) -> String:
+	var v := power(i, lv)
+	var T := func(s: String) -> String: return TranslationServer.translate(s)
+	match ability(i):
+		"fetch":
+			return T.call("Yakındaki odunu her %d sn'de sana getirir") % int(v)
+		"kor":
+			return T.call("Turda kazandığın Kor'a +%%%d ekler") % int(v)
+		"guide":
+			return T.call("Sıradaki engelin güvenli yolunu %s sn gösterir") % String.num(v, 1)
+		"sun":
+			return T.call("Güneş Patlaması %%%d daha hızlı dolar") % int(v)
+		"rescue":
+			return T.call("Isı %%15'in altına inince bölümde bir kez +%d°") % int(v)
+		"ice":
+			return T.call("Soğuk ve buz hasarını %%%d azaltır") % int(v)
+		"dash":
+			return T.call("Atılma ısı harcamaz, %%%d daha uzun korur") % int(v)
+		"shield":
+			if v <= 0.0:
+				return T.call("Her bölümde ilk darbeyi emer")
+			return T.call("Her bölümde ilk darbeyi emer, %d sn sonra yeniden dolar") % int(v)
+	return ""
+
+
+## Ruh bilgi satırı: ad · nadirlik · seviye, yetenek, tur sonu Kor eki
+static func info_text(p: Object, i: int) -> String:
+	var lv: int = p.spirit_level(i)
+	var d: Dictionary = SPIRITS[i]
+	return "%s · %s · %s\n%s" % [TranslationServer.translate(d["name"]), rarity_name(i),
+		TranslationServer.translate("Sv %d") % lv,
+		TranslationServer.translate("%s · tur sonunda +%d%% Kor") % [desc(i, lv), int(d["kor"])]]
+
+
+## Yetenek tetiklendi: ruh alevin yanında kısa bir an belirir. true: belirdi (ses çalınabilir)
+func cue() -> bool:
+	if cue_cd > 0.0:
+		return false
+	cue_cd = CUE_GAP
+	cue_t = 1.1
+	position = target + Vector2(-70.0, -70.0)
+	react(4 if ability(kind) == "kor" else 1, 0.8)
+	return true
+
+
+## Fener: alevin önünden engelin güvenli noktasına soluk çizgi
+func show_guide(a: Vector2, b: Vector2, dur: float) -> void:
+	guide_a = a
+	guide_b = b
+	guide_t = maxf(guide_t, dur)
+
+
+## Turda görünür mü (yalnızca beliriş ya da Fener çizgisi varken)
+func run_visible() -> bool:
+	return cue_t > 0.0 or guide_t > 0.0
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	_blink = maxf(0.0, _blink - delta)
 	if randf() < delta * 0.25:
 		_blink = 0.15
 	_mode_t += delta
+	cue_t = maxf(0.0, cue_t - delta)
+	cue_cd = maxf(0.0, cue_cd - delta)
+	guide_t = maxf(0.0, guide_t - delta)
 	_say_t = maxf(0.0, _say_t - delta)
 	_say_cd = maxf(0.0, _say_cd - delta)
 	_hop = maxf(0.0, _hop - delta * 2.2)
@@ -157,6 +273,10 @@ func _process(delta: float) -> void:
 			mood = 0
 	var goal := target + Vector2(-95.0, 22.0 + sin(_t * 2.4) * 8.0)  # Kıvılcım yoldaşının yörüngesinin dışında
 	var spd := 4.0
+	if not on_menu and cue_t > 0.0:
+		# Turda beliriş: alevin sol üstünde süzülür
+		goal = target + Vector2(-70.0, -70.0 + sin(_t * 5.0) * 5.0)
+		spd = 8.0
 	if on_menu:
 		# Ana ekran: alevin çevresinde oyunbaz bir sekiz çizer
 		goal = target + Vector2(sin(_t * 0.9) * 150.0, sin(_t * 1.8) * 46.0 - 40.0)
@@ -193,6 +313,9 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if not on_menu:
+		_draw_run()
+		return
 	for i in _trail.size():
 		var f := float(i + 1) / _trail.size()
 		var col: Color = SPIRITS[kind]["col"]
@@ -234,6 +357,28 @@ func _draw() -> void:
 		draw_style_box(sb, box)
 		draw_colored_polygon(PackedVector2Array([Vector2(-8, box.end.y - 1), Vector2(8, box.end.y - 1), Vector2(0, box.end.y + 10)]), Color(1.0, 0.97, 0.9, 0.95 * a))
 		draw_string(font, Vector2(box.position.x + 14, box.position.y + 27), _say, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.25, 0.1, 0.04, a))
+
+
+## Turda: Fener çizgisi ve kısa beliriş (dolan halka + küçük ruh), yazı yok
+func _draw_run() -> void:
+	var col: Color = SPIRITS[kind]["col"]
+	if guide_t > 0.0:
+		var a := clampf(guide_t / 0.4, 0.0, 1.0)
+		var p0 := to_local(guide_a)
+		var p1 := to_local(guide_b)
+		var n := maxi(2, int(p0.distance_to(p1) / 26.0))
+		for k in n:
+			if k % 2 == 1:
+				continue
+			draw_line(p0.lerp(p1, float(k) / n), p0.lerp(p1, float(k + 1) / n), Color(1.0, 0.9, 0.5, 0.45 * a), 4.0, true)
+		draw_circle(p1, 10.0 + sin(_t * 8.0) * 2.0, Color(1.0, 0.9, 0.5, 0.35 * a))
+		draw_circle(p1, 4.0, Color(1.0, 0.97, 0.8, 0.8 * a))
+	if cue_t > 0.0:
+		var a2 := clampf(cue_t / 0.3, 0.0, 1.0) * clampf((1.1 - cue_t) / 0.12, 0.0, 1.0)
+		var grow := 1.0 - cue_t / 1.1
+		draw_arc(Vector2.ZERO, 22.0 + grow * 26.0, 0.0, TAU, 32, Color(col, 0.7 * (1.0 - grow) * a2), 3.0, true)
+		if a2 > 0.1:
+			draw_spirit(self, Vector2.ZERO, maxf(0.35, a2 * (0.8 + 0.15 * sin(grow * PI))), kind, _t, false, mood)
 
 
 ## Ruhu çizer (koleksiyon panelinde de kullanılır)

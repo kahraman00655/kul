@@ -131,6 +131,18 @@ jobs:
           timeout 200 godot --headless --fixed-fps 60 -s res://tests/ilk10_test.gd 2>&1 | tee ilk10.log
           if grep -E "SCRIPT ERROR|Parse Error" ilk10.log; then echo "ilk10 testinde betik hatası"; exit 1; fi
           grep -q "ILK10 PASS" ilk10.log || { echo "ilk10 testi başarısız"; exit 1; }
+          # Ruh testi: ateş ruhlarının yetenekleri ve seviyeleri
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/ruhlar_test.gd 2>&1 | tee ruhlar.log
+          if grep -E "SCRIPT ERROR|Parse Error" ruhlar.log; then echo "ruhlar testinde betik hatası"; exit 1; fi
+          grep -q "RUHLAR PASS" ruhlar.log || { echo "ruhlar testi başarısız"; exit 1; }
+          # Boss testi: giriş, özel saldırı, 2. aşama, yenilme ve ilk zafer ödülü
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/boss_test.gd 2>&1 | tee boss.log
+          if grep -E "SCRIPT ERROR|Parse Error" boss.log; then echo "boss testinde betik hatası"; exit 1; fi
+          grep -q "BOSS PASS" boss.log || { echo "boss testi başarısız"; exit 1; }
+          # Ödül testi: kombo adları, nadir/efsanevi kor, riskli rota
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/odul_test.gd 2>&1 | tee odul.log
+          if grep -E "SCRIPT ERROR|Parse Error" odul.log; then echo "odul testinde betik hatası"; exit 1; fi
+          grep -q "ODUL PASS" odul.log || { echo "odul testi başarısız"; exit 1; }
           # İçerik testi: kor çiçeği ve kül girdabı (çarpışma, ödül, hasar, bağışıklık)
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/icerik_test.gd 2>&1 | tee icerik.log
           if grep -E "SCRIPT ERROR|Parse Error" icerik.log; then echo "İçerik testinde betik hatası"; exit 1; fi

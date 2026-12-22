@@ -295,13 +295,36 @@ func _build_collection() -> void:
 	sp.progress = progress
 	sp.selected = progress.companion
 	_box.add_child(sp)
-	var sinfo := _label(tr("Ruhunu seç: odun getirir, tehlikeyi haber verir, tur sonunda Kor katar."), 22, Color(INK, 0.75))
+	var sinfo := _label(CompanionScript.info_text(progress, progress.companion), 22, Color(INK, 0.8))
 	sinfo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_box.add_child(sinfo)
-	sp.info.connect(func(t: String) -> void: sinfo.text = t)
+	# Seçili ruhu Kor ile yükselt (seviye 1-3)
+	var up := _btn("", func() -> void: pass, Vector2(0, 76))
+	_box.add_child(up)
+	var refresh_up := func() -> void:
+		var i: int = sp.selected
+		var c := CompanionScript.upgrade_cost(i, progress.spirit_level(i))
+		up.visible = CompanionScript.is_unlocked(progress, i)
+		up.text = tr("En üst seviye") if c < 0 else tr("Ruhu yükselt: Sv %d · %d Kor") % [progress.spirit_level(i) + 1, c]
+		up.disabled = c < 0 or progress.kor < c
+	refresh_up.call()
+	up.pressed.connect(func() -> void:
+		if progress.buy_spirit(sp.selected):
+			Analytics.event(Analytics.UPGRADE_PURCHASE, {"id": "spirit%d" % sp.selected, "kind": "spirit"})
+			if sfx:
+				var snd: Array = CompanionScript.SPIRITS[sp.selected]["snd"]
+				sfx.play_pitch(str(snd[0]), -4.0, float(snd[1]))
+			changed.emit()
+			sinfo.text = CompanionScript.info_text(progress, sp.selected)
+			refresh_up.call())
+	sp.info.connect(func(t: String) -> void:
+		sinfo.text = t
+		refresh_up.call())
 	sp.picked.connect(func(i: int) -> void:
 		progress.companion = i
 		progress.save()
+		sinfo.text = CompanionScript.info_text(progress, i)
+		refresh_up.call()
 		companion_changed.emit(i))
 	_box.add_child(_label(tr("İzler"), 34, INK, true))
 	_box.add_child(_label(tr("%d iz açık. Yeni izler mağazada.") % progress.trails_owned.size(), 24, Color(INK, 0.75)))

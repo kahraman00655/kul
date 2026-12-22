@@ -129,6 +129,9 @@ func _draw() -> void:
 			var r := 13.0 + 3.0 * tw
 			draw_line(p + Vector2(-r, 0), p + Vector2(r, 0), Color(1.0, 0.95, 0.7, 0.6), 1.5)
 			draw_line(p + Vector2(0, -r), p + Vector2(0, r), Color(1.0, 0.95, 0.7, 0.6), 1.5)
+			if d.size() > 3:
+				# Riskli rota tozu: kızıl halka, iki kat değerli
+				draw_arc(p, 15.0 + 2.0 * tw, 0.0, TAU, 20, Color(1.0, 0.42, 0.2, 0.85), 2.5, true)
 			continue
 		draw_circle(p, 13.0 * tw * glow, Color(1.0, 0.55, 0.15, 0.13 * glow))
 		draw_circle(p, 6.5, Color(1.0, 0.72, 0.3, 0.95))

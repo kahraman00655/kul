@@ -6,6 +6,7 @@ const BACKUP_PATH := "user://kul_save.bak"
 const TrailScript := preload("res://scripts/trail.gd")
 const FireScript := preload("res://scripts/fire.gd")
 const LevelsScript := preload("res://scripts/levels.gd")
+const CompanionScript := preload("res://scripts/companion.gd")
 
 ## Yükseltmeler: her biri 5 seviye
 const UPGRADES := [
@@ -160,6 +161,8 @@ var kor_lifetime := 0
 var levels := {"start": 0, "decay": 0, "wood": 0, "wind": 0, "reach": 0, "sight": 0, "power": 0, "buddy": 0}
 var skins_owned: Array = [0]
 var companion := 0          # seçili eşlikçi ateş ruhu (companion.gd)
+## Ruh seviyeleri 1..3 (ruh sırası → seviye). Eski kayıtta yoksa hepsi 1.
+var spirit_lv := {0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1}
 var daily := {"key": "", "progress": 0, "done": false}
 var weekly := {"key": "", "progress": 0, "done": false}
 var inventory := {"shield": 0, "calm": 0, "revive": 1}
@@ -213,6 +216,7 @@ var endless_week := -1     # haftalık rekorun haftası
 var endless_week_best := 0
 var flame_xp := 0         # alev büyüme puanı: bölüm bitirdikçe artar, alev seviyesi yükselir
 var chest_runs := 0        # son sandıktan bu yana biten tur
+var bosses_beaten: Array = []   # ilk kez yenilen patronlar (dünya sırası): ödül ve hikâye bir kez
 
 
 func load_data() -> void:
@@ -245,6 +249,9 @@ func load_data() -> void:
 		levels[k] = int(lv.get(k, 0))
 	skins_owned = cfg.get_value("look", "owned", [0])
 	companion = int(cfg.get_value("look", "companion", 0))
+	var slv: Dictionary = cfg.get_value("look", "spirit_lv", {})
+	for k in spirit_lv.keys():
+		spirit_lv[k] = clampi(int(slv.get(k, 1)), 1, CompanionScript.MAX_LV)
 	# Eski sürümde rekorla açılan alevler korunur
 	var legacy := [0, 200, 400, 700]
 	for i in legacy.size():
@@ -321,6 +328,7 @@ func load_data() -> void:
 	endless_week = int(cfg.get_value("endless", "week", -1))
 	endless_week_best = int(cfg.get_value("endless", "week_best", 0))
 	chest_runs = int(cfg.get_value("chest", "runs", 0))
+	bosses_beaten = cfg.get_value("boss", "beaten", [])
 	flame_xp = int(cfg.get_value("stats", "flame_xp", 0))
 	achieved = cfg.get_value("stats", "achieved", [])
 	var lf: Dictionary = cfg.get_value("stats", "life", life)
@@ -343,6 +351,7 @@ func save() -> void:
 	cfg.set_value("look", "skin", skin)
 	cfg.set_value("look", "owned", skins_owned)
 	cfg.set_value("look", "companion", companion)
+	cfg.set_value("look", "spirit_lv", spirit_lv)
 	cfg.set_value("kor", "total", kor)
 	cfg.set_value("kor", "lifetime", kor_lifetime)
 	cfg.set_value("kor", "levels", levels)
@@ -381,6 +390,7 @@ func save() -> void:
 	cfg.set_value("endless", "week", endless_week)
 	cfg.set_value("endless", "week_best", endless_week_best)
 	cfg.set_value("chest", "runs", chest_runs)
+	cfg.set_value("boss", "beaten", bosses_beaten)
 	cfg.set_value("stats", "flame_xp", flame_xp)
 	cfg.set_value("stats", "achieved", achieved)
 	cfg.set_value("stats", "life", life)
@@ -510,6 +520,23 @@ func buy(id: String) -> bool:
 		return false
 	kor -= cost(id)
 	levels[id] = level(id) + 1
+	save()
+	return true
+
+
+func spirit_level(i: int) -> int:
+	return clampi(int(spirit_lv.get(i, 1)), 1, CompanionScript.MAX_LV)
+
+
+## Ruhu bir seviye yükselt (açık olmalı, Kor yetmeli). true: alındı
+func buy_spirit(i: int) -> bool:
+	if i < 0 or i >= CompanionScript.SPIRITS.size() or not CompanionScript.is_unlocked(self, i):
+		return false
+	var c := CompanionScript.upgrade_cost(i, spirit_level(i))
+	if c < 0 or kor < c:
+		return false
+	kor -= c
+	spirit_lv[i] = spirit_level(i) + 1
 	save()
 	return true
 
@@ -1361,3 +1388,11 @@ func _remap_levels(old: Array) -> Array:
 	for g in mini(old.size(), LevelsScript.OLD_PER_WORLD * 7):
 		out[LevelsScript.remap_old(g)] = old[g]
 	return out
+
+
+## Patron ilk kez mi yenildi? Evetse kaydeder ve true döner (ödül + hikâye bir kez)
+func boss_first_defeat(w: int) -> bool:
+	if bosses_beaten.has(w):
+		return false
+	bosses_beaten.append(w)
+	return true

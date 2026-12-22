@@ -72,6 +72,12 @@ func _ready() -> void:
 	_streams["creak"] = _wav(_gen_creak())
 	_streams["flint"] = _wav(_gen_flint())
 	_streams["glug"] = _wav(_gen_glug())
+	# 1.90 ateş ruhları: yetenek sesleri (ruh başına perde farkı, companion.gd SPIRITS "snd")
+	_streams["spirit"] = _wav(_gen_spirit())
+	_streams["spirit_guard"] = _wav(_gen_spirit_guard())
+	# Ödül hissi: seri kopması ve nadir kor
+	_streams["crack"] = _wav(_gen_crack())
+	_streams["rare"] = _wav(_gen_rare())
 	# Her sesin kendi oynatıcısı var; aynı anda birkaç kopya için max_polyphony kullanılır.
 	# (Çalan bir oynatıcının akışını değiştirmek bazı cihazlarda ses iş parçacığını çökertiyordu.)
 	_ensure_buses()
@@ -194,6 +200,16 @@ func play(id: String, vol_db: float = 0.0, pitch_var: float = 0.08) -> void:
 	var p: AudioStreamPlayer = _players[id]
 	p.volume_db = vol_db
 	p.pitch_scale = 1.0 + randf_range(-pitch_var, pitch_var)
+	p.play()
+
+
+## Belirli perdeyle çal (ateş ruhu sesleri)
+func play_pitch(id: String, vol_db: float, pitch: float) -> void:
+	if not sound_on or not _streams.has(id):
+		return
+	var p: AudioStreamPlayer = _players[id]
+	p.volume_db = vol_db
+	p.pitch_scale = clampf(pitch, 0.25, 4.0)
 	p.play()
 
 
@@ -346,6 +362,37 @@ func _gen_chime() -> PackedFloat32Array:
 		var t := float(i) / RATE
 		var e := _env(i, n, 0.01, 4.0)
 		out[i] = (sin(TAU * 660.0 * t) * 0.5 + sin(TAU * 1320.0 * t) * 0.18 + sin(TAU * 1980.0 * t) * 0.07) * e
+	return out
+
+
+func _gen_spirit() -> PackedFloat32Array:
+	# Ateş ruhu: iki notalı yukarı kıvrılan çıtırtılı çan (yardım yetenekleri)
+	var n := int(RATE * 0.36)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var half := n / 2
+	for i in n:
+		var t := float(i) / RATE
+		var f := 784.0 if i < half else 1175.0
+		var j := i if i < half else i - half
+		var e := _env(j, n - half, 0.01, 3.0)
+		var crack := randf_range(-1.0, 1.0) * 0.08 * maxf(0.0, 1.0 - float(i) / (RATE * 0.05))
+		out[i] = (sin(TAU * f * t) * 0.42 + sin(TAU * f * 2.0 * t) * 0.12) * e + crack
+	return out
+
+
+func _gen_spirit_guard() -> PackedFloat32Array:
+	# Koruyucu ruh: yumuşak alçak "vuff" + parlak üst ton (kalkan, kurtarma, gölge)
+	var n := int(RATE * 0.45)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var k := float(i) / n
+		lp += (randf_range(-1.0, 1.0) - lp) * 0.06
+		var e := _env(i, n, 0.03, 2.2)
+		out[i] = (sin(TAU * 330.0 * t + sin(TAU * 6.0 * t) * 0.6) * 0.35 + sin(TAU * 990.0 * t) * 0.1 * (1.0 - k) + lp * 0.5) * e
 	return out
 
 
@@ -616,6 +663,48 @@ func _gen_star() -> PackedFloat32Array:
 		for j in m:
 			var t := float(j) / RATE
 			out[start + j] += (sin(TAU * f * t) * 0.35 + sin(TAU * f * 2.01 * t) * 0.1) * _env(j, m, 0.004, 3.0)
+	return out
+
+
+## Zincir koptu: kuru bir çatırtı ve aşağı düşen kısa ton
+func _gen_crack() -> PackedFloat32Array:
+	var n := int(RATE * 0.28)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var ph := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var e := _env(i, n, 0.002, 5.0)
+		var snap := rng.randf_range(-1.0, 1.0) * (0.55 if t < 0.03 else 0.12) * e
+		ph += TAU * lerpf(520.0, 180.0, t / 0.28) / RATE
+		out[i] = snap + sin(ph) * 0.22 * e
+	return out
+
+
+## Nadir kor: parlak, titreşen kristal arpej (tam ton dizisi) ve uzun parıltı kuyruğu
+func _gen_rare() -> PackedFloat32Array:
+	var n := int(RATE * 1.0)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var notes := [[0.0, 1174.7], [0.05, 1480.0], [0.1, 1864.7], [0.15, 2349.3], [0.2, 2960.0]]
+	for nt in notes:
+		var start := int(RATE * float(nt[0]))
+		var f: float = nt[1]
+		var m := n - start
+		for j in m:
+			var t := float(j) / RATE
+			var trem := 0.75 + 0.25 * sin(TAU * 14.0 * t)
+			out[start + j] += (sin(TAU * f * t) * 0.18 + sin(TAU * f * 2.003 * t) * 0.06) * trem * _env(j, m, 0.002, 3.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	for k in 16:
+		var st := int(RATE * (0.08 + k * 0.05))
+		var f2 := rng.randf_range(3600.0, 5600.0)
+		var m2 := mini(int(RATE * 0.06), n - st)
+		for j in m2:
+			out[st + j] += sin(TAU * f2 * j / RATE) * 0.045 * _env(j, m2, 0.001, 3.0)
 	return out
 
 

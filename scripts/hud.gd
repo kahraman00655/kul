@@ -12,6 +12,13 @@ var level: int = 0
 var prog: float = -1.0          # bölüm ilerlemesi 0..1 (-1: gizli)
 var marks: Array = []           # güneş parçası noktaları: [oran, alındı mı]
 var bottom_inset: float = 0.0
+## Patron çubuğu: kalan süre patronun canı gibi azalır (-1: gizli)
+var boss_frac: float = -1.0
+var boss_name := ""
+var boss_col := Color(1, 0.5, 0.3)
+var boss_phase := 1
+var boss_intro := false
+var _boss_shown := 0.0
 var _font: Font = preload("res://fonts/Outfit_800ExtraBold.ttf")
 
 
@@ -29,6 +36,11 @@ func _process(delta: float) -> void:
 	flash = maxf(0.0, flash - delta * 2.5)
 	_t += delta
 	_shown = lerpf(_shown, temp, minf(1.0, delta * 12.0))
+	# Girişte çubuk dolarak belirir, sonra kalan süreyi izler
+	if boss_frac < 0.0:
+		_boss_shown = 0.0
+	else:
+		_boss_shown = lerpf(_boss_shown, boss_frac, minf(1.0, delta * (3.0 if boss_intro else 10.0)))
 	if temp >= _ghost:
 		_ghost = temp
 	else:
@@ -110,6 +122,8 @@ func _draw() -> void:
 		_frame(pr, Color(1.0, 0.6, 0.3, 0.45), 15, 1.5)
 		_flame_icon(pr.position + Vector2(18, 19), 6.0, 10.0, Color(1.0, 0.45, 0.12), Color(1.0, 0.85, 0.45))
 		_text(pr.position + Vector2(32, 21), txt, 16, Color(1.0, 0.75, 0.45), HORIZONTAL_ALIGNMENT_LEFT, -1)
+	if boss_frac >= 0.0:
+		_draw_boss_bar()
 	# Bölüm ilerlemesi: altta kapsül çizgi, parlayan baş, güneş parçası noktaları, bitiş bayrağı
 	if prog >= 0.0:
 		var by := size.y - 28.0 - bottom_inset
@@ -194,3 +208,26 @@ func _box(r: Rect2, c: Color, radius: int) -> void:
 func _text(pos: Vector2, txt: String, fs: int, c: Color, align: HorizontalAlignment, width: float) -> void:
 	draw_string_outline(_font, pos, txt, align, width, fs, 5, Color(0, 0, 0, 0.6 * c.a))
 	draw_string(_font, pos, txt, align, width, fs, c)
+
+
+## Patron çubuğu: ekranın altında, patronun adı ve kalan "canı" (süre)
+func _draw_boss_bar() -> void:
+	# Altta, ortada: üstteki puan ve duraklat düğmesiyle çakışmaz, sağdaki güneş düğmesine değmez
+	var y := size.y - 66.0 - bottom_inset
+	var bw := minf(440.0, size.x - 280.0)
+	var br := Rect2((size.x - bw) * 0.5, y, bw, 16.0)
+	var c := boss_col.lerp(Color(1.0, 0.3, 0.2), 0.6) if boss_phase == 2 else boss_col
+	var pulse := 0.5 + 0.5 * sin(_t * 8.0)
+	_text(Vector2(br.position.x, y - 8), boss_name.to_upper(), 18, Color(c.lightened(0.3), 0.95), HORIZONTAL_ALIGNMENT_CENTER, br.size.x)
+	_box(br.grow(3.0), Color(0, 0, 0, 0.55), 10)
+	var fw := br.size.x * clampf(_boss_shown, 0.0, 1.0)
+	if fw > 2.0:
+		_box(Rect2(br.position, Vector2(maxf(fw, 10.0), br.size.y)), Color(c.darkened(0.25), 0.95), 8)
+		_box(Rect2(br.position + Vector2(2, 2), Vector2(maxf(fw - 4.0, 6.0), 5.0)), Color(c.lightened(0.45), 0.55), 3)
+	if boss_phase == 2:
+		_frame(br.grow(3.0), Color(1.0, 0.4, 0.3, 0.4 + 0.5 * pulse), 10, 2.0)
+	else:
+		_frame(br.grow(3.0), Color(c, 0.6), 10, 1.5)
+	# Yarı yol işareti: 2. evrenin başladığı yer
+	var mx := br.position.x + br.size.x * 0.5
+	draw_line(Vector2(mx, y - 2), Vector2(mx, y + br.size.y + 2), Color(1, 1, 1, 0.5), 2.0)
