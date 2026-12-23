@@ -8,17 +8,26 @@ const FireScript := preload("res://scripts/fire.gd")
 const LevelsScript := preload("res://scripts/levels.gd")
 const CompanionScript := preload("res://scripts/companion.gd")
 
-## Yükseltmeler: her biri 5 seviye
+## Yükseltmeler: her biri 5 seviye ("max" varsa o kadar). "cat": yükseltme panelindeki bölüm
 const UPGRADES := [
-	{"id": "start", "name": "Sıcak başlangıç", "desc": "Her seviye en yüksek sıcaklığı +10° artırır", "base": 40},
-	{"id": "decay", "name": "Yavaş soğuma", "desc": "Her seviye sıcaklık kaybını %6 azaltır", "base": 60},
-	{"id": "wood", "name": "İyi odun", "desc": "Islak odun azalır, kuru odun daha çok ısıtır", "base": 50},
-	{"id": "wind", "name": "Rüzgâr direnci", "desc": "Her seviye rüzgârın itişini %10 azaltır", "base": 45},
-	{"id": "reach", "name": "Toplama alanı", "desc": "Her seviye yakıt toplama mesafesini %12 büyütür", "base": 50},
-	{"id": "sight", "name": "Karanlıkta görüş", "desc": "Her seviye karanlığın çevreni daraltmasını azaltır", "base": 55},
-	{"id": "power", "name": "Uzun güç", "desc": "Her seviye güçlendiricilerin süresini %15 uzatır", "base": 55},
-	{"id": "buddy", "name": "Kıvılcım yoldaşı", "desc": "Yanında uçan kıvılcım yakındaki odunu sana getirir. Her seviye daha sık ve daha uzaktan", "base": 70},
+	{"id": "start", "name": "Sıcak başlangıç", "desc": "Her seviye en yüksek sıcaklığı +10° artırır", "base": 40, "cat": "isi"},
+	{"id": "decay", "name": "Yavaş soğuma", "desc": "Her seviye sıcaklık kaybını %6 azaltır", "base": 60, "cat": "isi"},
+	{"id": "wood", "name": "İyi odun", "desc": "Islak odun azalır, kuru odun daha çok ısıtır", "base": 50, "cat": "isi"},
+	{"id": "reach", "name": "Toplama alanı", "desc": "Her seviye yakıt toplama mesafesini %12 büyütür", "base": 50, "cat": "toplama"},
+	{"id": "kor", "name": "Kor bereketi", "desc": "Her seviye kazandığın Kor'u %8 artırır", "base": 65, "cat": "toplama"},
+	{"id": "wind", "name": "Rüzgâr direnci", "desc": "Her seviye rüzgârın itişini %10 azaltır", "base": 45, "cat": "ucus"},
+	{"id": "sight", "name": "Karanlıkta görüş", "desc": "Her seviye karanlığın çevreni daraltmasını azaltır", "base": 55, "cat": "ucus"},
+	{"id": "ability", "name": "Güneş ateşi", "desc": "Her seviye Güneş Patlaması %10 daha hızlı dolar", "base": 55, "cat": "ucus"},
+	{"id": "power", "name": "Uzun güç", "desc": "Her seviye güçlendiricilerin süresini %15 uzatır", "base": 55, "cat": "destek"},
+	{"id": "buddy", "name": "Kıvılcım yoldaşı", "desc": "Yanında uçan kıvılcım yakındaki odunu sana getirir. Her seviye daha sık ve daha uzaktan", "base": 70, "cat": "destek"},
+	{"id": "revive", "name": "Küllerden doğuş", "desc": "Her bölümde bir kez reklamsız, ücretsiz devam (75° ile dön)", "base": 70, "cat": "destek", "max": 1},
 ]
+## Yükseltme paneli bölümleri: [anahtar, başlık]
+const UPGRADE_CATS := [["isi", "Isı"], ["toplama", "Toplama"], ["ucus", "Uçuş"], ["destek", "Destek"]]
+## Alev seviyesi hesabı eski 8 yükseltmenin tavanıyla kalır: yeni yükseltmeler eski oyuncunun alevini küçültmez
+const UPG_FIRE_CAP := 40
+## Kayıt sürümü: 2 = görevlerde "id", bölüm sayaçları (lv_life), yeni yükseltmeler
+const SAVE_VER := 2
 const MAX_LEVEL := 5
 
 ## Anılar: bu skora ulaşınca turda bir anı parçası düşer, toplayınca alev görünümü açılır
@@ -30,6 +39,7 @@ const MEMORIES := [
 ]
 
 ## Görev şablonları. "run": tek turda, "sum": turlar boyunca toplam
+## "mode": "level" olanlar macera (bölüm) görevleridir; istatistikleri main._complete_level yazar
 const CHALLENGES := [
 	{"id": "dist", "fmt": "Bir turda %d m git", "stat": "meters", "kind": "run", "day": 250, "week": 700},
 	{"id": "rain", "fmt": "Bir turda yağmurda %d m git", "stat": "rain_m", "kind": "run", "day": 40, "week": 120},
@@ -37,6 +47,13 @@ const CHALLENGES := [
 	{"id": "fuel", "fmt": "Toplam %d yakıt topla", "stat": "fuel", "kind": "sum", "day": 30, "week": 150},
 	{"id": "cold", "fmt": "Bir turda %d buz akımından kaç", "stat": "cold_dodged", "kind": "run", "day": 3, "week": 8},
 	{"id": "score", "fmt": "Bir turda %d skor yap", "stat": "score", "kind": "run", "day": 300, "week": 900},
+	{"id": "lv_clear", "fmt": "%d bölüm bitir", "stat": "lv_clear", "kind": "sum", "day": 3, "week": 12, "mode": "level"},
+	{"id": "lv_perfect", "fmt": "%d kez MÜKEMMEL ya da daha iyi derece al", "stat": "perfect_segs", "kind": "sum", "day": 6, "week": 30, "mode": "level"},
+	{"id": "lv_nohit", "fmt": "%d bölümü hiç hasar almadan bitir", "stat": "lv_nohit", "kind": "sum", "day": 1, "week": 4, "mode": "level"},
+	{"id": "lv_boss", "fmt": "%d Bekçi yen", "stat": "boss_win", "kind": "sum", "day": 1, "week": 3, "mode": "level", "need": 6},
+	{"id": "lv_embers", "fmt": "Bölümlerde %d kor tozu topla", "stat": "lv_embers", "kind": "sum", "day": 60, "week": 300, "mode": "level"},
+	{"id": "lv_risky", "fmt": "Riskli rotayı %d kez seç", "stat": "lv_risky", "kind": "sum", "day": 2, "week": 8, "mode": "level", "need": 7},
+	{"id": "lv_special", "fmt": "%d özel bölüm bitir (hayatta kal, yarış, kusursuz...)", "stat": "lv_special", "kind": "sum", "day": 1, "week": 4, "mode": "level", "need": 4},
 ]
 ## Tek kullanımlık güçler (Kor ile alınır)
 const POWERS := [
@@ -158,7 +175,10 @@ const DAILY_RUN_REWARD := 50
 var skin := 0
 var kor := 0
 var kor_lifetime := 0
-var levels := {"start": 0, "decay": 0, "wood": 0, "wind": 0, "reach": 0, "sight": 0, "power": 0, "buddy": 0}
+var levels := {"start": 0, "decay": 0, "wood": 0, "wind": 0, "reach": 0, "sight": 0, "power": 0, "buddy": 0, "kor": 0, "ability": 0, "revive": 0}
+var save_ver := SAVE_VER   # yüklenen kaydın sürümü (kaydederken en az SAVE_VER yazılır)
+## Macera sayaçları (yaşam boyu): bölüm bitirme, mükemmel derece, hasarsız, Bekçi, kor tozu, riskli rota, özel bölüm
+var lv_life := {"clears": 0, "perfect": 0, "nohit": 0, "boss": 0, "embers": 0, "risky": 0, "special": 0}
 var skins_owned: Array = [0]
 var companion := 0          # seçili eşlikçi ateş ruhu (companion.gd)
 ## Ruh seviyeleri 1..3 (ruh sırası → seviye). Eski kayıtta yoksa hepsi 1.
@@ -176,6 +196,13 @@ var settings := {"sound": true, "music": true, "vibration": true, "shake": true,
 ## Ses seviyeleri (0..1): müzik ve efektler ayrı
 var vol_music := 0.8
 var vol_sfx := 1.0
+## Grafik kalitesi: 0 Düşük (az efekt), 1 Orta, 2 Yüksek (varsayılan)
+var gfx_quality := 2
+## Dokunma hassasiyeti: 0 düşük, 1 normal, 2 yüksek (dokunuş sıçraması x0.9 / x1.0 / x1.1)
+var tap_sens := 1
+const TAP_SENS_MULT := [0.9, 1.0, 1.1]
+## Bir kez gönderilen analitik olayları (first_open, first_upgrade, spirit_unlock_N ...)
+var an_once: Array = []
 var lang := "auto"
 var level_best: Array = []    # macera: bölüm başına en iyi skor
 var level_shard_best: Array = []   # bölüm başına toplanan en çok güneş parçası (0..3)
@@ -203,7 +230,7 @@ var hearts_t := 0              # son dolum zamanı (unix sn)
 var streak_day := 0        # serinin kaçıncı günü alındı (1..7)
 var streak_last := ""      # son ödül alınan gün
 var achieved: Array = []
-var life := {"runs": 0, "fuel": 0, "coal": 0, "powers": 0}
+var life := {"runs": 0, "fuel": 0, "coal": 0, "powers": 0, "deaths": 0}   # deaths: gerçek sönüşler (bölüm bitirmek sayılmaz)
 var top_scores: Array = []   # [{"score": int, "meters": int, "date": String}]
 var ads_today := 0
 var stars: Array = []      # "2a", "2b", "2c" ...
@@ -277,6 +304,10 @@ func load_data() -> void:
 	tutorial_done = bool(cfg.get_value("settings", "tutorial_done", false))
 	vol_music = clampf(float(cfg.get_value("settings", "vol_music", 0.8)), 0.0, 1.0)
 	vol_sfx = clampf(float(cfg.get_value("settings", "vol_sfx", 1.0)), 0.0, 1.0)
+	# Eski kayıtta "Az efekt" açıksa grafik kalitesi Düşük başlar
+	gfx_quality = clampi(int(cfg.get_value("settings", "gfx", 0 if bool(settings["lowfx"]) else 2)), 0, 2)
+	settings["lowfx"] = gfx_quality == 0
+	tap_sens = clampi(int(cfg.get_value("settings", "tap_sens", 1)), 0, 2)
 	journal = cfg.get_value("stats", "journal", [])
 	runs_since_ad = int(cfg.get_value("ads", "since", 0))
 	last_ad_unix = int(cfg.get_value("ads", "last", 0))
@@ -333,10 +364,25 @@ func load_data() -> void:
 	achieved = cfg.get_value("stats", "achieved", [])
 	var lf: Dictionary = cfg.get_value("stats", "life", life)
 	for k in life.keys():
-		life[k] = int(lf.get(k, 0))
+		# Eski kayıtta ölüm sayacı yok: tur sayısı en yakın tahmin
+		life[k] = int(lf.get(k, lf.get("runs", 0) if k == "deaths" else 0))
+	an_once = (cfg.get_value("stats", "an_once", []) as Array).duplicate()
+	if not cfg.has_section_key("stats", "an_once") and int(life["runs"]) > 0:
+		_seed_an_once()
 	top_scores = cfg.get_value("stats", "top", [])
 	daily = cfg.get_value("tasks", "daily", daily)
 	weekly = cfg.get_value("tasks", "weekly", weekly)
+	var ll: Dictionary = cfg.get_value("stats", "lv_life", {})
+	for k in lv_life.keys():
+		lv_life[k] = int(ll.get(k, 0))
+	save_ver = int(cfg.get_value("meta", "save_ver", 1))
+	if save_ver < 2:
+		# 1 -> 2: görevler artık seçildiği gün "id" ile saklanır. Eski görevin ilerlemesi yeni seçilen
+		# göreve taşınmaz (başka bir istatistik olabilir); tamamlanmışsa tamam kalır.
+		for t: Dictionary in [daily, weekly]:
+			if not t.has("id") and not bool(t.get("done", false)):
+				t["progress"] = 0
+	save_ver = maxi(save_ver, SAVE_VER)
 	if not skins_owned.has(skin):
 		skin = 0
 	_refresh_challenges()
@@ -355,12 +401,17 @@ func save() -> void:
 	cfg.set_value("kor", "total", kor)
 	cfg.set_value("kor", "lifetime", kor_lifetime)
 	cfg.set_value("kor", "levels", levels)
+	cfg.set_value("meta", "save_ver", maxi(save_ver, SAVE_VER))
+	cfg.set_value("stats", "lv_life", lv_life)
 	cfg.set_value("tasks", "daily", daily)
 	cfg.set_value("tasks", "weekly", weekly)
 	cfg.set_value("settings", "values", settings)
 	cfg.set_value("settings", "tutorial_done", tutorial_done)
 	cfg.set_value("settings", "vol_music", vol_music)
 	cfg.set_value("settings", "vol_sfx", vol_sfx)
+	cfg.set_value("settings", "gfx", gfx_quality)
+	cfg.set_value("settings", "tap_sens", tap_sens)
+	cfg.set_value("stats", "an_once", an_once)
 	cfg.set_value("stats", "journal", journal)
 	cfg.set_value("ads", "since", runs_since_ad)
 	cfg.set_value("ads", "last", last_ad_unix)
@@ -427,7 +478,7 @@ func kor_level() -> int:
 
 
 func kor_for_run(score: int) -> int:
-	return int(score / 8.0 * float(week_event().get("kor", 1.0)) * (1.1 if skin == 1 else 1.0))
+	return int(score / 8.0 * float(week_event().get("kor", 1.0)) * (1.1 if skin == 1 else 1.0) * kor_mult())
 
 
 static func week_index() -> int:
@@ -500,8 +551,23 @@ func _upgrade_level() -> int:
 	var total := 0
 	for u: Dictionary in UPGRADES:
 		total += level(str(u["id"]))
-	var cap := UPGRADES.size() * MAX_LEVEL
+	var cap := UPG_FIRE_CAP
 	return clampi(1 + int(floorf(float(total) * float(FIRE_LEVEL_MAX - 1) / float(cap))), 1, FIRE_LEVEL_MAX)
+
+
+## Yükseltmenin en üst seviyesi (çoğu 5)
+static func max_level(id: String) -> int:
+	for u: Dictionary in UPGRADES:
+		if u["id"] == id:
+			return int(u.get("max", MAX_LEVEL))
+	return MAX_LEVEL
+
+
+static func upgrade_def(id: String) -> Dictionary:
+	for u: Dictionary in UPGRADES:
+		if u["id"] == id:
+			return u
+	return {}
 
 
 func cost(id: String) -> int:
@@ -512,7 +578,7 @@ func cost(id: String) -> int:
 
 
 func can_buy(id: String) -> bool:
-	return level(id) < MAX_LEVEL and kor >= cost(id)
+	return level(id) < max_level(id) and kor >= cost(id)
 
 
 func buy(id: String) -> bool:
@@ -575,6 +641,31 @@ func sight_bonus() -> float:
 	return level("sight") * 0.07
 
 
+## "Kor bereketi": kazanılan Kor çarpanı (+%8/seviye)
+func kor_mult() -> float:
+	return 1.0 + level("kor") * 0.08
+
+
+## Çarpanın Kor'a eklediği pay (bölüm sonu ödülü gibi topluca verilen Kor için)
+func kor_bonus(n: int) -> int:
+	return int(roundf(float(n) * (kor_mult() - 1.0))) if n > 0 else 0
+
+
+## "Güneş ateşi": Güneş Patlaması dolum hızı (+%10/seviye)
+func ability_mult() -> float:
+	return 1.0 + level("ability") * 0.1
+
+
+## "Küllerden doğuş": bölüm başına ücretsiz devam sayısı (0 ya da 1)
+func free_revives() -> int:
+	return 1 if level("revive") > 0 else 0
+
+
+## Ücretsiz devamda alevin döndüğü sıcaklık
+func free_revive_heat() -> float:
+	return 75.0
+
+
 # ------------------------------------------------------------ anılar
 
 ## Bu turda düşmesi gereken bir sonraki anı (yoksa -1)
@@ -617,15 +708,45 @@ func _refresh_challenges() -> void:
 		daily = {"key": _day_key(), "progress": 0, "done": false}
 	if weekly.get("key", "") != _week_key():
 		weekly = {"key": _week_key(), "progress": 0, "done": false}
+	# Görev seçildiği anda kaydedilir: gün içinde bölüm açılınca görev değişmez
+	if not daily.has("id") or challenge_def(str(daily["id"])).is_empty():
+		daily["id"] = str(roll_challenge(_day_index(), _day_index() % 2 == 0)["id"])
+	if not weekly.has("id") or challenge_def(str(weekly["id"])).is_empty():
+		var w := int(String(_week_key()).substr(1).to_int())
+		weekly["id"] = str(roll_challenge(w * 3 + 2, w % 2 == 0)["id"])
+
+
+static func challenge_def(id: String) -> Dictionary:
+	for c: Dictionary in CHALLENGES:
+		if c["id"] == id:
+			return c
+	return {}
+
+
+## Görev bu oyuncu için yapılabilir mi ("need": o bölüm açık olmalı; ör. Bekçi için 1-7)
+func challenge_ok(def: Dictionary) -> bool:
+	return not def.has("need") or level_unlocked(int(def["need"]))
+
+
+## Günlük/haftalık seçim: serbest uçuş ve macera görevleri sırayla gelir. level: macera görevi mi
+func roll_challenge(seed_i: int, level_pick: bool) -> Dictionary:
+	var pool: Array = []
+	for c: Dictionary in CHALLENGES:
+		if (str(c.get("mode", "")) == "level") == level_pick and challenge_ok(c):
+			pool.append(c)
+	if pool.is_empty():
+		return CHALLENGES[0]
+	return pool[posmod(seed_i, pool.size())]
 
 
 func daily_def() -> Dictionary:
-	return CHALLENGES[_day_index() % CHALLENGES.size()]
+	var d := challenge_def(str(daily.get("id", "")))
+	return d if not d.is_empty() else CHALLENGES[0]
 
 
 func weekly_def() -> Dictionary:
-	var w := int(String(_week_key()).substr(1).to_int())
-	return CHALLENGES[(w * 3 + 2) % CHALLENGES.size()]
+	var d := challenge_def(str(weekly.get("id", "")))
+	return d if not d.is_empty() else CHALLENGES[0]
 
 
 func describe(def: Dictionary, which: String) -> String:
@@ -663,6 +784,8 @@ func finish_run(score: int, stats: Dictionary) -> PackedStringArray:
 			earned += int(p[3])
 			lines.append(tr("%s görev tamam! +%d Kor") % [p[4], p[3]])
 	# yaşam boyu sayaçlar, skor tablosu, başarımlar
+	for pair: Array in [["clears", "lv_clear"], ["perfect", "perfect_segs"], ["nohit", "lv_nohit"], ["boss", "boss_win"], ["embers", "lv_embers"], ["risky", "lv_risky"], ["special", "lv_special"]]:
+		lv_life[pair[0]] = int(lv_life[pair[0]]) + int(stats.get(pair[1], 0))
 	life["runs"] = int(life["runs"]) + 1
 	runs_since_ad += 1
 	life["fuel"] = int(life["fuel"]) + int(stats.get("fuel", 0))
@@ -897,8 +1020,63 @@ var inter_gap := 2          # sonraki ara reklama kaç ölüm var: 2 ya da 3, s�
 
 
 func can_offer_revive_ad() -> bool:
-	# Bu ölüm 5. ya da sonraki ölümse (life.runs henüz bu ölümü saymadı)
-	return int(life["runs"]) >= AD_FREE_DEATHS
+	# Bu ölüm 5. ya da sonraki ölümse (life.deaths henüz bu ölümü saymadı). Bölüm bitirmek
+	# ölüm sayılmaz: yalnız tur sayısına bakılsaydı ilk sönüşte bile teklif çıkabilirdi.
+	return int(life.get("deaths", 0)) >= AD_FREE_DEATHS and int(life["runs"]) >= AD_FREE_DEATHS
+
+
+## Gerçek sönüş: devam teklifi kararından SONRA çağrılır
+func note_death() -> void:
+	life["deaths"] = int(life.get("deaths", 0)) + 1
+
+
+## Grafik kalitesi (0..2). Düşük = eski "Az efekt" ayarı
+func set_gfx_quality(q: int) -> void:
+	gfx_quality = clampi(q, 0, 2)
+	settings["lowfx"] = gfx_quality == 0
+
+
+func tap_mult() -> float:
+	return float(TAP_SENS_MULT[clampi(tap_sens, 0, 2)])
+
+
+## "Rehberi tekrar göster": kontrol ipuçları ve yeni yakıt tanıtımları yeniden çıkar.
+## İlerleme, Kor, hoş geldin hediyesi ve analitik bayraklarına dokunmaz.
+func reset_tutorial() -> void:
+	tutorial_done = false
+	for k in ["seen_oil", "seen_straw", "seen_flint"]:
+		settings[k] = false
+
+
+## Bir kez gönderilecek analitik olayı: ilk çağrıda true döner ve işaretlenir
+func once(key: String) -> bool:
+	if an_once.has(key):
+		return false
+	an_once.append(key)
+	return true
+
+
+## Eski kayıt (bu sürümden önce oynanmış): "ilk" olaylar yeniden gönderilmesin
+func _seed_an_once() -> void:
+	for k in ["first_open", "first_death", "tutorial_complete", "first_upgrade"]:
+		if not an_once.has(k):
+			an_once.append(k)
+	if level_stars.size() > 0 and int(level_stars[0]) > 0:
+		an_once.append("first_level_complete")
+	var failed := false
+	for f in level_fails:
+		failed = failed or int(f) > 0
+	for p in level_pct:
+		failed = failed or int(p) > 0
+	if failed:
+		an_once.append("first_fail")
+	for i in CompanionScript.SPIRITS.size():
+		if CompanionScript.is_unlocked(self, i):
+			an_once.append("spirit_%d" % i)
+	for w in LevelsScript.COUNT / LevelsScript.PER_WORLD:
+		var g := (w + 1) * LevelsScript.PER_WORLD - 1
+		if g < level_stars.size() and int(level_stars[g]) > 0:
+			an_once.append("world_%d" % (w + 1))
 
 
 func should_show_interstitial(_run_seconds: float) -> bool:

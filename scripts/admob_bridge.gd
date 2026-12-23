@@ -32,6 +32,10 @@ var _loaded_at := {}  # placement -> yüklenme zamanı (ms); reklamlar ~1 saatte
 var _form_shown := false  # onay formu oturumda bir kez (yeniden denemede oyun ortasında açılmasın)
 var _showing := false  # tam ekran reklam açıkken ikinci gösterim engellenir
 var _consent_retry_ms := -1
+## Onay formu açılışta açılmaz: services.allow_consent_form() izin verene kadar yüklenen form bekler.
+## (Onay bilgisi yine açılışta güncellenir; önceki oturumda onay alınmışsa reklamlar hemen başlar.)
+var form_allowed := false
+var _pending_form: ConsentForm = null
 
 const RETRY_BASE := 30.0       # ilk yeniden deneme (sn), her hatada ikiye katlanır
 const RETRY_MAX := 300.0
@@ -66,10 +70,21 @@ func _on_consent_updated() -> void:
 func _on_form_loaded(form: ConsentForm) -> void:
 	var st := UserMessagingPlatform.consent_information.get_consent_status()
 	if st == ConsentInformation.ConsentStatus.REQUIRED and not _form_shown:
+		if not form_allowed:
+			_pending_form = form
+			return
 		_form_shown = true
+		_pending_form = null
 		form.show(func(_e: FormError) -> void: _init_ads())
 	else:
 		_init_ads()
+
+
+## services.allow_consent_form(): bekleyen form varsa şimdi gösterilir
+func allow_form() -> void:
+	form_allowed = true
+	if _pending_form != null and not _form_shown:
+		_on_form_loaded(_pending_form)
 
 
 func _on_consent_failed(_e: FormError) -> void:

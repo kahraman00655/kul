@@ -17,6 +17,9 @@ var _line := ""
 var _sub := ""     # şeridin altında ikinci satır (ör. ilk zaferde hoş geldin hediyesi)
 var obj_line := ""  # bölüm hedef türünün sonucu (ör. "Hayatta kaldın 45 sn"); setup'tan önce yazılır
 var obj_ok := false # hedef tuttu: başında onay işareti
+## Tek kısa istatistik satırı (mükemmel geçiş · en uzun seri); boşsa çizilmez
+var stat_line := ""
+const STAT_STEP := 32.0
 ## Beceri ödülleri (hasarsız, boss ustası, seri ustası): şeridin altında küçük satırlar, yalnız kazanıldıysa
 var skills: PackedStringArray = PackedStringArray()
 const H := 74.0
@@ -42,6 +45,8 @@ func rect() -> Rect2:
 	var bottom := top_y + H + 10.0
 	if _sub != "":
 		bottom = top_y + H + SUB_STEP + 12.0
+	if stat_line != "":
+		bottom = _stat_y() + 10.0
 	if not skills.is_empty():
 		bottom = _skill_base() + SKILL_STEP * (skills.size() - 1) + 10.0
 	return Rect2(0, top_y - 30.0, view.x, bottom - (top_y - 30.0))
@@ -49,6 +54,12 @@ func rect() -> Rect2:
 
 func _skill_base() -> float:
 	# Hedef satırı varsa beceri satırları onun altından başlar
+	return top_y + H + (SUB_STEP + 36.0 if _sub != "" else 36.0) + (34.0 if obj_line != "" else 0.0) \
+		+ (STAT_STEP if stat_line != "" else 0.0)
+
+
+## İstatistik satırının taban çizgisi: hedef satırının altında (yoksa onun yerinde)
+func _stat_y() -> float:
 	return top_y + H + (SUB_STEP + 36.0 if _sub != "" else 36.0) + (34.0 if obj_line != "" else 0.0)
 
 
@@ -122,6 +133,14 @@ func _draw() -> void:
 		var oc := Color(0.75, 1.0, 0.6, oa) if obj_ok else Color(1.0, 0.85, 0.7, 0.75 * oa)
 		draw_string_outline(FontBold, op, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs, 7, Color(0.05, 0.03, 0.03, 0.85 * oa))
 		draw_string(FontBold, op, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs, oc)
+	# İstatistik satırı: küçük, sönük; hedef satırından hemen sonra belirir
+	if stat_line != "":
+		var qa := a * clampf((_t - 0.45) / 0.25, 0.0, 1.0)
+		var qfs := 22
+		var qw := Font600.get_string_size(stat_line, HORIZONTAL_ALIGNMENT_LEFT, -1, qfs).x
+		var qp := Vector2((view.x - qw) * 0.5, _stat_y() + slide)
+		draw_string_outline(Font600, qp, stat_line, HORIZONTAL_ALIGNMENT_LEFT, -1, qfs, 6, Color(0.05, 0.03, 0.03, 0.85 * qa))
+		draw_string(Font600, qp, stat_line, HORIZONTAL_ALIGNMENT_LEFT, -1, qfs, Color(1.0, 0.9, 0.75, 0.85 * qa))
 	# Beceri satırları: tek tek, kısa aralıkla belirir; küçük ve sade
 	for i in skills.size():
 		var ka := a * clampf((_t - 0.6 - 0.15 * i) / 0.2, 0.0, 1.0)

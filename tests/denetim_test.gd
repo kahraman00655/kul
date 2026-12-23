@@ -7,7 +7,7 @@ extends SceneTree
 ##  5. yağ etkisi ve alev parıltısı ana ekrana taşınmaz
 ## Çalıştırma: godot --headless --fixed-fps 60 -s res://tests/denetim_test.gd  → "DENETIM PASS" / "DENETIM FAIL"
 
-const G_TWIST := 22   # 4-2: gece sürprizi (dünya değişimi olan bir bölüm)
+const G_TWIST := 26   # 4-6: gece sürprizi (dünya değişimi olan bir bölüm)
 const G_CP := 10      # 2-4: sürprizsiz, kalp harcanan bölüm (dünya değişimi var)
 
 var m
@@ -41,7 +41,7 @@ func _twist_case() -> void:
 		_fail("_enter_ready sıradaki yazıyı temizlemedi")
 	_begin(G_TWIST)
 	if m.level_twist != "night":
-		_fail("4-2 gece bölümü değil: " + m.level_twist)
+		_fail("4-6 gece bölümü değil: " + m.level_twist)
 	var want: String = tr(m.TWIST_BANNERS["night"])
 	if not m.world_card.visible:
 		_fail("bölüm kartı görünmüyor")

@@ -7,9 +7,19 @@ extends Node2D
 ##           noktalı yay olarak görünür. Güvenli yol: en alçak noktanın altı ya da gülle uzaktayken.
 ##  MILL     yel değirmeni: kulesi yere oturur, dört kanadı yavaşça döner. Güvenli yol: kanatların
 ##           üstü; cesur olan dönen kanatların arasından süzülür (kıl payı ödülü).
+## 1.93 dünyaya özgü engeller (her biri kendi dünyasında tanıtılır):
+##  FOG       zehirli sis kümesi (Bataklık): ekranın üst ya da alt yarısını kaplayan yeşil sis. İçindeyken
+##            görüş kararır ve ısı yavaşça erir; sisin dışındaki açık şeritte uçan etkilenmez.
+##  AVALANCHE çığ (Karlı Dağ): sağ üstte gürültü ve kar tozu (1,5 sn), işaretli sığınak şeridi parlar;
+##            sonra kar dalgası ekranı sağdan sola süpürür. Sığınak şeridinde kalan etkilenmez.
+##  DOORS     taş kapılar (Harabe): sütunda üst ve alt iki açıklık; ritimle biri kapanır, öbürü açılır (hep
+##            biri açık). Değişmeden önce rünler dolar (görünür yüklenme); kapalı açıklığı enerji ışını doldurur.
+##  BAT       kül yarasası (4. dünyadan sonra): sağ kenarda çığlık atar (0,9 sn), sonra alevin
+##            yüksekliğini gecikmeyle izleyerek yaklaşır; 4 sn sonra ya da alevi geçince vazgeçer.
 ## main.gd kaydırır, çarpışmada ısı düşer; bu düğüm yalnızca konum, zaman ve çizimi tutar.
+## Çığ ve yarasa ekran uzayında kendi hızıyla hareket eder (main kaydırmaz, bkz. screen_space()).
 
-enum Kind { GEYSER, PENDULUM, MILL }
+enum Kind { GEYSER, PENDULUM, MILL, FOG, AVALANCHE, DOORS, BAT }
 
 # --- Fıskiye
 const GEYSER_W := 76.0       # su sütunu genişliği
@@ -25,7 +35,26 @@ const SWING_A := 0.52        # en büyük açı (radyan)
 const BLADE_HW := 26.0       # yelken yarı genişliği (çizim)
 const HUB_R := 30.0
 
-const MAX_DT := 1.0 / 30.0   # main._process ile aynı kare sınırı
+const MAX_DT := 1.0 / 20.0   # main._process ile aynı kare sınırı
+# --- Zehirli sis
+const FOG_W := 520.0         # sis kümesinin genişliği
+# --- Çığ
+const AV_WARN := 1.5         # gürültü + sığınak işareti
+const AV_SPEED := 1050.0     # kar dalgasının ekrandaki hızı (px/sn)
+const AV_THICK := 280.0      # dalga gövdesinin kalınlığı (çarpışma)
+# --- Taş kapılar: sütunda iki açıklık (üst/alt); ritimle biri kapanır, diğeri açılır. Hep biri açık.
+const DOOR_W := 74.0
+const DOOR_HOLD := 1.25      # bir açıklık açık, diğeri kapalı bekler
+const DOOR_CHARGE := 0.8     # rünler dolar: kapanacak açıklıkta kırmızı ışın yüklenir, açılacakta altın
+const DOOR_SWITCH := 0.5     # yer değiştirme (önce kapalı olan açılır, sonra açık olan kapanır)
+# --- Kül yarasası
+const BAT_SCREECH := 0.9
+const BAT_CHASE := 4.0
+const BAT_VX := 170.0        # ekranda sola yaklaşma hızı
+const BAT_VY := 240.0        # dikey izleme hız sınırı (alev bundan hızlı kaçabilir)
+const BAT_LAG := 2.2         # dikey izleme yumuşaklığı (1/sn)
+const BAT_R := 26.0
+
 
 var kind: Kind = Kind.GEYSER
 var used := false            # bu engel alevi bir kez vurdu
@@ -41,6 +70,64 @@ var phase := 0.0
 var _t := 0.0
 var _hit_fx := 0.0
 var _seeds := PackedFloat32Array()
+# 1.93 dünya engelleri
+var band_top := 0.0          # sis / çığ sığınağı / kapı boşluğu üst kenarı (dünya y)
+var band_bot := 0.0          # alt kenarı
+var play_top := 150.0
+var view_w := 720.0
+var inside_k := 0.0          # sis: alev içinde (yumuşatılmış, çizim ve karartma)
+var open_h := 360.0          # kapı: açıkken boşluk
+var gap_y := 600.0           # kapı: boşluk merkezi
+var target := Vector2.ZERO   # yarasa: alevin konumu (main her kare verir)
+var bat_y := 0.0
+var gave_up := false
+var _chase_t := 0.0
+var _screeched := false
+
+
+func setup_fog(x: float, top: float, bot: float, ground_y: float, ptop: float) -> void:
+	kind = Kind.FOG
+	position = Vector2(x, 0.0)
+	band_top = top
+	band_bot = bot
+	ground = ground_y
+	play_top = ptop
+	_make_seeds(40)
+
+
+## Çığ: ekran uzayında. gap: sığınak şeridi (üst, alt; dünya y). vw: ekran genişliği
+func setup_avalanche(vw: float, gtop: float, gbot: float, ground_y: float, ptop: float) -> void:
+	kind = Kind.AVALANCHE
+	view_w = vw
+	band_top = gtop
+	band_bot = gbot
+	ground = ground_y
+	play_top = ptop
+	position = Vector2(vw + 40.0, 0.0)
+	_make_seeds(40)
+
+
+## Taş kapı: gy = iki açıklığın ortası, gap = açıklık yüksekliği, cyc0 = doğuşta döngünün neresinde (sn)
+func setup_doors(x: float, gy: float, gap: float, ground_y: float, ptop: float, cyc0: float) -> void:
+	kind = Kind.DOORS
+	position = Vector2(x, 0.0)
+	gap_y = gy
+	open_h = gap
+	ground = ground_y
+	play_top = ptop
+	phase = cyc0
+	_make_seeds(16)
+
+
+## Yarasa: ekran uzayında; sağ kenarda belirir
+func setup_bat(vw: float, y: float, ground_y: float, ptop: float) -> void:
+	kind = Kind.BAT
+	view_w = vw
+	ground = ground_y
+	play_top = ptop
+	bat_y = y
+	position = Vector2(vw - 90.0, y)
+	_make_seeds(12)
 
 
 func setup_geyser(x: float, ground_y: float, top: float, first_erupt: float) -> void:
@@ -86,7 +173,32 @@ func _process(delta: float) -> void:
 	delta = minf(delta, MAX_DT)
 	_t += delta
 	_hit_fx = maxf(0.0, _hit_fx - delta * 2.0)
+	step(delta)
 	queue_redraw()
+
+
+## Ekran uzayındaki engellerin kendi hareketi (çığ, yarasa). _process çağırır; test elle çağırabilir.
+func step(delta: float) -> void:
+	match kind:
+		Kind.AVALANCHE:
+			position.x = av_front()
+		Kind.BAT:
+			_step_bat(delta)
+
+
+## main bu engeli dünyayla birlikte kaydırmaz
+func screen_space() -> bool:
+	return kind == Kind.AVALANCHE or kind == Kind.BAT
+
+
+## Engel işini bitirdi, silinebilir (ekran uzayındakiler için)
+func finished() -> bool:
+	match kind:
+		Kind.AVALANCHE:
+			return av_front() + AV_THICK + 160.0 < -60.0
+		Kind.BAT:
+			return gave_up and (position.y < -80.0 or position.x > view_w + 120.0)
+	return false
 
 
 func flash_hit() -> void:
@@ -174,6 +286,136 @@ func mill_top() -> float:
 	return position.y - length - BLADE_HW
 
 
+# ------------------------------------------------------------ sis
+
+## Alevin sise girme derinliği 0..1 (kenarda 0, 40 px içeride 1). Isı kaybı buna göre.
+func fog_depth(p: Vector2) -> float:
+	var dx := FOG_W * 0.5 - absf(p.x - position.x)
+	var dy := minf(p.y - band_top, band_bot - p.y)
+	return clampf(minf(dx, dy) / 40.0, 0.0, 1.0)
+
+
+# ------------------------------------------------------------ çığ
+
+## Kar dalgasının ön kenarı (ekran x). Uyarıda sağ kenarın dışında bekler.
+func av_front() -> float:
+	if _t < AV_WARN:
+		return view_w + 40.0
+	return view_w + 40.0 - (_t - AV_WARN) * AV_SPEED
+
+
+func av_warn_k() -> float:
+	return clampf(_t / AV_WARN, 0.0, 1.0)
+
+
+# ------------------------------------------------------------ taş kapılar
+
+func door_cycle() -> float:
+	return 2.0 * (DOOR_HOLD + DOOR_CHARGE + DOOR_SWITCH)
+
+
+## [hangi açıklık şimdi açık (0 üst, 1 alt), yarım döngü içindeki sn]
+func _door_half() -> Array:
+	var c := fposmod(_t + phase, door_cycle())
+	var half := door_cycle() * 0.5
+	return [0 if c < half else 1, fposmod(c, half)]
+
+
+## Açıklığın açıklık oranı 0..1 (i: 0 üst, 1 alt)
+func door_open_k(i: int) -> float:
+	var h := _door_half()
+	var cur: int = h[0]
+	var c: float = h[1] - DOOR_HOLD - DOOR_CHARGE
+	var k := 1.0
+	if c > 0.0:
+		var u := c / DOOR_SWITCH
+		# Kapalı olan önce açılır (0..0.6), açık olan sonra kapanır (0.4..1): her an biri açık
+		if i == cur:
+			k = 1.0 - smoothstep(0.4, 1.0, u)
+		else:
+			k = smoothstep(0.0, 0.6, u)
+		return k
+	return 1.0 if i == cur else 0.0
+
+
+## Rün yüklenmesi 0..1 (yükleme evresinde dolar; yer değiştirmede 1)
+func door_charge() -> float:
+	var c: float = float(_door_half()[1]) - DOOR_HOLD
+	if c < 0.0:
+		return 0.0
+	return clampf(c / DOOR_CHARGE, 0.0, 1.0)
+
+
+## Sıradaki açık açıklık (yükleme başlayınca diğeri)
+func door_next() -> int:
+	var h := _door_half()
+	return (1 - int(h[0])) if float(h[1]) >= DOOR_HOLD else int(h[0])
+
+
+func door_center(i: int) -> float:
+	return gap_y - door_sep() * 0.5 if i == 0 else gap_y + door_sep() * 0.5
+
+
+func door_sep() -> float:
+	return open_h + 70.0
+
+
+## eta sn sonra başlayıp span sn süren geçiş boyunca en açık kalan açıklık (bot ve ipucu için)
+func door_best(eta: float, span: float) -> int:
+	var t0 := _t
+	var best := 0
+	var best_k := -1.0
+	for i in 2:
+		var mn := 1.0
+		for k in 7:
+			_t = t0 + eta + span * k / 6.0
+			mn = minf(mn, door_open_k(i))
+		if mn > best_k:
+			best_k = mn
+			best = i
+	_t = t0
+	return best
+
+
+## Açıklığın şu anki yarı yüksekliği (px)
+func door_half_h(i: int) -> float:
+	return open_h * 0.5 * door_open_k(i)
+
+
+## Kapalı açıklıktaki enerji ışını yanıyor mu
+func beam_on(i: int) -> bool:
+	return door_open_k(i) < 0.25
+
+
+# ------------------------------------------------------------ yarasa
+
+func _step_bat(delta: float) -> void:
+	if gave_up:
+		# Vazgeçti: yukarı sağa uçup gider (zararsız)
+		position += Vector2(160.0, -420.0) * delta
+		return
+	if _t < BAT_SCREECH:
+		# Çığlık: sağ kenarda kanat çırparak bekler, yüksekliğini hafifçe aleve çevirir
+		position.y = bat_y + sin(_t * 9.0) * 6.0
+		return
+	_chase_t += delta
+	position.x -= BAT_VX * delta
+	var want := clampf(target.y, play_top + 30.0, ground - 60.0)
+	var vy := clampf((want - bat_y) * BAT_LAG, -BAT_VY, BAT_VY)
+	bat_y += vy * delta
+	position.y = bat_y + sin(_t * 12.0) * 5.0
+	if _chase_t >= BAT_CHASE or position.x < target.x - 90.0:
+		gave_up = true
+
+
+func bat_screech_k() -> float:
+	return clampf(_t / BAT_SCREECH, 0.0, 1.0)
+
+
+func bat_chasing() -> bool:
+	return kind == Kind.BAT and not gave_up and _t >= BAT_SCREECH
+
+
 # ------------------------------------------------------------ ortak
 
 ## Alev bu engelin tehlikeli kısmına değiyor mu? (p: dünya koordinatı)
@@ -208,6 +450,28 @@ func hits(p: Vector2) -> bool:
 				var k := clampf((along - length * 0.16) / (length * 0.84), 0.0, 1.0)
 				if absf(d.dot(dir.orthogonal())) < BLADE_HW * lerpf(0.7, 1.0, k) + 8.0:
 					return true
+		Kind.FOG:
+			# Sis tek seferlik değil: main içinde kalınan süreye göre ısı alır (fog_depth)
+			return fog_depth(p) > 0.0
+		Kind.AVALANCHE:
+			if _t < AV_WARN:
+				return false
+			var f := av_front()
+			if p.x < f + 14.0 or p.x > f + AV_THICK - 10.0:
+				return false
+			# Sığınak şeridi: alevin merkezi kara 14 px girmedikçe affedilir
+			return p.y < band_top - 14.0 or p.y > band_bot + 14.0
+		Kind.DOORS:
+			if absf(p.x - position.x) > DOOR_W * 0.5 + 8.0:
+				return false
+			# Açık bir açıklığın içindeyse güvende (kenarda 12 px affedilir)
+			for i in 2:
+				var hh := door_half_h(i)
+				if hh > 20.0 and absf(p.y - door_center(i)) < hh + 12.0:
+					return false
+			return true
+		Kind.BAT:
+			return bat_chasing() and p.distance_to(position) < BAT_R + 18.0
 	return false
 
 
@@ -220,6 +484,14 @@ func behind(fx: float) -> bool:
 			return position.x + reach_x() < fx - 30.0
 		Kind.MILL:
 			return position.x + length + BLADE_HW < fx - 30.0
+		Kind.FOG:
+			return position.x + FOG_W * 0.5 < fx - 30.0
+		Kind.AVALANCHE:
+			return _t >= AV_WARN and av_front() + AV_THICK < fx - 30.0
+		Kind.DOORS:
+			return position.x + DOOR_W * 0.5 < fx - 30.0
+		Kind.BAT:
+			return gave_up or position.x < fx - 60.0
 	return true
 
 
@@ -229,6 +501,15 @@ func left_edge() -> float:
 			return position.x - reach_x()
 		Kind.MILL:
 			return position.x - length - BLADE_HW
+		Kind.FOG:
+			return position.x - FOG_W * 0.5
+		Kind.AVALANCHE:
+			# Uyarı başlar başlamaz bot sığınağa geçsin
+			return minf(av_front(), view_w * 0.5)
+		Kind.DOORS:
+			return position.x - DOOR_W * 0.5
+		Kind.BAT:
+			return position.x - BAT_R
 	return position.x - GEYSER_W * 0.5
 
 
@@ -238,6 +519,14 @@ func right_edge() -> float:
 			return position.x + reach_x()
 		Kind.MILL:
 			return position.x + length + BLADE_HW
+		Kind.FOG:
+			return position.x + FOG_W * 0.5
+		Kind.AVALANCHE:
+			return av_front() + AV_THICK + 160.0
+		Kind.DOORS:
+			return position.x + DOOR_W * 0.5
+		Kind.BAT:
+			return position.x + BAT_R
 	return position.x + GEYSER_W * 0.5
 
 
@@ -250,6 +539,20 @@ func safe_y(play_top: float) -> float:
 			return minf(ground - 150.0, lowest_y() + 120.0)
 		Kind.MILL:
 			return maxf(play_top + 60.0, mill_top() - 95.0)
+		Kind.FOG:
+			# Açık şeridin ortası (sis üstte ise altı, altta ise üstü)
+			if band_top - play_top > ground - band_bot:
+				return (play_top + band_top) * 0.5
+			return (band_bot + ground) * 0.5
+		Kind.AVALANCHE:
+			return (band_top + band_bot) * 0.5
+		Kind.DOORS:
+			return door_center(door_next())
+		Kind.BAT:
+			if not bat_chasing():
+				return -1.0
+			# Son anda yüksekliği değiştir: yarasa gecikmeli izler
+			return clampf(position.y + (230.0 if position.y < (play_top + ground) * 0.5 else -230.0), play_top + 60.0, ground - 120.0)
 	return -1.0
 
 
@@ -261,6 +564,14 @@ func _draw() -> void:
 			_draw_pendulum()
 		Kind.MILL:
 			_draw_mill()
+		Kind.FOG:
+			_draw_fog()
+		Kind.AVALANCHE:
+			_draw_avalanche()
+		Kind.DOORS:
+			_draw_doors()
+		Kind.BAT:
+			_draw_bat()
 
 
 # ------------------------------------------------------------ çizim: fıskiye
@@ -546,3 +857,236 @@ func _draw_blade(a: float, wood: Color, wood_lit: Color) -> void:
 	# Ana direk
 	draw_line(Vector2.ZERO, d * (r1 + 6.0), wood, 7.0, true)
 	draw_line(o * -1.5, d * (r1 + 6.0) - o * 1.5, wood_lit, 2.0, true)
+
+
+# ------------------------------------------------------------ çizim: zehirli sis
+# Yerel koordinat: x = kümenin ortası, y = dünya y.
+
+func _draw_fog() -> void:
+	var hw := FOG_W * 0.5
+	var t := band_top
+	var b := band_bot
+	var top_side := t <= play_top + 1.0   # sis üstte mi (açık şerit altta)
+	# İçindeyken bütün görüş kararır (alev üst katmanda kalır)
+	if inside_k > 0.01:
+		draw_rect(Rect2(-position.x - 20.0, -40.0, view_w + 40.0, ground + 300.0), Color(0.03, 0.06, 0.02, 0.6 * inside_k))
+	# Gövde: üst üste binen yeşil bulut topakları
+	# Kenarlara doğru incelen gövde (sert dikey kenar yok)
+	for i in 8:
+		var k := float(i) / 8.0
+		var w := FOG_W * (1.0 - k * 0.9)
+		draw_rect(Rect2(-w * 0.5, t, w, b - t), Color(0.3, 0.45, 0.18, 0.06))
+	for i in 28:
+		var s := _seeds[i]
+		var x := lerpf(-hw + 20.0, hw - 20.0, fposmod(s * 7.3 + float(i) * 0.031, 1.0))
+		var y := lerpf(t + 30.0, b - 30.0, _seeds[(i + 9) % 40])
+		var r := 50.0 + 40.0 * _seeds[(i + 3) % 40]
+		var wob := Vector2(sin(_t * 0.7 + s * 9.0) * 12.0, cos(_t * 0.5 + s * 5.0) * 8.0)
+		draw_circle(Vector2(x, y) + wob, r, Color(0.38, 0.55, 0.22, 0.16))
+	# Açık şeride bakan kenar: kıvrımlı, parlak zehir yeşili (nereye kadar olduğu net)
+	var edge_y := b if top_side else t
+	var pts := PackedVector2Array()
+	for i in 25:
+		var k := float(i) / 24.0
+		var x := lerpf(-hw, hw, k)
+		pts.append(Vector2(x, edge_y + sin(_t * 2.0 + k * 14.0) * 9.0))
+	for i in pts.size():
+		draw_circle(pts[i], 18.0, Color(0.45, 0.65, 0.25, 0.22))
+	draw_polyline(pts, Color(0.7, 1.0, 0.35, 0.75), 3.0, true)
+	# Kabarcık zerreleri: yavaşça yükselen zehir damlaları
+	for i in 10:
+		var s := _seeds[i + 28]
+		var k := fposmod(_t * (0.25 + s * 0.2) + s, 1.0)
+		var y := lerpf(b - 20.0, t + 20.0, k)
+		draw_circle(Vector2((s - 0.5) * FOG_W * 0.85, y), 4.0 + 3.0 * s, Color(0.75, 1.0, 0.4, 0.4 * sin(k * PI)))
+	# Kafatası yerine sade uyarı: sisin ortasında kıvrık zehir işareti (üç damla)
+	var c := Vector2(0, (t + b) * 0.5)
+	for i in 3:
+		var a := _t * 0.6 + TAU * i / 3.0
+		draw_circle(c + Vector2(cos(a), sin(a)) * 26.0, 9.0, Color(0.8, 1.0, 0.45, 0.3))
+
+
+# ------------------------------------------------------------ çizim: çığ
+# Ekran uzayı: düğümün x'i dalganın ön kenarı, y = 0.
+
+func _draw_avalanche() -> void:
+	var wk := av_warn_k()
+	var o := -position.x   # yerel -> ekran x
+	var gt := band_top
+	var gb := band_bot
+	# Sığınak şeridi: uyarıdan çarpışma bitene dek görünür, uyarı ilerledikçe parlar
+	var blink := 0.5 + 0.5 * sin(_t * (8.0 + 10.0 * wk))
+	var ba := (0.1 + 0.16 * wk) if _t < AV_WARN else 0.16
+	draw_rect(Rect2(o, gt, view_w, gb - gt), Color(0.6, 0.85, 1.0, ba))
+	var lc := Color(0.85, 0.95, 1.0, 0.45 + 0.45 * blink)
+	var x0 := o + 10.0
+	while x0 < o + view_w:
+		draw_line(Vector2(x0, gt), Vector2(x0 + 22.0, gt), lc, 3.0)
+		draw_line(Vector2(x0, gb), Vector2(x0 + 22.0, gb), lc, 3.0)
+		x0 += 36.0
+	# Sığınağı gösteren oklar (sol kenarda, aleve yakın)
+	for k in 2:
+		var ax := o + 70.0 + k * 34.0
+		var my := (gt + gb) * 0.5
+		draw_colored_polygon(PackedVector2Array([Vector2(ax, my - 14.0), Vector2(ax + 18.0, my), Vector2(ax, my + 14.0)]), Color(0.85, 0.95, 1.0, 0.5 + 0.4 * blink))
+	if _t < AV_WARN:
+		# Gürültü: sağ üst köşede sarsılan kar tozu ve düşen buz kırıntıları
+		var sh := sin(_t * 60.0) * 4.0 * wk
+		for i in 12:
+			var s := _seeds[i]
+			var r := 30.0 + 50.0 * s * (0.4 + wk)
+			draw_circle(Vector2(o + view_w - 20.0 - s * 160.0 + sh, play_top - 10.0 + _seeds[i + 12] * 90.0 * wk), r, Color(0.92, 0.96, 1.0, 0.25 + 0.3 * wk))
+		for i in 8:
+			var s := _seeds[i + 24]
+			var k := fposmod(_t * (1.2 + s) + s, 1.0)
+			draw_circle(Vector2(o + view_w - 30.0 - s * 220.0, play_top + k * 260.0 * wk), 3.0, Color(1, 1, 1, 0.7 * (1.0 - k)))
+		# Kenarda büyüyen ünlem: tehlike sağdan
+		var ex := o + view_w - 44.0
+		var ey := (play_top + ground) * 0.5
+		draw_circle(Vector2(ex, ey), 26.0 + 6.0 * blink, Color(0.85, 0.95, 1.0, 0.25 + 0.35 * wk))
+		draw_rect(Rect2(ex - 4.0, ey - 16.0, 8.0, 20.0), Color(0.15, 0.25, 0.4, 0.9))
+		draw_circle(Vector2(ex, ey + 12.0), 4.5, Color(0.15, 0.25, 0.4, 0.9))
+		return
+	# Kar dalgası: ön kenarı kıvrımlı beyaz duvar, sığınak şeridinde boşluk
+	for part in 2:
+		var y0 := play_top - 60.0 if part == 0 else gb
+		var y1 := gt if part == 0 else ground + 40.0
+		if y1 - y0 < 4.0:
+			continue
+		var poly := PackedVector2Array()
+		var n := 10
+		for i in n + 1:
+			var y := lerpf(y0, y1, float(i) / n)
+			poly.append(Vector2(sin(_t * 9.0 + y * 0.03) * 16.0 + 8.0, y))
+		poly.append(Vector2(AV_THICK + 200.0, y1))
+		poly.append(Vector2(AV_THICK + 200.0, y0))
+		draw_colored_polygon(poly, Color(0.9, 0.95, 1.0, 0.93))
+		draw_rect(Rect2(AV_THICK * 0.45, y0, AV_THICK, y1 - y0), Color(0.7, 0.8, 0.92, 0.5))
+		draw_polyline(poly.slice(0, n + 1), Color(1, 1, 1), 4.0, true)
+		# Önde savrulan kar topakları
+		for i in 10:
+			var s := _seeds[i + part * 10]
+			var y := lerpf(y0, y1, s)
+			var dx := -fposmod(_t * 300.0 + s * 90.0, 90.0)
+			draw_circle(Vector2(dx, y), 8.0 + 10.0 * _seeds[i + 20], Color(0.95, 0.98, 1.0, 0.75))
+	if _hit_fx > 0.0:
+		draw_rect(Rect2(0, play_top, AV_THICK, ground - play_top), Color(1, 1, 1, 0.25 * _hit_fx))
+
+
+# ------------------------------------------------------------ çizim: taş kapılar
+# Yerel koordinat: x = sütun ortası, y = dünya y.
+
+func _draw_doors() -> void:
+	var hw := DOOR_W * 0.5
+	var stone := Color(0.33, 0.27, 0.24)
+	var stone_lit := Color(0.47, 0.39, 0.33)
+	var ink := Color(0.12, 0.09, 0.08)
+	var ch := door_charge()
+	var nxt := door_next()
+	var top := play_top - 40.0
+	# Sütun gövdesi (açıklıklar boş kalır): üstten alta parça parça
+	var cuts: Array = []
+	for i in 2:
+		var hh := door_half_h(i)
+		cuts.append([door_center(i) - hh, door_center(i) + hh])
+	var y := top
+	for i in 2:
+		var a: float = cuts[i][0]
+		var b: float = cuts[i][1]
+		if a - y > 2.0:
+			_door_block(y, a, hw, stone, stone_lit, ink)
+		y = b
+	if ground + 20.0 - y > 2.0:
+		_door_block(y, ground + 20.0, hw, stone, stone_lit, ink)
+	for i in 2:
+		var c := door_center(i)
+		var hh := door_half_h(i)
+		var full := open_h * 0.5
+		var opening := i == nxt and ch > 0.0 and door_open_k(i) < 0.99
+		var closing := i != nxt and ch > 0.0
+		# Açıklığın çerçevesi: oyma kemer çizgileri (kapalıyken de yeri belli)
+		draw_line(Vector2(-hw - 10.0, c - full), Vector2(hw + 10.0, c - full), ink, 4.0)
+		draw_line(Vector2(-hw - 10.0, c + full), Vector2(hw + 10.0, c + full), ink, 4.0)
+		# Rünler: kapanacak açıklıkta kırmızı, açılacakta altın dolar
+		var rc := Color(1.0, 0.3, 0.2) if closing else Color(1.0, 0.8, 0.35)
+		var lit := ch if (opening or closing) else (0.25 if hh > 20.0 else 0.0)
+		for k in 4:
+			var on := lit * 4.0 - k
+			var ry := c - full - 14.0 - k * 16.0 if k < 2 else c + full + 14.0 + (k - 2) * 16.0
+			draw_circle(Vector2(0, ry), 5.0, Color(0.1, 0.07, 0.06))
+			if on > 0.0:
+				draw_circle(Vector2(0, ry), 4.0 * clampf(on, 0.3, 1.0) + 1.0, Color(rc.r, rc.g, rc.b, 0.9))
+				draw_circle(Vector2(0, ry), 11.0, Color(rc.r, rc.g, rc.b, 0.18 * clampf(on, 0.0, 1.0)))
+		# Kapalı açıklık: iki taş kanat ve aralarında çatırdayan enerji ışını
+		if hh < full - 1.0:
+			if beam_on(i):
+				var jit := PackedVector2Array()
+				for k in 9:
+					var u := float(k) / 8.0
+					jit.append(Vector2(lerpf(-hw - 6.0, hw + 6.0, u), c + sin(_t * 40.0 + k * 2.1) * 5.0 * (1.0 - absf(u - 0.5))))
+				draw_rect(Rect2(-hw - 30.0, c - 16.0, DOOR_W + 60.0, 32.0), Color(1.0, 0.35, 0.2, 0.16))
+				draw_polyline(jit, Color(1.0, 0.45, 0.3, 0.95), 5.0, true)
+				draw_polyline(jit, Color(1.0, 0.9, 0.8, 0.95), 2.0, true)
+			elif closing:
+				# Yüklenme: kapanmadan önce ince ışın titrer
+				var a := 0.25 + 0.5 * ch * (0.5 + 0.5 * sin(_t * 30.0))
+				draw_line(Vector2(-hw - 6.0, c), Vector2(hw + 6.0, c), Color(1.0, 0.4, 0.25, a), 2.0)
+		elif closing:
+			var a := 0.2 + 0.6 * ch * (0.5 + 0.5 * sin(_t * 30.0))
+			draw_line(Vector2(-hw - 6.0, c), Vector2(hw + 6.0, c), Color(1.0, 0.4, 0.25, a), 2.0 + 2.0 * ch)
+		if opening:
+			draw_rect(Rect2(-hw - 14.0, c - full, DOOR_W + 28.0, full * 2.0), Color(1.0, 0.8, 0.35, 0.08 + 0.12 * ch))
+	if _hit_fx > 0.0:
+		draw_rect(Rect2(-hw, top, DOOR_W, ground - top), Color(1, 0.8, 0.6, 0.2 * _hit_fx))
+
+
+func _door_block(y0: float, y1: float, hw: float, stone: Color, stone_lit: Color, ink: Color) -> void:
+	draw_rect(Rect2(-hw, y0, hw * 2.0, y1 - y0), stone)
+	draw_rect(Rect2(-hw, y0, hw * 0.55, y1 - y0), stone_lit)
+	var y := y0 + 40.0
+	while y < y1 - 6.0:
+		draw_line(Vector2(-hw + 2.0, y), Vector2(hw - 2.0, y), ink, 2.0)
+		y += 40.0
+	draw_rect(Rect2(-hw, y0, hw * 2.0, y1 - y0), ink, false, 3.0)
+
+
+# ------------------------------------------------------------ çizim: kül yarasası
+# Ekran uzayı: düğüm yarasanın gövdesi.
+
+func _draw_bat() -> void:
+	var body := Color(0.16, 0.12, 0.13)
+	var ash := Color(0.42, 0.38, 0.38)
+	var ember := Color(1.0, 0.45, 0.2)
+	var flap := sin(_t * (16.0 if bat_chasing() else 10.0))
+	if not gave_up and _t < BAT_SCREECH:
+		# Çığlık: genişleyen ses halkaları ve kırmızı göz parlaması
+		var sk := bat_screech_k()
+		for i in 3:
+			var k := fposmod(_t * 2.4 + i / 3.0, 1.0)
+			draw_arc(Vector2.ZERO, 30.0 + 70.0 * k, PI * 0.55, PI * 1.45, 16, Color(1.0, 0.6, 0.4, 0.7 * (1.0 - k)), 3.0, true)
+		draw_circle(Vector2.ZERO, 46.0, Color(1.0, 0.35, 0.2, 0.12 + 0.18 * sk))
+	elif bat_chasing():
+		# Takip ederken arkasında kül izi
+		for i in 4:
+			draw_circle(Vector2(18.0 + i * 16.0, sin(_t * 12.0 - i) * 4.0), 7.0 - i * 1.4, Color(0.5, 0.45, 0.45, 0.35 - i * 0.07))
+	# Kanatlar: iki zarlı kanat, çırpınca açısı değişir
+	for sd: float in [-1.0, 1.0]:
+		var tip := Vector2(sd * 54.0, -18.0 - 20.0 * flap)
+		var wing := PackedVector2Array([Vector2(sd * 8.0, -4.0), tip, Vector2(sd * 40.0, 4.0 - 8.0 * flap),
+			Vector2(sd * 30.0, 10.0), Vector2(sd * 18.0, 6.0)])
+		draw_colored_polygon(wing, body)
+		draw_line(Vector2(sd * 8.0, -4.0), tip, ash, 2.0, true)
+		draw_line(tip, Vector2(sd * 30.0, 10.0), ash.darkened(0.3), 1.5, true)
+	draw_circle(Vector2.ZERO, BAT_R * 0.55, body)
+	draw_circle(Vector2(-3, -3), BAT_R * 0.32, ash.darkened(0.2))
+	# Kulaklar
+	draw_colored_polygon(PackedVector2Array([Vector2(-10, -10), Vector2(-6, -24), Vector2(-2, -12)]), body)
+	draw_colored_polygon(PackedVector2Array([Vector2(2, -12), Vector2(6, -24), Vector2(10, -10)]), body)
+	# Kor gözler (yönü: alevin olduğu sol)
+	var eg := 0.7 + 0.3 * sin(_t * 8.0)
+	draw_circle(Vector2(-6, -3), 3.2, Color(ember.r, ember.g, ember.b, eg))
+	draw_circle(Vector2(4, -3), 3.2, Color(ember.r, ember.g, ember.b, eg))
+	if gave_up:
+		modulate.a = maxf(0.0, modulate.a - 0.03)
+	if _hit_fx > 0.0:
+		draw_circle(Vector2.ZERO, BAT_R + 10.0, Color(1, 0.8, 0.6, 0.4 * _hit_fx))

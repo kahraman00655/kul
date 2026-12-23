@@ -23,6 +23,8 @@ const NEW_AT := {
 	28: "icefall", 31: "orbs", 36: "vortex",
 	# 1.88 yeni engeller (EXTRA_SEGS ile bölüm akışına eklenir)
 	11: "mill", 24: "geyser", 32: "pendulum",
+	# 1.93 dünyaya özgü engeller (her dünyanın 2. ya da 3. bölümünde; bölüm akışında yer değiştirerek)
+	22: "fog", 29: "avalanche", 37: "doors", 38: "bat",
 }
 
 ## 1.88: yeni engel bölümleri. Bölümün kendi akışının ("segs") sonuna eklenir; ayrı tutuldu ki
@@ -54,9 +56,9 @@ const EXTRA_SEGS := {
 const TWISTS := {
 	9: "golden",      # 2-3
 	16: "tailwind",   # 3-3
-	22: "night",      # 4-2
-	29: "emberrain",  # 5-2
-	37: "night",      # 6-3
+	26: "night",      # 4-6 (1.93: 4-2 zehirli sisi tanıtıyor)
+	33: "emberrain",  # 5-6 (1.93: 5-2 çığı tanıtıyor)
+	40: "night",      # 6-6 (1.93: 6-3 taş kapıları tanıtıyor)
 	44: "golden",     # 7-3
 }
 ## 1.92: bölüm hedef türleri. Her bölüm "sona ulaş" demesin: yaklaşık yarısında bölümün kendi hedefi var.
@@ -147,7 +149,7 @@ const WORLDS := [
 		"Güveler halkaların çevresinde dolaşıyor. Halkalardan geç, güvelerden kaç.",
 		"Bataklığın bekçisi Güve Kraliçesi ışığa aç. 16 saniye dayan.",
 	], "outro": "Halkaların her biri sönmüş bir evin son sıcaklığıymış. Hepsi Güneş Ocağı'na doğru akıyor.",
-	"segs": [["rainband", "rings", "fireflies", "rainband"], ["fireflies", "lanterns", "rainband", "gates"], ["moths", "gates", "rainband", "rings", "moths"], ["rainband", "moving", "fireflies", "zigzag", "rainband"], ["fireflies", "rainband", "lanterns", "moths", "gates"], ["moths", "rings", "gates", "rainband", "zigzag"], ["moths", "rainband", "zigzag"]],
+	"segs": [["rainband", "rings", "fireflies", "rainband"], ["fog", "fireflies", "rainband", "gates"], ["moths", "gates", "rainband", "rings", "moths"], ["rainband", "moving", "fireflies", "zigzag", "rainband"], ["fireflies", "rainband", "lanterns", "moths", "gates"], ["moths", "rings", "gates", "fog", "zigzag"], ["moths", "rainband", "zigzag"]],
 	"len": [640, 670, 700, 740, 720, 730, 680]},
 	{"intro": [
 		"Karlı dağlara çıktın. Burada çok daha hızlı soğursun.",
@@ -158,7 +160,7 @@ const WORLDS := [
 		"Sıcak hava seni zirveye taşıyor ama buz düşüyor ve geçitler zikzak.",
 		"Dağın bekçisi Buz Devi zirvede bekliyor. 16 saniye dayan.",
 	], "outro": "Zirveye çıktın. Uzakta, dağların ardında kırmızı bir ışık var: Güneş Ocağı! Artık çok uzak değil.",
-	"segs": [["icefall", "rings", "gates", "updraft", "icefall"], ["zigzag", "updraft", "rings", "icefall", "gates"], ["icefall", "moving", "lanterns", "icefall", "zigzag"], ["orbs", "chase", "icefall", "orbs", "moving"], ["icefall", "lanterns", "orbs", "rings", "zigzag"], ["updraft", "icefall", "zigzag", "orbs", "icefall"], ["icefall", "orbs", "chase"]],
+	"segs": [["icefall", "rings", "gates", "updraft", "icefall"], ["avalanche", "updraft", "rings", "icefall", "gates"], ["icefall", "moving", "lanterns", "icefall", "zigzag"], ["orbs", "chase", "icefall", "orbs", "moving"], ["icefall", "lanterns", "orbs", "rings", "zigzag"], ["updraft", "icefall", "zigzag", "orbs", "avalanche"], ["icefall", "orbs", "chase"]],
 	"len": [680, 710, 740, 780, 750, 770, 720]},
 	{"intro": [
 		"Eski bir kentin yıkıntılarındasın. Duvarlar hâlâ isli; burada da ocaklar yanmış.",
@@ -169,7 +171,7 @@ const WORLDS := [
 		"Kor yumakları, kayan kapılar ve güveler. Harabenin en zor yolu.",
 		"Harabenin bekçisi Taş Bekçi tapınağın kapısında. 16 saniye dayan.",
 	], "outro": "Tapınağın duvarında yüzlerce küçük alev çizilmiş. Her biri ayrı bir Uzun Gece. Hepsinin yolu aynı yerde bitiyor: Güneş Ocağı.",
-	"segs": [["lanterns", "icefall", "rings", "orbs", "moving"], ["vortex", "moving", "rings", "vortex", "zigzag"], ["orbs", "zigzag", "lanterns", "moths", "orbs"], ["chase", "rainband", "icefall", "vortex", "zigzag"], ["vortex", "rings", "moths", "icefall", "vortex"], ["orbs", "moving", "moths", "rainband", "zigzag"], ["moving", "vortex", "moths"]],
+	"segs": [["lanterns", "icefall", "rings", "orbs", "moving"], ["vortex", "moving", "rings", "vortex", "zigzag"], ["doors", "zigzag", "lanterns", "moths", "orbs"], ["bat", "chase", "icefall", "vortex", "zigzag"], ["vortex", "rings", "moths", "doors", "vortex"], ["orbs", "moving", "moths", "bat", "zigzag"], ["moving", "vortex", "moths"]],
 	"len": [750, 780, 810, 840, 810, 830, 780]},
 	{"intro": [
 		"Toprak ısınmaya başladı. Güneş Ocağı artık çok yakın.",
@@ -180,7 +182,7 @@ const WORLDS := [
 		"Soğuk son bir kez peşinde. Zikzak geçitlerden geç, kor yumaklarını kap.",
 		"Ayaz, Güneş Ocağı'nın önünde seni bekliyor. Güneş parçalarıyla onu yen!",
 	], "outro": "",
-	"segs": [["wind", "moving", "icefall", "orbs", "rainband"], ["zigzag", "moths", "lanterns", "vortex", "gates"], ["rainband", "vortex", "orbs", "lanterns", "icefall"], ["chase", "icefall", "zigzag", "moths", "orbs", "rainband"], ["vortex", "icefall", "rings", "moving", "orbs", "zigzag"], ["chase", "zigzag", "orbs", "vortex", "icefall", "moths"], ["moving", "rings", "moths", "icefall"]],
+	"segs": [["wind", "moving", "icefall", "orbs", "rainband"], ["zigzag", "moths", "lanterns", "vortex", "gates"], ["rainband", "vortex", "orbs", "bat", "icefall"], ["chase", "avalanche", "zigzag", "moths", "orbs", "rainband"], ["vortex", "icefall", "rings", "doors", "orbs", "zigzag"], ["chase", "zigzag", "orbs", "vortex", "icefall", "fog"], ["moving", "rings", "moths", "icefall"]],
 	"len": [810, 850, 880, 920, 890, 910, 900]},
 ]
 

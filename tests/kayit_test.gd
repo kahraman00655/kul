@@ -65,6 +65,8 @@ func _mutate(a: Object) -> void:
 	a.lang = "en"
 	a.vol_music = 0.35
 	a.vol_sfx = 0.4
+	a.gfx_quality = 0   # mutate "Az efekt"i açtı: Düşük ile tutarlı
+	a.tap_sens = 2
 	a.top_scores = [{"score": 1234, "meters": 210, "date": "2026-12-17"}]
 	a.pass_claimed_free = [1, 2]
 	a.pass_claimed_prem = [1]
@@ -94,6 +96,18 @@ func _initialize() -> void:
 	# Bölüm kilidi: 4. bölüm yıldızlı -> 5. açık kalmalı
 	if int(b.level_stars[4]) != 5:
 		_fail("bölüm yıldızları korunmadı")
+	# Aşama 7 alanları: kayıt sürümü, macera sayaçları, yeni yükseltmeler, görev kimliği
+	if b.save_ver < P.SAVE_VER or b.lv_life != a.lv_life or int(b.levels["kor"]) != int(a.levels["kor"]) or int(b.levels["revive"]) != int(a.levels["revive"]) or str(b.daily.get("id", "")) != str(a.daily.get("id", "")):
+		_fail("aşama 7 alanları korunmadı: ver=%d lv_life=%s" % [b.save_ver, str(b.lv_life)])
+	# Eski kayıt (save_ver yok, yeni anahtarlar yok): varsayılanlarla açılır
+	var old := ConfigFile.new()
+	old.set_value("kor", "total", 55)
+	old.set_value("kor", "levels", {"start": 2, "buddy": 1})
+	old.save(P.SAVE_PATH)
+	var o = P.new()
+	o.load_data()
+	if o.kor != 55 or o.level("start") != 2 or o.level("kor") != 0 or o.level("ability") != 0 or int(o.lv_life["boss"]) != 0 or o.save_ver != P.SAVE_VER or not o.daily.has("id"):
+		_fail("eski kayıt göçü: kor=%d levels=%s" % [o.kor, str(o.levels)])
 	# Bozuk ana kayıt: yedekten açılır
 	a.kor = 4321
 	a.save()

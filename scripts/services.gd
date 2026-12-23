@@ -58,6 +58,19 @@ func privacy_options_required() -> bool:
 	return _admob != null and _admob.privacy_options_required()
 
 
+## Onay formu (UMP) açılabilir mi: main ilk tur/bölüm bitip menüye dönülünce izin verir.
+## Masaüstünde yalnızca bayrak tutulur (test için)
+var consent_form_allowed := false
+
+
+func allow_consent_form() -> void:
+	if consent_form_allowed:
+		return
+	consent_form_allowed = true
+	if _admob:
+		_admob.allow_form()
+
+
 func show_privacy_options() -> void:
 	if _admob:
 		_admob.show_privacy_options()

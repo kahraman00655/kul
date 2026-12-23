@@ -24,6 +24,14 @@ const LEVEL_COMPLETE := "level_complete"
 const LEVEL_FAIL := "level_fail"
 const BOSS_START := "boss_start"
 const BOSS_DEFEAT := "boss_defeat"
+## 1.93 huni olayları (bir kez): progress.an_once ile kalıcı işaretlenir
+const FIRST_OPEN := "first_open"
+const TUTORIAL_COMPLETE := "tutorial_complete"
+const FIRST_LEVEL_COMPLETE := "first_level_complete"
+const FIRST_FAIL := "first_fail"
+const FIRST_UPGRADE := "first_upgrade"
+const SPIRIT_UNLOCK := "spirit_unlock"
+const WORLD_COMPLETE := "world_complete"
 
 static var recent: Array = []
 static var _backend: Object = null
@@ -61,6 +69,14 @@ static func event(event_name: String, params: Dictionary = {}) -> void:
 		var v = params[k]
 		p[str(k)] = (1 if v else 0) if typeof(v) == TYPE_BOOL else v
 	b.call("log_event", event_name, p)
+
+
+## Oyuncu başına yalnızca bir kez gönderilen olay (key varsayılanı olay adı). Gönderildiyse true
+static func once(progress: Object, event_name: String, params: Dictionary = {}, key: String = "") -> bool:
+	if progress == null or not progress.once(key if key != "" else event_name):
+		return false
+	event(event_name, params)
+	return true
 
 
 static func session_seconds() -> int:

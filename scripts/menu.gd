@@ -244,6 +244,7 @@ func _process(_delta: float) -> void:
 
 ## Koleksiyon: alev görünümleri (seçilebilir, kilitliyse nasıl açılacağı yazar) ve izler
 const SunBook := preload("res://scripts/sun_book.gd")
+const TrophyRow := preload("res://scripts/trophy_row.gd")
 
 
 func _build_collection() -> void:
@@ -273,7 +274,7 @@ func _build_collection() -> void:
 	perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_box.add_child(perk)
 	_box.add_child(_label(tr("Kilitli alevlerin altında nasıl açılacağı yazar."), 22, Color(INK, 0.6)))
-	# Güneş parçası defteri: 35 ışınlı güneş, her ışın bir bölüm
+	# Güneş parçası defteri: 49 ışınlı güneş, her ışın bir bölüm
 	_box.add_child(_label(tr("Güneş parçaları"), 34, INK, true))
 	# Eski kayıttan gelen ya da bekleyen ödül varsa burada verilir
 	var claim: Array = progress.record_shards(-1, 0)
@@ -310,7 +311,7 @@ func _build_collection() -> void:
 	refresh_up.call()
 	up.pressed.connect(func() -> void:
 		if progress.buy_spirit(sp.selected):
-			Analytics.event(Analytics.UPGRADE_PURCHASE, {"id": "spirit%d" % sp.selected, "kind": "spirit"})
+			_log_upgrade({"id": "spirit%d" % sp.selected, "kind": "spirit"})
 			if sfx:
 				var snd: Array = CompanionScript.SPIRITS[sp.selected]["snd"]
 				sfx.play_pitch(str(snd[0]), -4.0, float(snd[1]))
@@ -326,6 +327,13 @@ func _build_collection() -> void:
 		sinfo.text = CompanionScript.info_text(progress, i)
 		refresh_up.call()
 		companion_changed.emit(i))
+	# Bekçi kupaları: her yenilen Bekçi (dünya patronu) bir kupa
+	_box.add_child(_label(tr("Bekçi kupaları: %d/%d") % [progress.bosses_beaten.size(), TrophyRow.COUNT], 34, INK, true))
+	var tr_row: Control = TrophyRow.new()
+	tr_row.beaten = progress.bosses_beaten.duplicate()
+	tr_row.custom_minimum_size = Vector2(0, 150)
+	_box.add_child(tr_row)
+	_box.add_child(_label(tr("Her dünyanın son bölümündeki Bekçiyi yen."), 21, Color(INK, 0.6)))
 	_box.add_child(_label(tr("İzler"), 34, INK, true))
 	_box.add_child(_label(tr("%d iz açık. Yeni izler mağazada.") % progress.trails_owned.size(), 24, Color(INK, 0.75)))
 	_box.add_child(_btn(tr("Mağaza"), func() -> void: open_panel("shop"), Vector2(0, 76)))
@@ -474,7 +482,7 @@ func _build_house(id: String) -> void:
 		progress.kor += gift
 		progress.kor_lifetime += gift
 	progress.save()
-	Analytics.event(Analytics.UPGRADE_PURCHASE, {"id": id, "kind": "village"})
+	_log_upgrade({"id": id, "kind": "village"})
 	if sfx:
 		sfx.play("record" if village.complete() else "pickup", -2.0)
 	changed.emit()
@@ -495,12 +503,39 @@ func _collect_village() -> void:
 	_rebuild()
 
 
+var _upg_cat := "isi"   # yükseltme panelinde açık sekme (ProgressScript.UPGRADE_CATS)
+
+
 func _build_upgrades() -> void:
 	_box.add_child(_label(tr("Yükseltmeler"), 52, INK, true))
 	_box.add_child(_label(tr("Kor: %d   ·   Kor seviyesi %d") % [progress.kor, progress.kor_level()], 28, EMBER))
+	# Sekmeler: Isı / Toplama / Uçuş / Destek. Alınabilir yükseltmesi olan sekmede nokta yanar.
+	var tabs := HBoxContainer.new()
+	tabs.name = "UpgTabs"
+	tabs.add_theme_constant_override("separation", 8)
+	for cdef: Array in ProgressScript.UPGRADE_CATS:
+		var cid: String = cdef[0]
+		var dot := ""
+		for u: Dictionary in ProgressScript.UPGRADES:
+			if u["cat"] == cid and progress.can_buy(str(u["id"])):
+				dot = " •"
+				break
+		var tb := _btn(tr(str(cdef[1])) + dot, func() -> void:
+			_upg_cat = cid
+			_rebuild(), Vector2(0, 70))
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.add_theme_font_size_override("font_size", 24)
+		if cid == _upg_cat:
+			tb.add_theme_stylebox_override("normal", _box_style(Color(EMBER, 0.55), 16))
+			tb.add_theme_stylebox_override("hover", _box_style(Color(EMBER, 0.6), 16))
+		tabs.add_child(tb)
+	_box.add_child(tabs)
 	for u: Dictionary in ProgressScript.UPGRADES:
+		if u["cat"] != _upg_cat:
+			continue
 		var id: String = u["id"]
 		var lv: int = progress.level(id)
+		var mx := ProgressScript.max_level(id)
 		var row := PanelContainer.new()
 		row.add_theme_stylebox_override("panel", _box_style(Color(1, 1, 1, 0.05), 18))
 		var h := HBoxContainer.new()
@@ -509,12 +544,12 @@ func _build_upgrades() -> void:
 		var v := VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(v)
-		v.add_child(_label(u["name"], 30, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
-		var d := _label(u["desc"], 21, Color(INK, 0.65), false, HORIZONTAL_ALIGNMENT_LEFT)
+		v.add_child(_label(tr(u["name"]), 30, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
+		var d := _label(tr(u["desc"]), 21, Color(INK, 0.65), false, HORIZONTAL_ALIGNMENT_LEFT)
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(d)
-		v.add_child(_level_bar(lv, ProgressScript.MAX_LEVEL))
-		var txt := tr("Tam") if lv >= ProgressScript.MAX_LEVEL else tr("%d Kor") % progress.cost(id)
+		v.add_child(_level_bar(lv, mx))
+		var txt := tr("Tam") if lv >= mx else tr("%d Kor") % progress.cost(id)
 		var b := _btn(txt, func() -> void: _buy(id), Vector2(150, 76))
 		b.disabled = not progress.can_buy(id)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -524,7 +559,7 @@ func _build_upgrades() -> void:
 
 func _buy(id: String) -> void:
 	if progress.buy(id):
-		Analytics.event(Analytics.UPGRADE_PURCHASE, {"id": id, "kind": "upgrade"})
+		_log_upgrade({"id": id, "kind": "upgrade"})
 		if sfx:
 			sfx.play("pickup", -2.0)
 		if OS.has_feature("mobile"):
@@ -734,7 +769,8 @@ func _task_row(title: String, def: Dictionary, which: String, st: Dictionary, re
 	row.add_theme_stylebox_override("panel", _box_style(Color(1, 1, 1, 0.05), 18))
 	var v := VBoxContainer.new()
 	row.add_child(v)
-	v.add_child(_label(tr("%s   +%d Kor") % [title, reward], 24, EMBER, false, HORIZONTAL_ALIGNMENT_LEFT))
+	var where := tr("Macera görevi") if str(def.get("mode", "")) == "level" else tr("Serbest uçuş görevi")
+	v.add_child(_label(tr("%s   +%d Kor") % [title, reward] + "   ·   " + where, 24, EMBER, false, HORIZONTAL_ALIGNMENT_LEFT))
 	var d := _label(progress.describe(def, which), 30, INK, true, HORIZONTAL_ALIGNMENT_LEFT)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(d)
@@ -872,7 +908,7 @@ func _build_pass() -> void:
 
 func _build_settings() -> void:
 	_box.add_child(_label(tr("Ayarlar"), 52, INK, true))
-	var names := {"sound": tr("Ses efektleri"), "music": tr("Müzik"), "vibration": tr("Titreşim"), "shake": tr("Ekran sallantısı"), "battery": tr("Pil tasarrufu (30 FPS)"), "contrast": tr("Yüksek kontrast"), "left": tr("Sol el modu"), "lowfx": tr("Az efekt (eski telefonlar)")}
+	var names := {"sound": tr("Ses efektleri"), "music": tr("Müzik"), "vibration": tr("Titreşim"), "shake": tr("Ekran sallantısı"), "battery": tr("Pil tasarrufu (30 FPS)"), "contrast": tr("Yüksek kontrast"), "left": tr("Sol el modu")}
 	for k: String in names.keys():
 		var row := _row()
 		var h: HBoxContainer = row.get_child(0)
@@ -884,6 +920,11 @@ func _build_settings() -> void:
 		_box.add_child(row)
 		if k == "sound" or k == "music":
 			_box.add_child(_volume_row(k))
+	# Grafik kalitesi (Düşük = eski "Az efekt") ve dokunma hassasiyeti: üç kademeli seçim
+	_box.add_child(_choice_row(tr("Grafik kalitesi"), [tr("Düşük"), tr("Orta"), tr("Yüksek")], progress.gfx_quality,
+		func(i: int) -> void: progress.set_gfx_quality(i), "gfx"))
+	_box.add_child(_choice_row(tr("Dokunma hassasiyeti"), [tr("Düşük"), tr("Normal"), tr("Yüksek")], progress.tap_sens,
+		func(i: int) -> void: progress.tap_sens = i, "sens"))
 	var lrow := _row()
 	var lh: HBoxContainer = lrow.get_child(0)
 	var ll := _label(tr("Dil") + " / Language", 30, INK, true, HORIZONTAL_ALIGNMENT_LEFT)
@@ -892,11 +933,42 @@ func _build_settings() -> void:
 	var lname: String = tr("Otomatik") if progress.lang == "auto" else str(LangScript.NAMES.get(progress.lang, progress.lang))
 	lh.add_child(_btn(lname, _cycle_lang, Vector2(200, 72)))
 	_box.add_child(lrow)
-	var reset := _btn(tr("Rehberi tekrar göster"), _replay_tutorial, Vector2(0, 72))
+	var reset := _btn(tr("Öğreticiyi tekrar göster"), _replay_tutorial, Vector2(0, 72))
 	_box.add_child(reset)
 	_box.add_child(_btn(tr("Hata raporu"), func() -> void: open_panel("report"), Vector2(0, 72)))
 	if services and services.privacy_options_required():
 		_box.add_child(_btn(tr("Reklam gizlilik seçenekleri"), func() -> void: services.show_privacy_options(), Vector2(0, 72)))
+
+
+## Başlık + üç kademeli düğme dizisi (seçili olan vurgulu). Seçim kaydedilir ve ayarlar uygulanır
+func _choice_row(title: String, opts: Array, cur: int, apply: Callable, id: String) -> PanelContainer:
+	var row := _row()
+	var h: HBoxContainer = row.get_child(0)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 10)
+	h.add_child(v)
+	v.add_child(_label(title, 30, INK, true, HORIZONTAL_ALIGNMENT_LEFT))
+	var bh := HBoxContainer.new()
+	bh.name = "choice_" + id
+	bh.add_theme_constant_override("separation", 10)
+	v.add_child(bh)
+	for i in opts.size():
+		var b := _btn(str(opts[i]), func() -> void:
+			apply.call(i)
+			progress.save()
+			changed.emit()
+			_rebuild(), Vector2(0, 68))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 24)
+		if i == cur:
+			var sel := _box_style(Color(1.0, 0.55, 0.2, 0.85), 34)
+			b.add_theme_stylebox_override("normal", sel)
+			b.add_theme_stylebox_override("hover", sel)
+			b.add_theme_color_override("font_color", Color(0.12, 0.06, 0.04))
+			b.add_theme_color_override("font_hover_color", Color(0.12, 0.06, 0.04))
+		bh.add_child(b)
+	return row
 
 
 ## Ses seviyesi kaydırıcısı (müzik ya da efekt)
@@ -935,7 +1007,14 @@ func _volume_row(k: String) -> PanelContainer:
 	sl.add_theme_stylebox_override("slider", track)
 	sl.add_theme_stylebox_override("grabber_area", fill)
 	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
+	# Dokunmatikte kaydırıcıyı tutturmak zor olabilir: yanında %5'lik − / + düğmeleri
+	var minus := _btn("−", func() -> void: sl.value = maxf(0.0, sl.value - 5.0), Vector2(64, 64))
+	var plus := _btn("+", func() -> void: sl.value = minf(100.0, sl.value + 5.0), Vector2(64, 64))
+	minus.name = "minus_" + k
+	plus.name = "plus_" + k
+	h.add_child(minus)
 	h.add_child(sl)
+	h.add_child(plus)
 	h.add_child(pct)
 	return row
 
@@ -1040,8 +1119,14 @@ func _build_report() -> void:
 	_box.add_child(l)
 
 
+## Satın alma olayı + oyuncunun ilk yükseltmesi (bir kez)
+func _log_upgrade(params: Dictionary) -> void:
+	Analytics.event(Analytics.UPGRADE_PURCHASE, params)
+	Analytics.once(progress, Analytics.FIRST_UPGRADE, params)
+
+
 func _replay_tutorial() -> void:
-	progress.tutorial_done = false
+	progress.reset_tutorial()
 	progress.save()
 	close()
 
@@ -1060,7 +1145,7 @@ func _equip(id: String) -> void:
 
 func _buy_power(id: String) -> void:
 	if progress.buy_power(id):
-		Analytics.event(Analytics.UPGRADE_PURCHASE, {"id": id, "kind": "power"})
+		_log_upgrade({"id": id, "kind": "power"})
 		if sfx:
 			sfx.play("pickup", -2.0)
 		changed.emit()

@@ -162,7 +162,7 @@ func _tunnel_checks() -> void:
 	# Engelin kendi saati de sıçramada sınırlı: uyarı süresi düşük fps'te kısalmaz
 	var t0: float = ob._t
 	ob._process(0.25)
-	if ob._t - t0 > 1.0 / 30.0 + 0.001:
+	if ob._t - t0 > m.MAX_FRAME_DT + 0.001:
 		_fail("engel saati sıçramada %.3f sn ilerledi" % (ob._t - t0))
 	# --- Sarkıt: alevin üstünden düşerken 0,25 sn'lik karelerle de çarpar
 	_clear_all()
@@ -276,7 +276,7 @@ func _process(delta: float) -> bool:
 			# Açılış odunu: ilk 4 sn içinde alevin hizasında kuru odun gelir ve alınır
 			_hold()
 			m.temp = minf(m.temp, m.temp_max * 0.9)
-			play_t += minf(delta, 1.0 / 30.0)   # oyun saati (ana döngü kareyi 1/30 ile sınırlar)
+			play_t += minf(delta, m.MAX_FRAME_DT)   # oyun saati (ana döngü kareyi MAX_FRAME_DT ile sınırlar)
 			if seen_at < 0.0 and _dry_ahead():
 				seen_at = play_t
 			if int(m.stats.get("fuel", 0)) > fuel0 and got_dry_at < 0.0:
@@ -297,7 +297,7 @@ func _process(delta: float) -> bool:
 		3:
 			_hold()
 			m.temp = m.temp_max * 0.3
-			play_t += minf(delta, 1.0 / 30.0)   # oyun saati (ana döngü kareyi 1/30 ile sınırlar)
+			play_t += minf(delta, m.MAX_FRAME_DT)   # oyun saati (ana döngü kareyi MAX_FRAME_DT ile sınırlar)
 			if seen_at < 0.0 and _guard_wood_ahead():
 				seen_at = play_t
 			if seen_at >= 0.0 or play_t > 3.0:
@@ -312,7 +312,7 @@ func _process(delta: float) -> bool:
 			# Isı yüksekken güvence çalışmaz (doğal akış bozulmaz)
 			_hold()
 			m.temp = m.temp_max * 0.8
-			play_t += minf(delta, 1.0 / 30.0)   # oyun saati (ana döngü kareyi 1/30 ile sınırlar)
+			play_t += minf(delta, m.MAX_FRAME_DT)   # oyun saati (ana döngü kareyi MAX_FRAME_DT ile sınırlar)
 			if _guard_wood_ahead():
 				_fail("ısı yüksekken güvence odunu geldi")
 				play_t = 99.0
@@ -325,7 +325,7 @@ func _process(delta: float) -> bool:
 			# Bölümün ilk çeyreğinden sonra güvence yok
 			_hold()
 			m.temp = m.temp_max * 0.3
-			play_t += minf(delta, 1.0 / 30.0)   # oyun saati (ana döngü kareyi 1/30 ile sınırlar)
+			play_t += minf(delta, m.MAX_FRAME_DT)   # oyun saati (ana döngü kareyi MAX_FRAME_DT ile sınırlar)
 			if _guard_wood_ahead():
 				_fail("ilk çeyrekten sonra güvence odunu geldi")
 				play_t = 99.0
@@ -343,7 +343,7 @@ func _process(delta: float) -> bool:
 			for w in m.woods:
 				if w.position.x < 200.0:
 					w.position.x = 60.0 + float(m.woods.find(w)) * 50.0   # yerinde kalsın
-			play_t += minf(delta, 1.0 / 30.0)   # oyun saati (ana döngü kareyi 1/30 ile sınırlar)
+			play_t += minf(delta, m.MAX_FRAME_DT)   # oyun saati (ana döngü kareyi MAX_FRAME_DT ile sınırlar)
 			if _guard_wood_ahead():
 				_fail("ekran kalabalıkken güvence odunu geldi (_screen_busy=%d)" % m._screen_busy(true))
 				play_t = 99.0

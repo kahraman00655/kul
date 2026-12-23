@@ -11,10 +11,12 @@ signal completed
 var top := 150.0
 var bottom := 1170.0
 var near := 0.0          # 0 uzak .. 1 alev kapının içinde (main ayarlar)
+var approach := 1.0      # 1.93: 0 ekrana yeni girdi .. 1 alev kapıda; kapı büyür ve parlar (main ayarlar)
 var low_fx := false
 var _t := 0.0
 var _open := 0.0         # açılma animasyonu 0..1
 var _glow := 0.0         # yumuşatılmış yakınlık
+var _appr := 0.0         # yumuşatılmış approach
 var _enter_t := -1.0     # giriş efekti zamanı (<0: girilmedi)
 var _fired := false
 
@@ -42,6 +44,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	_open = minf(1.0, _open + delta / OPEN_T)
 	_glow = lerpf(_glow, near, minf(1.0, delta * 5.0))
+	_appr = lerpf(_appr, approach, minf(1.0, delta * 5.0))
 	if _enter_t >= 0.0:
 		_enter_t += delta
 		if _enter_t >= ENTER_T:
@@ -56,7 +59,8 @@ func _center() -> Vector2:
 
 func _draw() -> void:
 	var h := bottom - top
-	var g := _glow
+	# 1.93: yaklaştıkça hem büyür hem parlar (uzakta küçük ve sönük, kapıda tam boy ve parlak)
+	var g := maxf(_glow, _appr * 0.6)
 	# Açılma: kenarı hafif taşan yay eğrisi (ease out back)
 	var o := _open
 	var op := 1.0 + 2.2 * pow(o - 1.0, 3.0) + 1.2 * pow(o - 1.0, 2.0)
@@ -77,8 +81,9 @@ func _draw() -> void:
 		var x := sin(_t * 2.0 + k * 1.7) * 26.0
 		draw_circle(Vector2(x, y), 2.5, Color(1.0, 0.9, 0.6, 0.75 * fade))
 	var c := _center()
-	var rx := RX * op * (1.0 + 0.08 * g + sin(_t * 3.0) * 0.03)
-	var ry := RY * op * (1.0 + 0.05 * g)
+	var grow := lerpf(0.62, 1.08, _appr)
+	var rx := RX * op * grow * (1.0 + 0.08 * g + sin(_t * 3.0) * 0.03)
+	var ry := RY * op * grow * (1.0 + 0.05 * g)
 	if ent > 0.0:
 		# Giriş: geçit önce açılır, sonra ışığa dönüşüp kapanır
 		var s := 1.0 + 0.6 * sin(minf(ent * 2.0, 1.0) * PI * 0.5) - 1.6 * maxf(0.0, ent - 0.5)

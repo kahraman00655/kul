@@ -46,6 +46,24 @@ var _smoking: bool = false
 
 var _t: float = 0.0
 var _jitter: float = 0.0
+
+## Durum animasyonları (main her karede verir). Ağırlıklar yumuşakça geçer, ani sıçrama yok
+var dive := false            # dalış: aşağı uzayan, öne eğik poz ve uzun iz
+var motion := Vector2.ZERO   # dünyaya göre hız (px/sn): iz uzunluğu ve yükseliş esnemesi
+var power_t := 0.0           # Güneş Patlaması büyük biçimi kalan süre
+var edge_top := 0.0          # tavana yakınlık 0..1 (uyarı parıltısı)
+var edge_bot := 0.0          # zemine yakınlık 0..1
+var edge_top_dy := 0.0       # tavanın alevden dikey uzaklığı (yerel)
+var edge_bot_dy := 0.0       # zeminin alevden dikey uzaklığı (yerel)
+var _w_dive := 0.0
+var _w_rise := 0.0
+var _w_power := 0.0
+var _w_edge_t := 0.0
+var _w_edge_b := 0.0
+var _hit_flash := 0.0
+var _warm := 0.0             # ısı kazanınca kısa sıcak nabız halkası
+var _last_heat := 1.0
+var _fx: Array = []          # küçük yerel kıvılcımlar: [pos, vel, age, life, color, size]
 var _glow: Sprite2D
 ## Geniş ve yumuşak sıcaklık halesi: ateşin çevresini ısıtır gibi
 var _halo: Sprite2D
@@ -166,6 +184,15 @@ func reset() -> void:
 	_tweens.clear()
 	dead = false
 	_cheer = 0.0
+	dive = false
+	power_t = 0.0
+	_w_dive = 0.0
+	_w_rise = 0.0
+	_w_power = 0.0
+	_hit_flash = 0.0
+	_warm = 0.0
+	_last_heat = 1.0
+	_fx.clear()
 	shrink = 1.0
 	flare = 0.0
 	heat = 1.0
@@ -202,7 +229,43 @@ var _cheer := 0.0
 
 ## Bölüm bitince alev bir süre mutlu kalır
 func cheer(t: float) -> void:
+	if _cheer <= 0.0:
+		kick(5.0)
+		_spray(10, Vector2(0, -30), 160.0, -PI * 0.5, 1.1, Color(1.0, 0.85, 0.4), 0.6)
 	_cheer = maxf(_cheer, t)
+
+
+## Güneş Patlaması: 1,2 sn büyük, altın taçlı biçim
+func grand(t := 1.2) -> void:
+	power_t = maxf(power_t, t)
+	_spray(18, Vector2(0, -20), 260.0, 0.0, PI, Color(1.0, 0.9, 0.5), 0.55)
+
+
+## Kor tozu toplayınca küçük enerji patlaması
+func energy_burst() -> void:
+	_spray(6, Vector2(0, -16), 140.0, -PI * 0.5, PI * 0.9, Color(1.0, 0.92, 0.6), 0.35)
+
+
+## Devam edince yeniden tutuşma: küçükten yaylanarak büyür, kıvılcımlar yükselir
+func reignite() -> void:
+	shrink = 0.25
+	_ring = 1.0
+	_ring_col = Color(1.0, 0.85, 0.45)
+	flare = 1.0
+	var tw := create_tween()
+	_tweens.append(tw)
+	tw.tween_property(self, "shrink", 1.0, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_spray(22, Vector2(0, 10), 300.0, -PI * 0.5, 0.9, Color(1.0, 0.8, 0.35), 0.7)
+
+
+## Yerel kıvılcım saçılımı (alevle birlikte taşınır, kısa ömürlü)
+func _spray(n: int, at: Vector2, spd: float, dir: float, spread: float, col: Color, life: float) -> void:
+	if _fx.size() > 80:
+		return
+	for i in n:
+		var a := dir + randf_range(-spread, spread)
+		var v := Vector2(cos(a), sin(a)) * spd * randf_range(0.45, 1.0)
+		_fx.append([at, v, 0.0, life * randf_range(0.7, 1.0), col, randf_range(1.8, 3.6)])
 var face := true
 var shield_t := 0.0   # koruma kalan süre (main verir): alevin çevresinde kalkan
 var magnet_t := 0.0   # mıknatıs kalan süre: çekim halkaları
@@ -212,7 +275,9 @@ var _hurt := 0.0      # hasar anı: kırmızı titreşim
 ## Hasar alınca kısa kırmızı titreşim ve geri sekme
 func hurt() -> void:
 	_hurt = 1.0
+	_hit_flash = 1.0
 	kick(-4.0)
+	_spray(12, Vector2(0, -10), 320.0, 0.0, PI, Color(1.0, 0.95, 0.85), 0.32)
 var _look := Vector2(1.0, 0.0)
 var _blink := 0.0
 var _blink_in := 2.5
@@ -235,7 +300,12 @@ func chill() -> void:
 ## Sönme: alev küçülür, kül parçacıkları savrulur.
 func extinguish() -> void:
 	dead = true
+	power_t = 0.0
 	_embers.emitting = false
+	kick(-8.0)   # alev çökerken basılır
+	# Çöken alevden yere süzülen birkaç kor
+	for i in 9:
+		_fx.append([Vector2(randf_range(-14.0, 14.0), randf_range(-20.0, 10.0)), Vector2(randf_range(-70.0, 70.0), randf_range(-120.0, -20.0)), 0.0, randf_range(1.0, 1.5), Color(1.0, 0.45, 0.12), randf_range(2.0, 3.4)])
 	var ash := CPUParticles2D.new()
 	ash.one_shot = true
 	ash.explosiveness = 0.85
@@ -287,6 +357,7 @@ func _process(delta: float) -> void:
 	_cheer = maxf(0.0, _cheer - delta)
 	_hurt = maxf(0.0, _hurt - delta * 3.5)
 	self_modulate = Color.WHITE.lerp(Color(1.0, 0.4, 0.35), _hurt * (0.55 + 0.45 * sin(_t * 45.0)))
+	_update_states(delta)
 	_look = _look.lerp(look, minf(1.0, delta * 8.0))
 	_blink_in -= delta
 	if _blink_in <= 0.0:
@@ -324,11 +395,34 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func _update_states(delta: float) -> void:
+	_hit_flash = maxf(0.0, _hit_flash - delta * 9.0)
+	_warm = maxf(0.0, _warm - delta * 2.8)
+	power_t = maxf(0.0, power_t - delta)
+	if not dead and heat - _last_heat > 0.03:
+		_warm = 1.0
+	_last_heat = heat
+	var k := minf(1.0, delta * 10.0)
+	_w_dive = lerpf(_w_dive, 1.0 if dive and not dead else 0.0, k)
+	var rise := clampf((-motion.y - 380.0) / 420.0, 0.0, 1.0) if not dead else 0.0
+	_w_rise = lerpf(_w_rise, rise, k)
+	_w_power = lerpf(_w_power, 1.0 if power_t > 0.0 else 0.0, minf(1.0, delta * 7.0))
+	_w_edge_t = lerpf(_w_edge_t, 0.0 if dead else edge_top, k)
+	_w_edge_b = lerpf(_w_edge_b, 0.0 if dead else edge_bot, k)
+	for f in _fx:
+		f[2] += delta
+		f[1] *= maxf(0.0, 1.0 - delta * 3.0)
+		f[1].y += 260.0 * delta
+		f[0] += f[1] * delta
+	if not _fx.is_empty():
+		_fx = _fx.filter(func(f: Array) -> bool: return f[2] < f[3])
+
+
 func _size() -> float:
 	# Sıcaklık düştükçe belirgin küçülür (eğri: yüksek sıcaklıkta yavaş, düşükte hızlı)
 	var h := clampf(heat, 0.0, 1.0)
 	var base := lerpf(0.28, 1.2, 1.0 - (1.0 - h) * (1.0 - h) * 0.35 - (1.0 - h) * 0.65)
-	return base * _level_boost() * (1.0 - _gutter * 0.35) * (1.0 + flare * 0.35) * (1.0 + _jitter) * (1.0 - _chill * 0.3) * (1.0 + _swell * 0.55) * shrink
+	return base * _level_boost() * (1.0 - _gutter * 0.35) * (1.0 + flare * 0.35) * (1.0 + _jitter) * (1.0 - _chill * 0.3) * (1.0 + _swell * 0.55) * (1.0 + _w_power * 0.3) * shrink
 
 
 func _draw() -> void:
@@ -340,9 +434,19 @@ func _draw() -> void:
 		draw_circle(Vector2(0, 30), 9.0 * _ember_glow, Color(1.0, 0.3, 0.08, 0.25 * _ember_glow * pulse))
 		draw_circle(Vector2(0, 30), 4.0, Color(1.0, 0.4 * _ember_glow, 0.1, _ember_glow * pulse))
 	if s <= 0.01:
+		_draw_fx()
 		return
 	var lean := clampf(wind.x / 900.0, -1.2, 1.2)
 	var sway := sin(_t * 9.0) * 0.25 + sin(_t * 23.0) * 0.12 + _jitter * 2.0 + lean
+	_draw_edges()
+	_draw_streak(s)
+	if _warm > 0.0 and not dead:
+		# Isı kazancı: içten dışa yayılan sıcak, dolgun nabız
+		var wr := (34.0 + (1.0 - _warm) * 46.0) * s
+		draw_circle(Vector2(0, -8.0 * s), wr, Color(1.0, 0.55, 0.2, 0.16 * _warm))
+		draw_arc(Vector2(0, -8.0 * s), wr, 0.0, TAU, 32, Color(1.0, 0.75, 0.35, 0.4 * _warm), 2.0 + 2.0 * _warm)
+	if _w_power > 0.01:
+		_draw_corona(s)
 	if _ring > 0.0:
 		var rr := (1.0 - _ring) * 120.0 + 20.0
 		draw_arc(Vector2(0, -10), rr, 0.0, TAU, 48, Color(_ring_col, _ring * 0.7), 3.0 + _ring * 5.0)
@@ -375,9 +479,11 @@ func _draw() -> void:
 		draw_circle(Vector2(0, 8.0 * s), (26.0 + 10.0 * hb) * s, Color(1.0, 0.15, 0.05, 0.16 * crit * (0.5 + hb)))
 	var base_h := 50.0 * s
 	# Esneme: pivot alevin dibinde; hacim korunsun diye en, boyun tersine değişir
-	var sy := 1.0 + _sq
+	# Duruş: dalışta aşağı uzar ve öne eğilir (uç geride kalır), hızlı yükselişte incelir-uzar
+	var sy := 1.0 + _sq + _w_dive * 0.32 + _w_rise * 0.14
 	var sx := 1.0 / sqrt(maxf(sy, 0.3))
-	draw_set_transform(Vector2(0, base_h * (1.0 - sy)), 0.0, Vector2(sx, sy))
+	var rot := _w_dive * -0.55 + _w_rise * -0.12
+	draw_set_transform(Vector2(0, base_h * (1.0 - sy)), rot, Vector2(sx, sy))
 	# Seviye 5+: alevin çevresinde yavaş dönen ince ısı halkası
 	if level >= 5 and heat > 0.3:
 		var ra := 42.0 * s
@@ -417,7 +523,11 @@ func _draw() -> void:
 	if level >= 10 and heat > 0.3:
 		var pulse := 0.5 + 0.5 * sin(_t * 4.0)
 		draw_circle(Vector2(0, base_h * 0.55), 7.0 * s, Color(1.0, 0.97, 0.85, 0.35 + 0.3 * pulse))
+	if _hit_flash > 0.0:
+		# Darbe anı: kısa beyaz parlama
+		_flame(28.0 * s, base_h * 1.05, sway, Color(1, 1, 1, 0.75 * _hit_flash), 0.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_fx()
 	_draw_powers(s)
 
 
@@ -504,3 +614,67 @@ func _flame(w: float, h: float, sway: float, col: Color, y_off: float) -> void:
 		x += sway * w * k * k
 		pts.append(Vector2(x, y + y_off))
 	draw_colored_polygon(pts, col)
+
+
+## Hız izi: gidişin tersine incelen ışık kuyruğu; boyu hızla, dalışta daha da uzar
+func _draw_streak(s: float) -> void:
+	if dead:
+		return
+	var v := motion
+	var sp := v.length()
+	var ln := clampf((sp - 420.0) * 0.11, 0.0, 70.0) + _w_dive * 90.0 + _w_power * 30.0
+	if ln < 4.0 or sp < 1.0:
+		return
+	var back := -v / sp
+	var side := back.orthogonal()
+	var w := 15.0 * s
+	var c := Vector2(0, -6.0 * s)
+	var col: Color = SKINS[skin]["outer"]
+	var a := clampf(ln / 60.0, 0.0, 1.0) * 0.32 * heat
+	# Dışbükey dörtgen (öz-kesişmez)
+	var pts := PackedVector2Array([c + side * w, c + back * ln * 0.35 + side * w * 0.6, c + back * ln, c + back * ln * 0.35 - side * w * 0.6, c - side * w])
+	draw_colored_polygon(pts, Color(col, a))
+	var pts2 := PackedVector2Array([c + side * w * 0.45, c + back * ln * 0.7, c - side * w * 0.45])
+	draw_colored_polygon(pts2, Color(SKINS[skin]["core"], a * 0.8))
+
+
+## Güneş biçimi: altın taç ve dönen ışınlar
+func _draw_corona(s: float) -> void:
+	var w := _w_power
+	var c := Vector2(0, -12.0 * s)
+	var r := 58.0 * s
+	draw_circle(c, r * 1.15, Color(1.0, 0.8, 0.3, 0.12 * w))
+	draw_arc(c, r, 0.0, TAU, 48, Color(1.0, 0.86, 0.4, 0.75 * w), 3.0, true)
+	for i in 12:
+		var a := _t * 1.4 + TAU * float(i) / 12.0
+		var dir := Vector2(cos(a), sin(a))
+		var l := (12.0 + 8.0 * sin(_t * 9.0 + i)) * s
+		draw_line(c + dir * (r + 4.0 * s), c + dir * (r + 4.0 * s + l), Color(1.0, 0.92, 0.55, 0.8 * w), 3.0 * s)
+
+
+## Kenar uyarısı: tavana ya da zemine yaklaşınca o yönde ince parıltı ve kaçış oku (yazı yok)
+func _draw_edges() -> void:
+	var pulse := 0.7 + 0.3 * sin(_t * 9.0)
+	if _w_edge_b > 0.02:
+		var a := _w_edge_b * pulse
+		var y := edge_bot_dy
+		draw_line(Vector2(-90, y), Vector2(90, y), Color(1.0, 0.45, 0.25, 0.10 * a), 18.0)
+		draw_line(Vector2(-60, y), Vector2(60, y), Color(1.0, 0.55, 0.3, 0.35 * a), 3.0)
+		_chevron(Vector2(0, y - 14.0), -1.0, Color(1.0, 0.8, 0.55, 0.6 * a))
+	if _w_edge_t > 0.02:
+		var a2 := _w_edge_t * pulse
+		var y2 := edge_top_dy
+		draw_line(Vector2(-90, y2), Vector2(90, y2), Color(0.6, 0.8, 1.0, 0.08 * a2), 18.0)
+		draw_line(Vector2(-60, y2), Vector2(60, y2), Color(0.7, 0.85, 1.0, 0.3 * a2), 3.0)
+		_chevron(Vector2(0, y2 + 14.0), 1.0, Color(0.8, 0.9, 1.0, 0.5 * a2))
+
+
+func _chevron(p: Vector2, dir: float, col: Color) -> void:
+	draw_polyline(PackedVector2Array([p + Vector2(-9, -dir * 5.0), p + Vector2(0, dir * 4.0), p + Vector2(9, -dir * 5.0)]), col, 3.0, true)
+
+
+func _draw_fx() -> void:
+	for f in _fx:
+		var k: float = 1.0 - f[2] / f[3]
+		var col: Color = f[4]
+		draw_circle(f[0], f[5] * (0.5 + 0.5 * k), Color(col, k))

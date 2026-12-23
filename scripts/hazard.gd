@@ -103,7 +103,7 @@ func right_edge() -> float:
 
 func _process(delta: float) -> void:
 	# 1.92: ana döngüyle aynı kare sınırı: takılan karede düşen sarkıt alevin içinden atlamasın
-	delta = minf(delta, 1.0 / 30.0)
+	delta = minf(delta, 1.0 / 20.0)   # main.MAX_FRAME_DT
 	_t += delta
 	if kind == Kind.COLD:
 		position.y = _base_y + sin(_t * 1.4) * 90.0

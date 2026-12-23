@@ -37,3 +37,24 @@
 - crashlog.gd Firebase çekirdeği hazır olunca `GodotxFirebaseAnalytics` eklentisini başlatır, izin: yalnızca `analytics_storage`; reklam depolama/kişiselleştirme izni verilmez. Sonra `analytics.gd attach()`.
 - Yeni olaylar: level_start (level, world, fails), level_complete (level, stars, hits, seconds), level_fail (level, pct, cause), boss_start (boss, level), boss_defeat (boss, first). Oturum ve geri dönüş (retention) Firebase'in otomatik olaylarıyla ölçülür.
 - Firebase konsolunda: Analytics > Events / Retention. Huni önerisi: level_start(level=1) → level_complete(level=1) → level_complete(level=7) → boss_defeat(boss=1).
+
+## 1.93: huni olayları (Arayüz)
+Kişisel veri yok: yalnızca olay adı ve oyun içi sayılar. "Bir kez" olaylar kayıtta
+`stats/an_once` listesiyle işaretlenir (`Analytics.once`); bu sürümden önce oynamış kayıtlarda
+liste ilk yüklemede doldurulur, eski oyuncular için "ilk" olaylar gönderilmez.
+
+| Olay | Ne zaman | Parametreler |
+|---|---|---|
+| `first_open` | Oyuncunun ilk açılışı (bir kez, hemen kaydedilir) | – |
+| `tutorial_complete` | Kontrol ipuçları bitti ya da ilk bölüm geçildi (bir kez) | `via` (`tips`/`level`) |
+| `first_level_complete` | İlk kez bir bölüm bitirildi (bir kez) | `level` |
+| `first_fail` | İlk bölüm başarısızlığı (bir kez) | `level` |
+| `first_upgrade` | İlk satın alınan yükseltme/güç/ruh/köy (bir kez) | `id`, `kind` |
+| `spirit_unlock` | Ateş ruhu açıldı (ruh başına bir kez, tur/bölüm sonunda) | `spirit` |
+| `world_complete` | Dünyanın 7. (boss) bölümü ilk kez geçildi (dünya başına bir kez) | `world` |
+
+- **retry:** ayrı olay değil; mevcut `replay` olayına `level` parametresi eklendi (bölüm numarası, serbest uçuşta 0).
+- **app_exit:** ayrı olay değil; `session_end` (`seconds`) uygulama arka plana geçince ya da kapanınca zaten gider
+  (`main._notification` → `Analytics.end_session`, oturum başına bir kez).
+- Mevcut `first_death` (ilk turun sonu) olduğu gibi kalır; `first_fail` yalnız macera bölümü başarısızlığıdır.
+- Huni: `first_open` → `tutorial_complete` → `first_level_complete` → `first_fail` / `replay(level>0)` → `first_upgrade` → `world_complete(world=1)`.
