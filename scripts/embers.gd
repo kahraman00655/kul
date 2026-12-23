@@ -13,6 +13,7 @@ var rush := 0.0             # hız akışı (hız çizgileri için)
 var view := Vector2(720, 1280)
 var _lines: Array = []      # hız çizgileri: [pos, len]
 var _t := 0.0
+var spawned := 0            # üretilen toz sayısı (yumak 14 sayılır; hedef ölçümü ve testler için)
 var glow := 1.0             # gece bölümünde kor tozları daha çok parlar
 
 
@@ -26,6 +27,7 @@ func clear() -> void:
 
 func add_orb(at: Vector2) -> void:
 	orbs.append([at, randf() * TAU])
+	spawned += 14
 
 
 ## Kor yumağı patlar: kıvılcımlar dışa saçılır, sonra alevin içine çekilir
@@ -44,6 +46,7 @@ func suck(at: Vector2, n: int) -> void:
 
 
 func add_line(start: Vector2, count: int, gap: float, shape: int, amp: float, gold := false) -> void:
+	spawned += count
 	for i in count:
 		var k := float(i) / maxf(1.0, count - 1.0)
 		var y := start.y

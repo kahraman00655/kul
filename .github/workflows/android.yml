@@ -143,6 +143,18 @@ jobs:
           timeout 200 godot --headless --fixed-fps 60 -s res://tests/odul_test.gd 2>&1 | tee odul.log
           if grep -E "SCRIPT ERROR|Parse Error" odul.log; then echo "odul testinde betik hatası"; exit 1; fi
           grep -q "ODUL PASS" odul.log || { echo "odul testi başarısız"; exit 1; }
+          # Denge testi: bölüm başı odun garantisi, düşük FPS tünelleme, adil isabet alanları
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/denge_test.gd 2>&1 | tee denge.log
+          if grep -E "SCRIPT ERROR|Parse Error" denge.log; then echo "denge testinde betik hatası"; exit 1; fi
+          grep -q "DENGE PASS" denge.log || { echo "denge testi başarısız"; exit 1; }
+          # Bölüm türü testi: hayatta kal, zamana karşı, kusursuz, kor topla, kaçış, sınırlı ısı
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/tur_test.gd 2>&1 | tee tur.log
+          if grep -E "SCRIPT ERROR|Parse Error" tur.log; then echo "tur testinde betik hatası"; exit 1; fi
+          grep -q "TUR PASS" tur.log || { echo "tur testi başarısız"; exit 1; }
+          # Derece testi 2: KUSURSUZ/EFSANEVİ, seri, beceri bonusları, bildirim çakışması
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/derece2_test.gd 2>&1 | tee derece2.log
+          if grep -E "SCRIPT ERROR|Parse Error" derece2.log; then echo "derece2 testinde betik hatası"; exit 1; fi
+          grep -q "DERECE2 PASS" derece2.log || { echo "derece2 testi başarısız"; exit 1; }
           # İçerik testi: kor çiçeği ve kül girdabı (çarpışma, ödül, hasar, bağışıklık)
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/icerik_test.gd 2>&1 | tee icerik.log
           if grep -E "SCRIPT ERROR|Parse Error" icerik.log; then echo "İçerik testinde betik hatası"; exit 1; fi

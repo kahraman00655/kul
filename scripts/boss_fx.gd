@@ -219,12 +219,28 @@ func update(delta: float, fire_pos: Vector2, fire_r: float) -> float:
 		match str(s["type"]):
 			"column":
 				var half: float = s["w"] * 0.5
-				hit = absf(fire_pos.x - p.x) < half + fire_r * 0.5 and fire_pos.y > float(s["y0"]) and fire_pos.y < float(s["y1"]) and float(s["t"]) < float(s["life"])
+				var y0: float = s["y0"]
+				var alive := float(s["t"]) < float(s["life"])
+				if s.get("style", "") == "roots":
+					# 1.92 adil çarpışma: kökler çizildiği kadar: büyürken alçak, uçları ince sivri,
+					# solarken zarar vermez (önceden ilk karede tam boy ve son ana kadar etkindi)
+					var grow := clampf(float(s["t"]) / 0.12, 0.0, 1.0)
+					y0 = ground_y - (ground_y - y0) * grow * 0.6
+					alive = float(s["t"]) < float(s["life"]) * 0.8
+				hit = absf(fire_pos.x - p.x) < half + fire_r * 0.5 and fire_pos.y > y0 and fire_pos.y < float(s["y1"]) and alive
 			"wave":
-				hit = absf(fire_pos.x - p.x) < float(s["w"]) * 0.5 + fire_r * 0.5 and absf(fire_pos.y - p.y) > float(s["gap"]) - fire_r * 0.6
+				hit = absf(fire_pos.x - p.x) < float(s["w"]) * 0.5 + fire_r * 0.5 and absf(fire_pos.y - p.y) > float(s["gap"]) - fire_r * 0.5
 			"stone":
 				var half: float = float(s["s"]) * 0.5
-				hit = absf(fire_pos.x - p.x) < half * 0.8 + fire_r * 0.6 and absf(fire_pos.y - p.y) < half + fire_r * 0.6
+				hit = absf(fire_pos.x - p.x) < half * 0.8 + fire_r * 0.5 and absf(fire_pos.y - p.y) < half + fire_r * 0.5
+			"shard":
+				# 1.92: ince kıymık çizildiği gibi (uzun, dar); daire alanı yanlardan 30 px büyüktü
+				var d: Vector2 = Vector2(s["v"]).normalized()
+				var q := Geometry2D.get_closest_point_to_segment(fire_pos, p - d * 16.0, p + d * 20.0)
+				hit = q.distance_to(fire_pos) < 6.0 + fire_r * 0.5
+			"bubble", "worm":
+				# 1.92: imza saldırıları da öteki engeller gibi çizimden en çok yarım alev büyük
+				hit = p.distance_to(fire_pos) < float(s["r"]) + fire_r * 0.5
 			_:
 				hit = p.distance_to(fire_pos) < float(s["r"]) + fire_r
 		if hit and not s.get("spent", false):

@@ -88,3 +88,18 @@ func _draw() -> void:
 		var txt := "“" + _story + "”"
 		draw_multiline_string_outline(Font600, Vector2(50, sy), txt, HORIZONTAL_ALIGNMENT_CENTER, w - 100.0, 22, -1, 6, Color(0, 0, 0, 0.6 * sa))
 		draw_multiline_string(Font600, Vector2(50, sy), txt, HORIZONTAL_ALIGNMENT_CENTER, w - 100.0, 22, -1, Color(1.0, 0.85, 0.62, sa))
+
+
+## Kartın ekranda kapladığı dikey alan (derece/kart gibi kısa bildirimler buna binmesin); kapalıysa boş
+func rect() -> Rect2:
+	if not visible or _t > _dur:
+		return Rect2()
+	var cy := size.y * 0.2
+	var top := cy - 54.0 * 0.95 - 26.0
+	var nl := 0 if _rule == "" else _rule.split("\n").size()
+	var bottom := cy + 30.0 + nl * 30.0
+	if _story != "":
+		var lw := maxf(size.x - 100.0, 100.0)
+		var sl := int(ceil(Font600.get_string_size("“" + _story + "”", HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x / lw)) + 1
+		bottom = cy + 54.0 + nl * 30.0 + 22.0 + sl * 28.0
+	return Rect2(0, top, size.x, bottom - top)

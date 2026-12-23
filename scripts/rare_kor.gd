@@ -7,6 +7,8 @@ const COL_RARE := Color(0.66, 0.5, 1.0)
 const COL_RARE_CORE := Color(0.55, 0.9, 1.0)
 const COL_LEGEND := Color(1.0, 0.8, 0.25)
 const COL_LEGEND_CORE := Color(1.0, 0.98, 0.8)
+const CARD_H := 64.0     # kartın yaklaşık boyu (yer seçimi için)
+const CARD_HOLD := 0.76
 
 var items: Array = []    # {pos: Vector2, kind: int, ph: float}
 var bursts: Array = []   # {pos, kind, t, sparks: [[dir: Vector2, spd: float]]}
@@ -151,11 +153,37 @@ static func show_card(parent: Node, text: String, col: Color, y: float, width: f
 	panel.reset_size()
 	var w := panel.size.x
 	panel.position = Vector2((width - w) * 0.5, y - 140.0)
+	panel.set_meta("slot_y", y)
+	panel.set_meta("t_end", Time.get_ticks_msec() / 1000.0 + 0.22 + CARD_HOLD)
 	var tw := panel.create_tween()
+	panel.set_meta("tw", tw)
 	tw.set_ignore_time_scale(true)   # ağır çekimde de tam 1,2 sn
+	# Kısa kayma (60 px) ve belirme: inerken başka bir yazının üstünden geçmez
+	panel.position.y = y - 60.0
+	panel.modulate.a = 0.0
 	tw.tween_property(panel, "position:y", y, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(0.76)
+	tw.parallel().tween_property(panel, "modulate:a", 1.0, 0.12)
+	tw.tween_interval(CARD_HOLD)
 	tw.tween_property(panel, "position:y", y - 140.0, 0.22).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(panel, "modulate:a", 0.0, 0.22)
 	tw.tween_callback(panel.queue_free)
 	return panel
+
+
+## Kart ekrandayken yeni bir duyuru altına girerse kısa bir kaymayla boş yere geçer; süresi uzamaz
+static func move_card(panel: Control, y: float) -> void:
+	if not is_instance_valid(panel):
+		return
+	var old: Variant = panel.get_meta("tw", null)
+	if old is Tween and (old as Tween).is_valid():
+		(old as Tween).kill()
+	panel.set_meta("slot_y", y)
+	var left := maxf(float(panel.get_meta("t_end", 0.0)) - Time.get_ticks_msec() / 1000.0 - 0.15, 0.0)
+	var tw := panel.create_tween()
+	panel.set_meta("tw", tw)
+	tw.set_ignore_time_scale(true)
+	tw.tween_property(panel, "position:y", y, 0.15).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(left)
+	tw.tween_property(panel, "position:y", y - 140.0, 0.22).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(panel, "modulate:a", 0.0, 0.22)
+	tw.tween_callback(panel.queue_free)

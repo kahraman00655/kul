@@ -25,6 +25,8 @@ const SWING_A := 0.52        # en büyük açı (radyan)
 const BLADE_HW := 26.0       # yelken yarı genişliği (çizim)
 const HUB_R := 30.0
 
+const MAX_DT := 1.0 / 30.0   # main._process ile aynı kare sınırı
+
 var kind: Kind = Kind.GEYSER
 var used := false            # bu engel alevi bir kez vurdu
 var passed := false          # alev geçti (bölüm derecesi için bir kez sayılır)
@@ -79,6 +81,9 @@ func _make_seeds(n: int) -> void:
 
 
 func _process(delta: float) -> void:
+	# 1.92: ana döngüyle aynı kare sınırı. Yoksa düşük fps'te ya da takılan karede engelin saati
+	# dünyadan hızlı akar (fıskiye uyarısı kısalır, gülle zıplar)
+	delta = minf(delta, MAX_DT)
 	_t += delta
 	_hit_fx = maxf(0.0, _hit_fx - delta * 2.0)
 	queue_redraw()
@@ -199,7 +204,9 @@ func hits(p: Vector2) -> bool:
 				var along := d.dot(dir)
 				if along < length * 0.12 or along > length:
 					continue
-				if absf(d.dot(dir.orthogonal())) < BLADE_HW + 8.0:
+				# 1.92: yelken göbeğe doğru daralır (çizimde 0,7 genişlik); çarpışma da daralsın
+				var k := clampf((along - length * 0.16) / (length * 0.84), 0.0, 1.0)
+				if absf(d.dot(dir.orthogonal())) < BLADE_HW * lerpf(0.7, 1.0, k) + 8.0:
 					return true
 	return false
 

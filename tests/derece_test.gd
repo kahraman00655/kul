@@ -27,6 +27,7 @@ func _end(kind: String, seen: int, good: int, hits: int) -> int:
 	m.seg_seen = seen
 	m.seg_good = good
 	m.seg_hits = hits
+	m.seg_combo = 0   # KUSURSUZ/EFSANEVİ kademeleri derece2_test'te
 	m._end_segment()
 	if m.seg_kind != "":
 		_fail("bölüm kapanmadı: " + kind)
@@ -63,6 +64,7 @@ func _process(delta: float) -> bool:
 				m._hurt("rock")
 				if m.seg_hits != 1:
 					_fail("_hurt bölüm darbesini saymadı")
+				m.grade_streak = 0
 				var ps0 := int(m.stats.get("perfect_segs", 0))
 				var w0: int = m.woods.size()
 				var kp := _end("rings", 6, 6, 0)

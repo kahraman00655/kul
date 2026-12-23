@@ -59,6 +59,42 @@ const TWISTS := {
 	37: "night",      # 6-3
 	44: "golden",     # 7-3
 }
+## 1.92: bölüm hedef türleri. Her bölüm "sona ulaş" demesin: yaklaşık yarısında bölümün kendi hedefi var.
+## 1. dünyanın ilk iki bölümünde ve Bekçi bölümlerinde yok; her tür ilk geldiği bölümde tek satırla tanıtılır
+## (bir bölüm en çok bir yeni tür getirir). Hedefler zincir botuyla ölçüldü (tests/tur_test.gd, lv2.gd).
+##   survive : süre bölümü; bitiş kapısı yok, geri sayım 0 olunca bölüm biter ("t" saniye)
+##   race    : bitişe "t" saniye içinde ulaş (bot süresi +%35); dünya biraz yavaş akar, temiz geçiş ve
+##             kor zinciri hızlandırır, darbe yavaşlatır. Süre biterse bölüm geçilmez ("Süre doldu")
+##   perfect : "n" temiz geçiş (halka, geçit, fener, engel). Bölüm yine biter; 3. yıldız bu hedefe bağlanır
+##   collect : bitişe varmadan "n" kor tozu topla (botun topladığının ~%70'i); eksikse bölüm geçilmez
+##   escape  : karanlık bütün bölüm boyunca arkanda; değersen ısın hızla gider
+##   coldrun : odun yok, yolda yalnızca kömür ve kor tozu; tam ısıyla başlarsın
+const TYPES := {
+	4: {"kind": "survive", "t": 45.0},     # 1-5 (tanıtım)
+	5: {"kind": "perfect", "n": 9},        # 1-6 (tanıtım)
+	12: {"kind": "race", "t": 104.0},      # 2-6 (tanıtım)
+	14: {"kind": "collect", "n": 50},      # 3-1 (tanıtım)
+	18: {"kind": "perfect", "n": 9},       # 3-5
+	19: {"kind": "survive", "t": 60.0},    # 3-6
+	25: {"kind": "escape"},                # 4-5 (tanıtım)
+	26: {"kind": "race", "t": 102.0},      # 4-6
+	30: {"kind": "coldrun"},               # 5-3 (tanıtım)
+	33: {"kind": "perfect", "n": 6},       # 5-6
+	35: {"kind": "collect", "n": 29},      # 6-1
+	38: {"kind": "race", "t": 125.0},      # 6-4
+	39: {"kind": "escape"},                # 6-5
+	40: {"kind": "survive", "t": 65.0},    # 6-6
+	42: {"kind": "collect", "n": 37},      # 7-1
+	43: {"kind": "coldrun"},               # 7-2
+	45: {"kind": "perfect", "n": 6},       # 7-4
+	46: {"kind": "escape"},                # 7-5
+	47: {"kind": "race", "t": 119.0},      # 7-6
+}
+const TYPE_DEFAULTS := {"survive": {"t": 50.0}, "race": {"t": 90.0}, "perfect": {"n": 8}, "collect": {"n": 40}, "escape": {}, "coldrun": {}}
+## Kısa ad (HUD satırı ve tanıtım yazısı)
+const TYPE_NAMES := {"survive": "Hayatta kal", "race": "Zamana karşı", "perfect": "Kusursuz geçiş",
+	"collect": "Kor topla", "escape": "Kaçış", "coldrun": "Sınırlı ısı"}
+
 const TWIST_KOR := {"night": 0.2, "tailwind": 0.0, "emberrain": 0.25, "golden": 0.5}
 
 const WORLDS := [
@@ -174,6 +210,7 @@ static func data(g: int) -> Dictionary:
 		"final": g == COUNT - 1,
 		"new": NEW_AT.get(g, ""),
 		"twist": twist(g),
+		"type": type_of(g),
 	}
 
 
@@ -188,6 +225,32 @@ static func segs_of(g: int) -> Array:
 			else:
 				lst.append(k)
 	return lst
+
+
+## Bölümün hedef türü: {"kind": ..., hedef değerleri}; düz bölümde boş sözlük
+static func type_of(g: int) -> Dictionary:
+	if not TYPES.has(g):
+		return {}
+	var d: Dictionary = (TYPE_DEFAULTS.get(str(TYPES[g]["kind"]), {}) as Dictionary).duplicate()
+	for k in TYPES[g]:
+		var v = TYPES[g][k]
+		if (v is float or v is int) and float(v) <= 0.0:
+			continue   # 0: varsayılan
+		d[k] = v
+	return d
+
+
+static func type_kind(g: int) -> String:
+	return str(TYPES[g]["kind"]) if TYPES.has(g) else ""
+
+
+## Türün tanıtıldığı (ilk geldiği) bölüm
+static func type_first(kind: String) -> int:
+	var best := -1
+	for g in TYPES:
+		if str(TYPES[g]["kind"]) == kind and (best < 0 or int(g) < best):
+			best = int(g)
+	return best
 
 
 static func twist(g: int) -> String:

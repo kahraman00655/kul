@@ -18,6 +18,7 @@ var _burst := 0.0
 
 
 func _process(delta: float) -> void:
+	delta = minf(delta, 1.0 / 30.0)   # 1.92: ana döngüyle aynı kare sınırı
 	_t += delta
 	hit_cd = maxf(0.0, hit_cd - delta)
 	_burst = maxf(0.0, _burst - delta * 2.5)

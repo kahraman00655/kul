@@ -15,6 +15,13 @@ var _best_mask := 0
 var _run_mask := 0
 var _line := ""
 var _sub := ""     # şeridin altında ikinci satır (ör. ilk zaferde hoş geldin hediyesi)
+var obj_line := ""  # bölüm hedef türünün sonucu (ör. "Hayatta kaldın 45 sn"); setup'tan önce yazılır
+var obj_ok := false # hedef tuttu: başında onay işareti
+## Beceri ödülleri (hasarsız, boss ustası, seri ustası): şeridin altında küçük satırlar, yalnız kazanıldıysa
+var skills: PackedStringArray = PackedStringArray()
+const H := 74.0
+const SUB_STEP := 48.0
+const SKILL_STEP := 32.0
 var _t := 0.0
 var _popped := [false, false, false]
 
@@ -28,6 +35,21 @@ func setup(title: String, best_mask: int, run_mask: int, line: String, sub: Stri
 	dur = d
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = view
+
+
+## Şeridin ve alt satırlarının kapladığı alan (bildirimler bununla çakışmasın)
+func rect() -> Rect2:
+	var bottom := top_y + H + 10.0
+	if _sub != "":
+		bottom = top_y + H + SUB_STEP + 12.0
+	if not skills.is_empty():
+		bottom = _skill_base() + SKILL_STEP * (skills.size() - 1) + 10.0
+	return Rect2(0, top_y - 30.0, view.x, bottom - (top_y - 30.0))
+
+
+func _skill_base() -> float:
+	# Hedef satırı varsa beceri satırları onun altından başlar
+	return top_y + H + (SUB_STEP + 36.0 if _sub != "" else 36.0) + (34.0 if obj_line != "" else 0.0)
 
 
 func _process(delta: float) -> void:
@@ -56,7 +78,7 @@ func _draw() -> void:
 	var a := clampf(_t / 0.15, 0.0, 1.0) * clampf((dur - _t) / 0.25, 0.0, 1.0)
 	var slide := (1.0 - clampf(_t / 0.2, 0.0, 1.0)) * -30.0 + (1.0 - clampf((dur - _t) / 0.25, 0.0, 1.0)) * -20.0
 	var w := 560.0
-	var h := 74.0
+	var h := H
 	var x0 := (view.x - w) * 0.5
 	var y0 := top_y + slide
 	var sb := StyleBoxFlat.new()
@@ -89,6 +111,28 @@ func _draw() -> void:
 		var sp := Vector2((view.x - sw) * 0.5, y0 + h + 48.0)
 		draw_string_outline(FontBold, sp, _sub, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0.05, 0.03, 0.03, 0.85 * sa))
 		draw_string(FontBold, sp, _sub, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.86 + 0.08 * sin(_t * 5.0), 0.5, sa))
+	# Hedef satırı: onay işaretiyle (tutmadıysa sönük, işaretsiz)
+	if obj_line != "":
+		var oa := a * clampf((_t - 0.35) / 0.25, 0.0, 1.0)
+		var ofs := 26
+		var txt := ("✓ " if obj_ok else "") + obj_line
+		var ow := FontBold.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs).x
+		var oy := y0 + h + (40.0 if _sub == "" else 88.0)
+		var op := Vector2((view.x - ow) * 0.5, oy)
+		var oc := Color(0.75, 1.0, 0.6, oa) if obj_ok else Color(1.0, 0.85, 0.7, 0.75 * oa)
+		draw_string_outline(FontBold, op, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs, 7, Color(0.05, 0.03, 0.03, 0.85 * oa))
+		draw_string(FontBold, op, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs, oc)
+	# Beceri satırları: tek tek, kısa aralıkla belirir; küçük ve sade
+	for i in skills.size():
+		var ka := a * clampf((_t - 0.6 - 0.15 * i) / 0.2, 0.0, 1.0)
+		if ka <= 0.0:
+			continue
+		var fs2 := 24
+		var tx2 := skills[i]
+		var w2 := Font600.get_string_size(tx2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2).x
+		var p2 := Vector2((view.x - w2) * 0.5, _skill_base() + slide + SKILL_STEP * i)
+		draw_string_outline(Font600, p2, tx2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, 6, Color(0.05, 0.03, 0.03, 0.85 * ka))
+		draw_string(Font600, p2, tx2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color(1.0, 0.92, 0.62, ka))
 	# Otomatik geçiş çizgisi (şeridin altında, ince)
 	var k2 := clampf(_t / dur, 0.0, 1.0)
 	draw_rect(Rect2(x0 + 37.0, y0 + h - 6.0, (w - 74.0) * k2, 3.0), Color(1.0, 0.8, 0.45, 0.55 * a))

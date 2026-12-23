@@ -20,7 +20,7 @@ const RULES := {
 	"Güneş Ocağı": "Dünya kuralı: nadir yakıtlar bol",
 }
 const SNOW_DECAY := 1.05          # Karlı Dağ soğuma çarpanı
-const HEATWAVE_DECAY := 0.3       # Çöl: dalga sırasında soğuma çarpanı
+const HEATWAVE_DECAY := 0.4       # Çöl: dalga sırasında soğuma çarpanı (1.92: 0.3, W3 W2'den kolaydı)
 const HEATWAVE_LEN := 4.0
 const STEPPE_GUST := 0.6          # Bozkır: esinti aralığı çarpanı
 const SOURCE_RARE := 2.5          # Güneş Ocağı: kömür/reçine çarpanı
