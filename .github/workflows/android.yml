@@ -173,6 +173,12 @@ jobs:
           timeout 200 godot --headless --fixed-fps 60 -s res://tests/guc_test.gd 2>&1 | tee guc.log
           if grep -q "SCRIPT ERROR\|Parse Error" guc.log; then echo "guc script error"; exit 1; fi
           grep -q "GUC PASS" guc.log || { echo "guc test failed"; exit 1; }
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/tekrar_test.gd 2>&1 | tee tekrar.log
+          if grep -q "SCRIPT ERROR\|Parse Error" tekrar.log; then echo "tekrar script error"; exit 1; fi
+          grep -q "TEKRAR PASS" tekrar.log || { echo "tekrar test failed"; exit 1; }
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/ses_test.gd 2>&1 | tee ses.log
+          if grep -q "SCRIPT ERROR\|Parse Error" ses.log; then echo "ses script error"; exit 1; fi
+          grep -q "SES PASS" ses.log || { echo "ses test failed"; exit 1; }
           # İçerik testi: kor çiçeği ve kül girdabı (çarpışma, ödül, hasar, bağışıklık)
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/icerik_test.gd 2>&1 | tee icerik.log
           if grep -E "SCRIPT ERROR|Parse Error" icerik.log; then echo "İçerik testinde betik hatası"; exit 1; fi

@@ -32,8 +32,9 @@ func _static_checks() -> void:
 		var d: Dictionary = L.data(g)
 		var w := int(d["world"])
 		var ln := float(d["len"])
-		var lo := 280.0 if w == 0 else 500.0
-		var hi := 560.0 if w == 0 else 950.0
+		# 1.96: bölümler LEN_SCALE (%80) oranında kısaldı
+		var lo := (280.0 if w == 0 else 500.0) * float(L.LEN_SCALE)
+		var hi := (560.0 if w == 0 else 950.0) * float(L.LEN_SCALE)
 		if ln < lo or ln > hi:
 			_fail("%s uzunluğu aralık dışında: %d" % [L.title(g), int(ln)])
 		var segs: Array = d["segs"]
@@ -67,7 +68,7 @@ func _setup_checks() -> void:
 		var n: int = (m.level_info["segs"] as Array).size()
 		var slice: float = (m.level_seg_a1 - a0) / float(n)
 		min_slice = minf(min_slice, slice)
-		if slice < 70.0:
+		if slice < 70.0 * float(m.Levels.LEN_SCALE):
 			_fail("%s olay dilimi çok kısa: %d m" % [m.Levels.title(g), int(slice)])
 		if bool(m.level_info["boss"]):
 			var bf: float = (m.boss_next - m.start_m) / m.level_len

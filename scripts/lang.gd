@@ -1056,6 +1056,7 @@ const EN := {
 	"Isı = güç": "Heat = power",
 	"Isı %40'ın üstünde puan x2, %70'in üstünde x3 (ALEV). Isı doluyken toplanan odun taşar, boşa gider.": "Above 40% heat score x2, above 70% x3 (BLAZE). Wood picked up at full heat overflows and is wasted.",
 	"Alev atılımı yarı ısı harcar, %%%d daha uzun korur": "Flame boost costs half the heat and protects %d%% longer",
+	"Ekrana dokun, hemen tekrar dene": "Tap anywhere to try again",
 }
 
 

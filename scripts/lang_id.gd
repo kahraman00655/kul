@@ -1054,4 +1054,5 @@ const DICT := {
 	"Isı = güç": "Panas = kekuatan",
 	"Isı %40'ın üstünde puan x2, %70'in üstünde x3 (ALEV). Isı doluyken toplanan odun taşar, boşa gider.": "Di atas 40% panas skor x2, di atas 70% x3 (KOBARAN). Kayu yang diambil saat panas penuh meluap dan terbuang.",
 	"Alev atılımı yarı ısı harcar, %%%d daha uzun korur": "Dorongan api memakai setengah panas dan melindungi %d%% lebih lama",
+	"Ekrana dokun, hemen tekrar dene": "Ketuk layar untuk langsung coba lagi",
 }

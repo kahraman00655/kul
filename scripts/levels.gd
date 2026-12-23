@@ -92,6 +92,10 @@ const TYPES := {
 	46: {"kind": "escape"},                # 7-5
 	47: {"kind": "race", "t": 119.0},      # 7-6
 }
+## 1.96: bölümler %20 kısa ("bir daha dene" hissi). Olay sayısı aynı, aralar sıkışır; süre hedefleri
+## de aynı oranda kısalır, kor toplama hedefleri %15 azalır (yoğunluk biraz artar)
+const LEN_SCALE := 0.8
+const COLLECT_SCALE := 0.85
 const TYPE_DEFAULTS := {"survive": {"t": 50.0}, "race": {"t": 90.0}, "perfect": {"n": 8}, "collect": {"n": 40}, "escape": {}, "coldrun": {}}
 ## Kısa ad (HUD satırı ve tanıtım yazısı)
 const TYPE_NAMES := {"survive": "Hayatta kal", "race": "Zamana karşı", "perfect": "Kusursuz geçiş",
@@ -204,7 +208,7 @@ static func data(g: int) -> Dictionary:
 		"intro": w["intro"][i],
 		"outro": w["outro"] if i == PER_WORLD - 1 else "",
 		"segs": segs_of(g),
-		"len": float(w["len"][i]),
+		"len": roundf(float(w["len"][i]) * LEN_SCALE),
 		"boss": i == PER_WORLD - 1,
 		"calm": g == 0,          # 1-1: engel yok, yalnızca kontrolü öğren
 		"secret": g == 8,        # 2-2: gizli yüksek rota
@@ -239,6 +243,10 @@ static func type_of(g: int) -> Dictionary:
 		if (v is float or v is int) and float(v) <= 0.0:
 			continue   # 0: varsayılan
 		d[k] = v
+	if d.has("t"):
+		d["t"] = roundf(float(d["t"]) * LEN_SCALE)
+	if str(d.get("kind", "")) == "collect" and d.has("n"):
+		d["n"] = int(roundf(float(d["n"]) * COLLECT_SCALE))
 	return d
 
 
@@ -274,10 +282,13 @@ static func goal3(g: int) -> Dictionary:
 	var i := index_in_world(g)
 	var wd: Dictionary = WORLDS[w]
 	if wd.has("goal3"):
-		return wd["goal3"][i]
+		var g3: Dictionary = (wd["goal3"][i] as Dictionary).duplicate()
+		if str(g3.get("kind", "")) == "collect":
+			g3["n"] = int(roundf(float(g3["n"]) * COLLECT_SCALE))
+		return g3
 	if i == 1:
 		# Toplama hedefi bölüm uzunluğuyla ölçeklenir (1.88: bölümler uzadı)
-		return {"kind": "collect", "n": int(roundf(float(wd["len"][i]) * (0.08 + 0.01 * float(w))))}
+		return {"kind": "collect", "n": int(roundf(float(wd["len"][i]) * (0.08 + 0.01 * float(w)) * COLLECT_SCALE))}
 	if i == 3:
 		return {"kind": "flow", "n": 12 + w * 2}
 	return {"kind": "hits", "n": 1}

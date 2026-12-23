@@ -1054,4 +1054,5 @@ const DICT := {
 	"Isı = güç": "Hitze = Kraft",
 	"Isı %40'ın üstünde puan x2, %70'in üstünde x3 (ALEV). Isı doluyken toplanan odun taşar, boşa gider.": "Über 40% Hitze Punkte x2, über 70% x3 (LODERND). Holz bei voller Hitze läuft über und geht verloren.",
 	"Alev atılımı yarı ısı harcar, %%%d daha uzun korur": "Flammensprint kostet halbe Hitze und schützt %d%% länger",
+	"Ekrana dokun, hemen tekrar dene": "Tippe irgendwo, sofort nochmal",
 }

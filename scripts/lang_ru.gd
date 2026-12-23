@@ -1054,4 +1054,5 @@ const DICT := {
 	"Isı = güç": "Жар = сила",
 	"Isı %40'ın üstünde puan x2, %70'in üstünde x3 (ALEV). Isı doluyken toplanan odun taşar, boşa gider.": "Выше 40% жара очки x2, выше 70% x3 (ПЛАМЯ). Дрова при полном жаре переливаются через край и пропадают.",
 	"Alev atılımı yarı ısı harcar, %%%d daha uzun korur": "Огненный рывок тратит половину жара и защищает на %d%% дольше",
+	"Ekrana dokun, hemen tekrar dene": "Коснись экрана, чтобы сразу повторить",
 }

@@ -287,7 +287,7 @@ func open_panel(which: String) -> void:
 	_open = which
 	_overlay.visible = true
 	if sfx:
-		sfx.play("flare", -10.0)
+		sfx.play("click", -10.0)
 	_seen(PANEL_FEATS.get(which, []))
 	_rebuild()
 

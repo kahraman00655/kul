@@ -1054,4 +1054,5 @@ const DICT := {
 	"Isı = güç": "Calor = poder",
 	"Isı %40'ın üstünde puan x2, %70'in üstünde x3 (ALEV). Isı doluyken toplanan odun taşar, boşa gider.": "Con más del 40% de calor puntos x2, más del 70% x3 (LLAMARADA). La leña recogida con el calor lleno se desborda y se pierde.",
 	"Alev atılımı yarı ısı harcar, %%%d daha uzun korur": "El impulso de llama gasta la mitad de calor y protege un %d%% más",
+	"Ekrana dokun, hemen tekrar dene": "Toca la pantalla para reintentar ya",
 }

@@ -652,6 +652,20 @@ const REVIVE_T := 6.0
 var revive_label: Label
 var revive_btn_item: Button
 var revive_btn_ad: Button
+## 1.96 "bir daha dene": sönünce kısa bir an (DEATH_BEAT), sonra sade sönüş ekranı. Ekrana dokunmak aynı
+## bölümü hemen yeniden başlatır (hazır ekranı, dünya kartı, açılış yazıları yok). Devam teklifi geri
+## sayım ekranı değil, ikincil düğme
+const QUICK_RETRY := true
+const DEATH_BEAT := 0.6
+const RETRY_INTRO := 0.9      # yeniden denemede alevin süzüldüğü kısa nefes (tehlike bu sürede gelmez)
+var quick_retry := false      # _retry kurdu: sıradaki _start aynı bölümün/modun yeniden denemesi
+var lvl_retry := false        # bu tur aynı bölümün yeniden denemesi (görülmüş yazılar tekrar çıkmaz)
+var lvl_seen := {}            # bu bölümde gösterilmiş yazılar (yeniden denemede tekrarlanmaz)
+var lvl_prev_assist := 0      # önceki denemenin yardım eli seviyesi (artınca tek satır söylenir)
+var qd_shown := false         # sade sönüş ekranı (devam teklifiyle) gösterildi
+var qd_tap: Label             # "Dokun, hemen tekrar dene"
+## Yeniden denemede de her seferinde söylenen oyun anı yazıları
+const LVL_ALWAYS := ["Yarı yol! Kıvılcım kaydedildi", "Yarı yoldan devam! Bu şans bir kez"]
 var paused := false
 var pause_btn: Button
 ## Güneş Patlaması: yakıt toplandıkça dolar, dokununca yakındaki tehlikeleri siler
@@ -1045,17 +1059,36 @@ func _on_resize() -> void:
 		_place_pause()
 		pause_box.size = view
 	# Tekrar öne çıkar: büyük ve dolu; Menü küçük ve ikincil
-	if menu_btn != null:
-		menu_btn.position = Vector2(view.x * 0.5 - 260.0, view.y - 194.0)
-	if retry_btn != null:
-		retry_btn.position = Vector2(view.x * 0.5 - 40.0, view.y - 202.0)
-	if result_panel != null:
-		var pw := minf(view.x - 60.0, 640.0)
-		result_panel.size = Vector2(pw, 0)
-		result_panel.position = Vector2((view.x - pw) * 0.5, view.y * 0.1 + top_inset)
-	if revive_box:
-		revive_box.size = Vector2(520, 0)
-		revive_box.position = Vector2((view.x - 520.0) * 0.5, view.y * 0.56)
+	if QUICK_RETRY:
+		# Sade sönüş ekranı: üstte kısa özet, ortada büyük "Tekrar", altında devam teklifi, en altta küçük Menü
+		if retry_btn != null:
+			retry_btn.size = retry_btn.custom_minimum_size
+			retry_btn.position = Vector2((view.x - retry_btn.size.x) * 0.5, view.y * 0.6)
+		if qd_tap != null:
+			qd_tap.size = Vector2(view.x, 36)
+			qd_tap.position = Vector2(0, view.y * 0.6 + retry_btn.size.y + 10.0)
+		if menu_btn != null:
+			menu_btn.size = menu_btn.custom_minimum_size
+			menu_btn.position = Vector2((view.x - menu_btn.size.x) * 0.5, view.y - 150.0)
+		if result_panel != null:
+			var pw := minf(view.x - 60.0, 640.0)
+			result_panel.size = Vector2(pw, 0)
+			result_panel.position = Vector2((view.x - pw) * 0.5, view.y * 0.14 + top_inset)
+		if revive_box:
+			revive_box.size = Vector2(460, 0)
+			revive_box.position = Vector2((view.x - 460.0) * 0.5, view.y * 0.6 + 180.0)
+	else:
+		if menu_btn != null:
+			menu_btn.position = Vector2(view.x * 0.5 - 260.0, view.y - 194.0)
+		if retry_btn != null:
+			retry_btn.position = Vector2(view.x * 0.5 - 40.0, view.y - 202.0)
+		if result_panel != null:
+			var pw := minf(view.x - 60.0, 640.0)
+			result_panel.size = Vector2(pw, 0)
+			result_panel.position = Vector2((view.x - pw) * 0.5, view.y * 0.1 + top_inset)
+		if revive_box:
+			revive_box.size = Vector2(520, 0)
+			revive_box.position = Vector2((view.x - 520.0) * 0.5, view.y * 0.56)
 	picker.size = Vector2(view.x, 170.0)
 
 
@@ -1124,6 +1157,7 @@ func _enter_ready() -> void:
 	if menu_btn != null:
 		menu_btn.hide()
 		retry_btn.hide()
+		qd_tap.hide()
 	if result_panel != null:
 		result_panel.hide()
 		score_label.show()
@@ -1142,6 +1176,7 @@ func _enter_ready() -> void:
 		randomize()
 	daily_run = false
 	awaiting_revive = false
+	qd_shown = false
 	revive_box.hide()
 	if flag != null:
 		flag.hide()
@@ -1417,7 +1452,7 @@ func _update_boss(delta: float) -> void:
 			_popup(boss_fx.boss_pos() + Vector2(-160, 40), tr("Işık isabet etti!"), Color(1.0, 0.9, 0.5))
 			juice.flash(Color(1.0, 0.85, 0.4), 0.22, 0.3)
 			shake = maxf(shake, 0.35)
-			sfx.play("flare", -2.0, 0.0)
+			sfx.play("boss_hit", -2.0, 0.0)
 			fire.cheer(1.0)
 			_vibrate(40)
 		if boss_fx.phase != boss_phase_seen:
@@ -1659,6 +1694,11 @@ func _launch() -> void:
 
 
 func _start() -> void:
+	var rt := quick_retry
+	quick_retry = false
+	lvl_retry = rt and pending_level >= 0
+	if not lvl_retry:
+		lvl_seen = {}
 	lane_mode = false
 	lane_guide.hide()
 	crashlog.note("tur başladı" + (" (günün turu)" if daily_run else ""))
@@ -1745,7 +1785,9 @@ func _start() -> void:
 		spirit.queue_free()
 		spirit = null
 	progress.unlock_page(0)
-	tut_seen = {}
+	# Yeniden denemede görülmüş ipuçları tekrar çıkmaz
+	if not rt:
+		tut_seen = {}
 	tut_time = 0.0
 	death_cause = ""
 	for c in campfires:
@@ -1768,6 +1810,7 @@ func _start() -> void:
 	if menu_btn != null:
 		menu_btn.hide()
 		retry_btn.hide()
+		qd_tap.hide()
 	if result_panel != null:
 		result_panel.hide()
 		score_label.show()
@@ -1846,15 +1889,15 @@ func _start() -> void:
 	fghost.visible = ghost_rec and fghost.best.size() > 20
 	friend_beaten = false
 	# Kart haftası: tura rastgele bir kor kartıyla başla
-	if ProgressScript.wk("start_card") > 1.0 and not finale_test and not level_mode:
+	if ProgressScript.wk("start_card") > 1.0 and not finale_test and not level_mode and not rt:
 		var first: Array = RunCards.roll(cards)
 		if not first.is_empty():
 			var cd: Dictionary = RunCards.CARDS[first[0]]
 			cards[cd["id"]] = true
 			_show_banner(tr("Kart haftası") + "\n" + tr(cd["name"]) + ": " + tr(cd["desc"]))
-	if fghost.visible:
+	if fghost.visible and not rt:
 		_show_banner(tr("Arkadaşının alevi seninle yarışıyor\nHedef: %d m") % FriendCode.distance(fghost.best))
-	if endless:
+	if endless and not rt:
 		_show_banner(tr("Sonsuz gece\nSonu yok. Ne kadar dayanabilirsin?"))
 	calm = active.has("calm")
 	revived = false
@@ -1870,11 +1913,11 @@ func _start() -> void:
 	if notes.size() > 0:
 		_popup(fire.position + Vector2(-90, -120), " · ".join(notes), Color(1.0, 0.85, 0.6))
 	# Nefes anı: dünya adı görünür, alev süzülür; ilk dokunuşta oyun başlar
-	run_intro_t = 0.0 if (autoplay or finale_test) else INTRO_GRACE
+	run_intro_t = 0.0 if (autoplay or finale_test) else (RETRY_INTRO if rt else INTRO_GRACE)
 	if run_intro_t > 0.0:
 		hazard_timer = maxf(hazard_timer, run_intro_t + 2.5)
 		spawn_timer = maxf(spawn_timer, 1.0)
-		if night_event == "" and not endless and not fghost.visible and level_msg == "":
+		if night_event == "" and not endless and not fghost.visible and level_msg == "" and not rt:
 			_show_banner(tr(backdrop.current_name()) + "\n" + tr("Dokun ve uç!"))
 
 
@@ -1918,10 +1961,12 @@ func _die() -> void:
 	thrill_label.text = ""
 	fire.extinguish()
 	crashlog.note("kül")
-	sfx.play("die", 0.0, 0.03)
+	sfx.play("death", 0.0, 0.03)
 	_vibrate(120)
 	center_label.text = tr("Bölüm geçilemedi") if _obj_cause() else tr("Söndün")
 	center_label.show()
+	if QUICK_RETRY and world_card != null:
+		world_card.hide()   # açılış kartı sönüş ekranının arkasında kalmasın
 	var free_rv := level_mode and free_revive_left > 0
 	var has_item := free_rv or int(progress.inventory["revive"]) > 0
 	# Devam reklamı: 5. sönüşten itibaren, turda bir kez (ilk sönüşte asla)
@@ -1935,10 +1980,15 @@ func _die() -> void:
 		revive_btn_item.visible = has_item
 		revive_btn_item.text = tr("Ücretsiz devam (Küllerden doğuş)") if free_rv else tr("Koruma kullan (%d)") % int(progress.inventory["revive"])
 		revive_btn_ad.visible = can_ad
-		revive_box.show()
+		qd_shown = false
 		crashlog.note("devam teklifi")
-		hint_label.text = tr("%s\nSkor: %d") % [_cause_text(), _score()]
-		hint_label.show()
+		if QUICK_RETRY:
+			# Sade ekran DEATH_BEAT sonra _process'te açılır (_show_quick_death)
+			revive_box.hide()
+		else:
+			revive_box.show()
+			hint_label.text = tr("%s\nSkor: %d") % [_cause_text(), _score()]
+			hint_label.show()
 		if autoplay and has_item:
 			_use_revive_item()
 	else:
@@ -2041,8 +2091,7 @@ func _finalize_run() -> void:
 	dead_time = minf(dead_time, 0.3)
 	var score := _score()
 	# Yarı yol kaydı: bu denemede ilk kez yarıdan sonra sönersen kalp gitmez, bölüm yarıdan sürer
-	var cp_free := level_mode and level_cp_hit and not level_cp_used and not level_cp_snap.is_empty() \
-		and death_cause != "finale" and death_cause != "quit"
+	var cp_free := _cp_free_now()
 	cp_ready_g = level_g if cp_free else -1
 	retry_btn.text = tr("Yarıdan devam") if cp_free else tr("Tekrar")
 	# Macerada sönmek 1 kalbe mal olur (ilk dünya ve final hariç)
@@ -2162,8 +2211,7 @@ func _finalize_run() -> void:
 			progress.rate_later_run = int(progress.life["runs"])
 			progress.save()
 	_show_result(score, maxi(0, progress.kor - kor_before) + int(stats.get("rare_kor", 0)), rec_text, rec_col, rewards, goal)
-	menu_btn.show()
-	retry_btn.show()
+	_show_death_buttons()
 	center_label.hide()
 	hint_label.hide()
 
@@ -2576,11 +2624,85 @@ func _show_result(score: int, kor_gain: int, rec_text: String, rec_col: Color, r
 	var simple_res := int(progress.life["runs"]) <= FIRST_RUNS_SIMPLE and not autoplay
 	res_pass.visible = not simple_res and progress.feature_open("pass")
 	res_share.visible = not simple_res
+	if QUICK_RETRY:
+		_compact_result(rec_text == tr("Yeni rekor!") and not simple_res)
 	score_label.hide()  # skor zaten panelde
 	banner_label.hide()  # yarıda kalan duyurular panelin arkasından görünmesin
 	result_panel.show()
-	result_panel.modulate.a = 0.0
-	create_tween().tween_property(result_panel, "modulate:a", 1.0, 0.25)
+	_fade_in_after_beat(result_panel)
+
+
+## Sade sönüş ekranı: yalnızca başlık, sebep/ipucu, ilerleme ve en çok iki ödül satırı.
+## Kor Yolu çubuğu, istatistik ızgarası ve sıradaki hedef menüde zaten görünüyor
+func _compact_result(share := false) -> void:
+	res_stats.hide()
+	res_pass.hide()
+	res_goal.hide()
+	res_share.visible = share
+	res_dist.visible = not level_mode
+	res_dist.add_theme_font_size_override("font_size", 72)
+	if res_rewards.visible:
+		var lines := res_rewards.text.split("\n")
+		if lines.size() > 2:
+			res_rewards.text = "\n".join(lines.slice(0, 2))
+
+
+## Sönüş anı (DEATH_BEAT) bitince belirir: alevin sönüşü görünsün, ekran hemen dolmasın
+func _fade_in_after_beat(c: CanvasItem) -> void:
+	c.modulate.a = 0.0
+	var tw := create_tween()
+	var wait := maxf(0.0, DEATH_BEAT - dead_time) if (QUICK_RETRY and state == State.DEAD) else 0.0
+	if wait > 0.0:
+		tw.tween_interval(wait)
+	tw.tween_property(c, "modulate:a", 1.0, 0.2 if QUICK_RETRY else 0.25)
+
+
+func _show_death_buttons() -> void:
+	menu_btn.show()
+	retry_btn.show()
+	if QUICK_RETRY:
+		qd_tap.show()
+		for c: CanvasItem in [menu_btn, retry_btn, qd_tap]:
+			_fade_in_after_beat(c)
+
+
+## Devam teklifi olan sönüş: aynı sade ekran, teklif yalnızca ikincil düğme (geri sayım yok).
+## Tur sonucu (kalp, ilerleme kaydı) dokunulunca ya da Menü'de işlenir
+func _show_quick_death() -> void:
+	qd_shown = true
+	center_label.hide()
+	hint_label.hide()
+	res_title.text = center_label.text
+	res_cause.text = _cause_text()
+	res_cause.visible = res_cause.text != ""
+	res_dist.text = "%d m" % maxi(0, int(meters - start_m))
+	res_record.add_theme_color_override("font_color", Color(1.0, 0.9, 0.78, 0.85))
+	res_extra.text = ""
+	if level_mode:
+		var pct := clampi(int(_lvl_done() / maxf(level_len, 1.0) * 100.0), 0, 99)
+		res_record.text = tr("Bölüm %s") % Levels.title(level_g)
+		res_extra.text = tr("Bölüm ilerlemesi: %%%d") % pct
+	else:
+		res_record.text = tr("En iyi: %d m") % progress.best_m
+	res_extra.visible = res_extra.text != ""
+	res_rewards.hide()
+	res_rate.hide()
+	_compact_result()
+	retry_btn.text = tr("Yarıdan devam") if _cp_free_now() else tr("Tekrar")
+	score_label.hide()
+	banner_label.hide()
+	result_panel.show()
+	_fade_in_after_beat(result_panel)
+	revive_label.hide()
+	revive_bar.hide()
+	revive_box.show()
+	_fade_in_after_beat(revive_box)
+	_show_death_buttons()
+
+
+func _cp_free_now() -> bool:
+	return level_mode and level_cp_hit and not level_cp_used and not level_cp_snap.is_empty() \
+		and death_cause != "finale" and death_cause != "quit"
 
 func _build_revive_box() -> void:
 	revive_box = VBoxContainer.new()
@@ -2607,13 +2729,17 @@ func _build_revive_box() -> void:
 	revive_bar.add_theme_stylebox_override("fill", fg)
 	revive_box.add_child(revive_bar)
 	revive_btn_item = Button.new()
-	revive_btn_item.custom_minimum_size = Vector2(0, 84)
+	revive_btn_item.custom_minimum_size = Vector2(0, 72 if QUICK_RETRY else 84)
+	if QUICK_RETRY:
+		revive_btn_item.add_theme_font_size_override("font_size", 26)
 	revive_btn_item.focus_mode = Control.FOCUS_NONE
 	revive_btn_item.pressed.connect(_use_revive_item)
 	revive_box.add_child(revive_btn_item)
 	revive_btn_ad = Button.new()
 	revive_btn_ad.text = tr("Reklam izle, devam et")
-	revive_btn_ad.custom_minimum_size = Vector2(0, 84)
+	revive_btn_ad.custom_minimum_size = Vector2(0, 72 if QUICK_RETRY else 84)
+	if QUICK_RETRY:
+		revive_btn_ad.add_theme_font_size_override("font_size", 26)
 	revive_btn_ad.focus_mode = Control.FOCUS_NONE
 	revive_btn_ad.pressed.connect(_revive_with_ad)
 	revive_box.add_child(revive_btn_ad)
@@ -2840,8 +2966,8 @@ func _build_menu_btn() -> void:
 	menu_btn.theme = menu.theme
 	menu_btn.text = tr("Menü")
 	menu_btn.focus_mode = Control.FOCUS_NONE
-	menu_btn.custom_minimum_size = Vector2(200, 80)
-	menu_btn.add_theme_font_size_override("font_size", 26)
+	menu_btn.custom_minimum_size = Vector2(180, 68) if QUICK_RETRY else Vector2(200, 80)
+	menu_btn.add_theme_font_size_override("font_size", 24 if QUICK_RETRY else 26)
 	menu_btn.pressed.connect(_go_menu)
 	menu_btn.hide()
 	ui_layer.add_child(menu_btn)
@@ -2852,8 +2978,10 @@ func _build_retry_btn() -> void:
 	retry_btn.theme = menu.theme
 	retry_btn.text = tr("Tekrar")
 	retry_btn.focus_mode = Control.FOCUS_NONE
-	retry_btn.custom_minimum_size = Vector2(300, 96)
-	retry_btn.add_theme_font_size_override("font_size", 36)
+	retry_btn.custom_minimum_size = Vector2(440, 132) if QUICK_RETRY else Vector2(300, 96)
+	retry_btn.add_theme_font_size_override("font_size", 56 if QUICK_RETRY else 36)
+	if QUICK_RETRY:
+		retry_btn.add_theme_font_override("font", FontBold)
 	retry_btn.add_theme_color_override("font_color", Color(1.0, 0.95, 0.85))
 	retry_btn.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.85))
 	var rs := StyleBoxFlat.new()
@@ -2869,9 +2997,15 @@ func _build_retry_btn() -> void:
 	retry_btn.pressed.connect(_retry)
 	retry_btn.hide()
 	ui_layer.add_child(retry_btn)
+	qd_tap = _rl(24, false, Color(1.0, 0.9, 0.78, 0.7))
+	qd_tap.text = tr("Ekrana dokun, hemen tekrar dene")
+	qd_tap.hide()
+	ui_layer.add_child(qd_tap)
 
 
 func _go_menu() -> void:
+	if state == State.DEAD and awaiting_revive and QUICK_RETRY and not services.is_busy():
+		_finalize_run()
 	if state == State.DEAD and not awaiting_revive:
 		if _maybe_interstitial("menu"):
 			return
@@ -2976,6 +3110,21 @@ func _tutorial(key: String, text: String) -> void:
 	_show_banner(text)
 
 
+func _lvl_always(text: String) -> bool:
+	for k: String in LVL_ALWAYS:
+		if tr(k) == text:
+			return true
+	return false
+
+
+## "+12 Kor" gibi ödül yazıları her denemede yeniden kazanılır: süzgece takılmaz
+func _reward_text(text: String) -> bool:
+	for i in text.length() - 1:
+		if text[i] == "+" and text.unicode_at(i + 1) >= 48 and text.unicode_at(i + 1) <= 57:
+			return true
+	return false
+
+
 ## Aynı şeyi iki kez söyleme: dokun/basılı tut ipucu alttaki el ipucunda yazıyor;
 ## birkaç odun toplamış oyuncuya "odun topla" demeye gerek yok
 func _tutorial_redundant(key: String) -> bool:
@@ -2987,6 +3136,11 @@ func _tutorial_redundant(key: String) -> bool:
 
 
 func _show_banner(text: String, important := false) -> void:
+	# Bölümün yeniden denemesinde aynı tanıtım/ipucu yazısı ikinci kez çıkmaz (ödül yazıları hariç)
+	if level_mode and text != "" and not _reward_text(text) and not _lvl_always(text):
+		if lvl_retry and lvl_seen.has(text):
+			return
+		lvl_seen[text] = true
 	# Aynı anda tek yazı: biri ekrandayken yenisi sıraya girer (en yenisi kalır)
 	var now := Time.get_ticks_msec() / 1000.0
 	# Dünya/bölüm kartı ekrandayken yazı üstüne binmesin: kart bitene kadar bekle
@@ -3092,6 +3246,15 @@ func _revive() -> void:
 	revive_box.hide()
 	center_label.hide()
 	hint_label.hide()
+	if qd_shown:
+		# Sade sönüş ekranından devam: ekranı kapat, skor ve duyurular geri gelsin
+		qd_shown = false
+		result_panel.hide()
+		menu_btn.hide()
+		retry_btn.hide()
+		qd_tap.hide()
+		score_label.show()
+		banner_label.show()
 	for h in hazards:
 		h.queue_free()
 	hazards.clear()
@@ -3293,16 +3456,23 @@ func _on_press() -> void:
 				if dead_time > 0.6:
 					_advance_level()
 			elif awaiting_revive:
-				if dead_time > 0.8 and not services.is_busy():
+				if QUICK_RETRY:
+					if dead_time > DEATH_BEAT and not services.is_busy():
+						_retry()   # devam teklifini geç, hemen yeniden dene
+				elif dead_time > 0.8 and not services.is_busy():
 					_finalize_run()
-			elif dead_time > 0.8:
+			elif dead_time > (DEATH_BEAT if QUICK_RETRY else 0.8):
 				_retry()
 
 
 ## Anında yeni tur: menüye uğramadan
 func _retry() -> void:
-	if state != State.DEAD or awaiting_revive or services.is_busy():
+	if state != State.DEAD or services.is_busy():
 		return
+	if awaiting_revive:
+		if not QUICK_RETRY:
+			return
+		_finalize_run()   # devam teklifi geçildi: tur sonucu (kalp, ilerleme) şimdi işlenir
 	# "retry" ayrı olay değil: replay olayı bölüm numarasını da taşır (serbest uçuşta 0)
 	Analytics.event(Analytics.REPLAY, {"meters": maxi(0, int(meters - start_m)), "level": level_g + 1 if level_mode else 0})
 	if _maybe_interstitial("retry"):
@@ -3317,12 +3487,18 @@ func _retry() -> void:
 	elif was_level >= 0:
 		pending_level = was_level
 		cp_pending = from_cp
+		quick_retry = QUICK_RETRY
 		_start()
 	elif was_daily:
 		_start_daily()
 	elif was_endless:
-		_start_endless()
+		# Sonsuz gece: kalkış animasyonu beklenmez, hemen yeniden
+		endless = true
+		menu.close()
+		quick_retry = QUICK_RETRY
+		_start()
 	else:
+		quick_retry = QUICK_RETRY
 		_start()
 
 
@@ -3381,7 +3557,7 @@ func _tap() -> void:
 	temp = maxf(0.0, temp - TAP_COST)
 	fire.do_flare()
 	fire.kick(5.5)
-	sfx.play("flare", -8.0, 0.15)
+	sfx.play("tap", -8.0, 0.15)
 
 
 func _take_shots(delta: float) -> void:
@@ -3538,7 +3714,15 @@ func _process(delta: float) -> void:
 				if level_adv_t <= 0.0:
 					_advance_level()
 			else:
-				if awaiting_revive and not services.is_busy():
+				if awaiting_revive and QUICK_RETRY:
+					if not qd_shown and dead_time >= DEATH_BEAT:
+						_show_quick_death()
+					# Geri sayım yok; yalnızca otomatik oyuncu (testler) bekleyip devam eder
+					if autoplay and not services.is_busy():
+						revive_timer -= delta
+						if revive_timer <= 0.0:
+							_finalize_run()
+				elif awaiting_revive and not services.is_busy():
 					revive_timer -= delta
 					revive_label.text = tr("Devam etmek ister misin? %d") % int(ceilf(revive_timer))
 					revive_bar.value = maxf(revive_timer, 0.0)
@@ -5280,7 +5464,7 @@ func _dash() -> void:
 	fire.do_flare()
 	fire.swell(0.6)
 	_burst(fire.position, Color(1.0, 0.75, 0.35, 1.0), 22, 260.0)
-	sfx.play("flare", -2.0, 0.1)
+	sfx.play("boost", -2.0, 0.1)
 	_vibrate(25)
 	stats["dash"] = int(stats.get("dash", 0)) + 1
 
@@ -5316,7 +5500,7 @@ func _boost() -> bool:
 		if boost_t <= 0.0 and dash_cd <= 0.0 and boost_no_t <= 0.0:
 			boost_no_t = 1.2
 			_popup(fire.position + Vector2(-70, -120), tr("Isı az!"), Color(0.7, 0.85, 1.0))
-			sfx.play("hiss", -12.0, 0.1)
+			sfx.play("sizzle", -12.0, 0.1)
 		return false
 	var golge := CompanionScript.val_if(companion.kind, comp_lv, "dash")
 	if golge > 0.0:
@@ -5335,7 +5519,7 @@ func _boost() -> bool:
 	_burst(fire.position, Color(1.0, 0.75, 0.35, 1.0), 30, 320.0)
 	zoom_kick = maxf(zoom_kick, 0.03)
 	shake = maxf(shake, 0.25)
-	sfx.play("flare", 0.0, 0.1)
+	sfx.play("boost", 0.0, 0.1)
 	_vibrate(35)
 	stats["dash"] = int(stats.get("dash", 0)) + 1
 	stats["boost"] = int(stats.get("boost", 0)) + 1
@@ -5420,7 +5604,7 @@ func _smash_fx(p: Vector2, col: Color) -> void:
 	_burst(p, Color(1.0, 0.75, 0.35, 1.0), 16, 280.0)
 	_popup(p + Vector2(-50, -80), tr("Parçaladın!"), Color(1.0, 0.85, 0.5))
 	shake = maxf(shake, 0.3)
-	sfx.play("flare", -4.0, 0.15)
+	sfx.play("smash", -4.0, 0.15)
 	_vibrate(30)
 
 
@@ -5467,10 +5651,11 @@ func _pickup_feedback(pos: Vector2, heat_gain: float, pts: int, col: Color, kind
 	_burst(pos, Color(col, 1.0), 36 if big else 14, 300.0 if big else 200.0)
 	embers.suck(pos, 10 if big else 6)
 	_popup(pos, "+%d°" % int(heat_gain), Color(col.lightened(0.25), 1.0))
-	sfx.play("pickup", -1.0 if big else -3.0)
-	sfx.play("flare", -6.0, 0.2)
+	sfx.play("wood", -1.0 if big else -3.0)
+	if not sfx.has_sample("wood"):
+		sfx.play("flare", -6.0, 0.2)
 	if kind == WoodScript.Fuel.WET:
-		sfx.play("hiss", -10.0)
+		sfx.play("sizzle", -10.0)
 	_vibrate(45 if big else 25)
 	_add_sun_charge(2.0 if big else 1.0)
 
@@ -6255,14 +6440,24 @@ func _setup_level(g: int) -> void:
 	var intro := tr(str(level_info["intro"]))
 	if LANE_RUN:
 		intro = tr("Yukarı ya da aşağı kaydır: şerit değiştir. Sağa kaydır: atıl, kütükleri yakıp geç.") if g < 3 else ""
-	world_card.show_world(wname, tr("Bölüm %s") % Levels.title(g), goal, WORLD_COLS[clampi(level_w, 0, 6)], intro)
+	if lvl_retry:
+		# Yeniden deneme: kart yok, hedef satırı (obj_label) hemen görünür
+		world_card.hide()
+	else:
+		world_card.show_world(wname, tr("Bölüm %s") % Levels.title(g), goal, WORLD_COLS[clampi(level_w, 0, 6)], intro)
 	# Bölüm açılış yazısı (yarıdan devam > sürpriz > yardım eli): kart görünürken sıraya girer, kart
 	# kapanınca çıkar. Önceden kart açılmadan gösteriliyordu: dünya değişimi (backdrop.update_meters ->
 	# _flush_world_card) onu hemen söndürüyor ya da _start'taki "Dokun ve uç!" sıradan atıyordu.
 	level_msg = ""
+	var assist_up := level_assist > lvl_prev_assist
+	lvl_prev_assist = level_assist
 	if not autoplay:
 		if resume:
 			level_msg = tr("Yarı yoldan devam! Bu şans bir kez")
+		elif lvl_retry:
+			# Yeniden denemede açılış yazıları tekrar çıkmaz; yalnızca yeni bir yardım eli söylenir
+			if assist_up:
+				level_msg = tr("Yardım eli: bu deneme biraz daha kolay") if level_assist == 1 else tr("Güçlü yardım: alev daha yavaş soğur, geçitler geniş")
 		elif level_type != "" and Levels.type_first(level_type) == g:
 			level_msg = _obj_intro()
 		elif level_twist != "":
@@ -6272,6 +6467,7 @@ func _setup_level(g: int) -> void:
 	if level_msg != "":
 		# Yeniden denemede eski yazı etikette kalıyor; aynı metin sıraya girmeden kartın altında çıkmasın
 		banner_label.text = ""
+		lvl_seen.erase(level_msg)   # açılış yazısını kural zaten seçti: süzgece takılmasın
 		_show_banner(level_msg, true)
 	crashlog.note("bölüm " + Levels.title(g))
 	if LANE_RUN:
@@ -6735,7 +6931,7 @@ func _complete_level() -> void:
 		Analytics.once(progress, Analytics.FIRST_LEVEL_COMPLETE, {"level": level_g + 1})
 		if (level_g + 1) % Levels.PER_WORLD == 0:
 			Analytics.once(progress, Analytics.WORLD_COMPLETE, {"world": level_w + 1}, "world_%d" % (level_w + 1))
-	sfx.play("record", -3.0, 0.0)
+	sfx.play("level", -3.0, 0.0)
 	fire.do_flare()
 	_burst(fire.position, Color(1.0, 0.85, 0.4, 1.0), 40, 320.0)
 	# Bölüm sonu ekranının arkasında eski ipucu yazısı kalmasın

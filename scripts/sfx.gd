@@ -1,9 +1,37 @@
 extends Node
-## Tüm sesler kodla üretiliyor (ses dosyası yok). Sonra gerçek kayıtlarla değiştirilebilir.
+## Sesler kodla üretiliyor; en sık/önemli efektler için gerçek kayıtlar (CC0, res://audio/sfx/,
+## kaynaklar audio/sfx/LICENSES.md) varsa onlar çalar, yoksa sentez sese düşülür. Müzik sentez.
 
 const RATE := 22050
 
 var _streams := {}
+var _splayers := {}  # ses adı -> kayıt oynatıcısı (audio/sfx/*.ogg)
+var _last_ms := {}   # ses adı -> son çalma zamanı (art arda toplamada ses yığılmasın)
+
+## Gerçek kayıtlar: ses adı -> [dosya adı, kazanç dB]. Kazanç, çağrılardaki sentez için ayarlı
+## seviyeyi kayda uydurur (kayıtlar -1 dBFS tepeye normalize edildi).
+const SAMPLE_DIR := "res://audio/sfx/"
+const SAMPLES := {
+	"tap": ["tap", -7.0],          # dokunuş: kısa, hafif hava üflemesi
+	"wood": ["wood", -4.0],        # odun/yakıt toplama
+	"ember": ["ember", -3.0],      # kor serisi (play_combo perdesi)
+	"hiss": ["hit", -3.0],         # hasar
+	"death": ["death", -2.0],      # alev söner
+	"boost": ["boost", -4.0],      # hızlanma / atılma
+	"smash": ["smash", -2.0],      # engel kırma
+	"level": ["level", 0.0],       # bölüm tamam
+	"boss_hit": ["boss_hit", -2.0],
+	"gate": ["gate", -3.0],
+	"click": ["click", 2.0],       # arayüz
+}
+## Kaydı olmayan (ya da yüklenemeyen) yeni adlar bu sentez sese düşer
+const SYNTH_ALIAS := {
+	"tap": "flare", "wood": "pickup", "ember": "chime", "death": "die", "boost": "flare",
+	"smash": "flare", "level": "record", "boss_hit": "flare", "click": "flare", "sizzle": "hiss",
+}
+const SAMPLE_POLY := 3          # aynı kayıttan en çok bu kadar ses üst üste
+const SAMPLE_GAP_MS := 28       # bundan sık gelen aynı ses atlanır
+const SAMPLE_DUCK_MS := 90      # bundan sık gelen aynı ses kısılır
 var _players := {}   # ses adı -> kendi oynatıcısı (akış hiç değiştirilmez)
 var _crackle: AudioStreamPlayer
 var _wind: AudioStreamPlayer
@@ -88,6 +116,7 @@ func _ready() -> void:
 		p.bus = BUS_SFX
 		add_child(p)
 		_players[id] = p
+	_load_samples()
 	_crackle = _loop_player(_gen_crackle_loop())
 	_wind = _loop_player(_gen_wind_loop())
 	_rain = _loop_player(_gen_rain_loop())
@@ -107,6 +136,8 @@ func _ready() -> void:
 
 ## Kapanışta arka plan üretimini bekle: yoksa iş parçacığı silinmiş düğüme erişir
 func _exit_tree() -> void:
+	for p: AudioStreamPlayer in _splayers.values():
+		p.stop()   # çalan kayıt oynatıcıları kapanışta sızıntı uyarısı bırakmasın
 	for t in _gen_tasks:
 		WorkerThreadPool.wait_for_task_completion(t)
 	_gen_tasks.clear()
@@ -194,8 +225,53 @@ static func apply_volumes(music: float, sfx: float) -> void:
 		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.001)))
 
 
+func _load_samples() -> void:
+	for id: String in SAMPLES.keys():
+		var path: String = SAMPLE_DIR + str(SAMPLES[id][0]) + ".ogg"
+		if not ResourceLoader.exists(path):
+			continue
+		var st := load(path) as AudioStream
+		if st == null:
+			continue
+		var p := AudioStreamPlayer.new()
+		p.stream = st
+		p.max_polyphony = SAMPLE_POLY
+		p.bus = BUS_SFX
+		add_child(p)
+		_splayers[id] = p
+
+
+func has_sample(id: String) -> bool:
+	return _splayers.has(id)
+
+
+## Kaydı çal; aynı ses çok sık gelirse atla ya da kıs. false: kayıt yok (sentez çalınmalı)
+func _play_sample(id: String, vol_db: float, pitch: float) -> bool:
+	var p: AudioStreamPlayer = _splayers.get(id)
+	if p == null:
+		return false
+	var now := Time.get_ticks_msec()
+	var gap: int = now - int(_last_ms.get(id, -100000))
+	if gap < SAMPLE_GAP_MS:
+		return true
+	_last_ms[id] = now
+	p.volume_db = vol_db + float(SAMPLES[id][1]) - (5.0 if gap < SAMPLE_DUCK_MS else 0.0)
+	p.pitch_scale = clampf(pitch, 0.25, 4.0)
+	p.play()
+	return true
+
+
+func _synth_id(id: String) -> String:
+	return str(SYNTH_ALIAS.get(id, id))
+
+
 func play(id: String, vol_db: float = 0.0, pitch_var: float = 0.08) -> void:
-	if not sound_on or not _streams.has(id):
+	if not sound_on:
+		return
+	if _play_sample(id, vol_db, randf_range(0.95, 1.05)):
+		return
+	id = _synth_id(id)
+	if not _players.has(id):
 		return
 	var p: AudioStreamPlayer = _players[id]
 	p.volume_db = vol_db
@@ -205,7 +281,12 @@ func play(id: String, vol_db: float = 0.0, pitch_var: float = 0.08) -> void:
 
 ## Belirli perdeyle çal (ateş ruhu sesleri)
 func play_pitch(id: String, vol_db: float, pitch: float) -> void:
-	if not sound_on or not _streams.has(id):
+	if not sound_on:
+		return
+	if _play_sample(id, vol_db, pitch * randf_range(0.97, 1.03)):
+		return
+	id = _synth_id(id)
+	if not _players.has(id):
 		return
 	var p: AudioStreamPlayer = _players[id]
 	p.volume_db = vol_db
@@ -222,6 +303,9 @@ func play_combo(step: int, vol_db: float = -9.0) -> void:
 		return
 	var s := maxi(step - 1, 0) % 10
 	var ratio: float = PENTA[s % 5] * (2.0 if s >= 5 else 1.0)
+	# Kor kaydı varsa seri onunla çalar (perde dizisi aynı; seri notası olduğu için rastgele sapma yok)
+	if _play_sample("ember", vol_db, ratio):
+		return
 	var p: AudioStreamPlayer = _players["chime"]
 	p.volume_db = vol_db
 	p.pitch_scale = ratio
