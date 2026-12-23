@@ -1055,4 +1055,9 @@ const DICT := {
 	"Isı %40'ın üstünde puan x2, %70'in üstünde x3 (ALEV). Isı doluyken toplanan odun taşar, boşa gider.": "Di atas 40% panas skor x2, di atas 70% x3 (KOBARAN). Kayu yang diambil saat panas penuh meluap dan terbuang.",
 	"Alev atılımı yarı ısı harcar, %%%d daha uzun korur": "Dorongan api memakai setengah panas dan melindungi %d%% lebih lama",
 	"Ekrana dokun, hemen tekrar dene": "Ketuk layar untuk langsung coba lagi",
+	"Kıl payı! +ısı": "Nyaris! +panas",
+	"Jilet gibi!": "Setipis silet!",
+	"ALEV KOŞUSU!": "LARI API!",
+	"Tekrar denemek bedava (3 dk)": "Ulangi gratis (3 mnt)",
+	"Bölüme girmek 1 kalp, bitirirsen geri gelir. Sönersen 3 dakika içinde tekrar denemek bedava. Kalpler 20 dakikada bir dolar.": "Masuk level butuh 1 hati, kembali jika kamu menamatkannya. Jika padam, ulangi dalam 3 menit gratis. Hati terisi setiap 20 menit.",
 }

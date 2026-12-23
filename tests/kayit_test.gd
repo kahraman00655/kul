@@ -6,7 +6,7 @@ extends SceneTree
 
 const P := preload("res://scripts/progress.gd")
 const V := preload("res://scripts/village.gd")
-const SKIP := ["inter_gap"]   # oturumluk reklam sırası, kasıtlı olarak kaydedilmez
+const SKIP := ["inter_gap", "retry_g", "retry_until", "entry_paid_g"]   # oturumluk: reklam sırası ve bedava yeniden deneme hakkı, kasıtlı olarak kaydedilmez
 
 var ok := true
 

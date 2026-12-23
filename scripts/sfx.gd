@@ -67,6 +67,9 @@ const BIOME_MUSIC := [
 ]
 var sound_on := true
 var music_on := true
+## Alev Koşusu müzik yoğunluğu 0..1 (main verir): müzik biraz yükselir ve tizleşir
+var blaze := 0.0
+var _blaze_v := 0.0
 var _vol_crackle := 0.0
 var _vol_wind := 0.0
 var _vol_rain := 0.0
@@ -106,6 +109,8 @@ func _ready() -> void:
 	# Ödül hissi: seri kopması ve nadir kor
 	_streams["crack"] = _wav(_gen_crack())
 	_streams["rare"] = _wav(_gen_rare())
+	# Alev Koşusu: bitişe doğru yükselen süpürme
+	_streams["riser"] = _wav(_gen_riser())
 	# Her sesin kendi oynatıcısı var; aynı anda birkaç kopya için max_polyphony kullanılır.
 	# (Çalan bir oynatıcının akışını değiştirmek bazı cihazlarda ses iş parçacığını çökertiyordu.)
 	_ensure_buses()
@@ -313,6 +318,21 @@ func play_combo(step: int, vol_db: float = -9.0) -> void:
 	p.play()
 
 
+## Kıl payı sesi: kor kaydı, art arda sıyırmalarda pentatonik dizide yükselir (jilet bir oktav üstte)
+func play_skim(step: int, razor: bool) -> void:
+	if not sound_on:
+		return
+	var s := clampi(step, 0, 9)
+	var ratio: float = PENTA[s % 5] * (2.0 if s >= 5 else 1.0) * (1.5 if razor else 1.0)
+	ratio = minf(ratio, 3.6)
+	if _play_sample("ember", -6.0 if razor else -9.0, ratio):
+		return
+	var p: AudioStreamPlayer = _players["chime"]
+	p.volume_db = -6.0 if razor else -9.0
+	p.pitch_scale = ratio
+	p.play()
+
+
 func _process(delta: float) -> void:
 	var k := minf(1.0, delta * 6.0)
 	_vol_crackle = lerpf(_vol_crackle, crackle_level, k)
@@ -326,7 +346,10 @@ func _process(delta: float) -> void:
 			p.volume_db = -80.0
 	_try_switch()
 	_fade = minf(1.0, _fade + delta / 2.5)
-	var mv := 0.32 if music_on else 0.0
+	_blaze_v = lerpf(_blaze_v, blaze, minf(1.0, delta * 3.0))
+	var mv := (0.32 * (1.0 + 0.6 * _blaze_v)) if music_on else 0.0
+	_music.pitch_scale = 1.0 + 0.06 * _blaze_v
+	_music_b.pitch_scale = _music.pitch_scale
 	_music.volume_db = linear_to_db(maxf(mv * _fade, 0.0001))
 	_music_b.volume_db = linear_to_db(maxf(mv * (1.0 - _fade), 0.0001))
 	var av := 0.55 if sound_on else 0.0
@@ -447,6 +470,20 @@ func _gen_chime() -> PackedFloat32Array:
 		var t := float(i) / RATE
 		var e := _env(i, n, 0.01, 4.0)
 		out[i] = (sin(TAU * 660.0 * t) * 0.5 + sin(TAU * 1320.0 * t) * 0.18 + sin(TAU * 1980.0 * t) * 0.07) * e
+	return out
+
+
+func _gen_riser() -> PackedFloat32Array:
+	# 1,2 sn yükselen ton + hışırtı: Alev Koşusu başlangıcı
+	var n := int(RATE * 1.2)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph := 0.0
+	for i in n:
+		var k := float(i) / float(n)
+		ph += TAU * lerpf(220.0, 880.0, k * k) / RATE
+		var e := minf(k * 3.0, 1.0) * (1.0 - pow(k, 6.0))
+		out[i] = (sin(ph) * 0.35 + sin(ph * 2.0) * 0.12 + randf_range(-1.0, 1.0) * 0.12 * k) * e
 	return out
 
 

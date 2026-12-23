@@ -219,8 +219,10 @@ func _process(delta: float) -> bool:
 			step = 1
 			t = 1.0
 		1:
+			# 1.97 kalp girişte: bölüme girmek 1 kalp, sönmek kalp almaz
 			if m.state == 1:
-				m.level_try_t = 2.0   # ilk 10 saniye
+				if p.hearts != 1:
+					_fail("girişte kalp gitmedi: %d" % p.hearts)
 				m.death_cause = "cold"
 				m.revived = true
 				m.temp = 0.0
@@ -230,15 +232,15 @@ func _process(delta: float) -> bool:
 			if m.state == 2 and m.dead_time > 0.3:
 				if m.awaiting_revive:
 					m._finalize_run()
-				if p.hearts != 2:
-					_fail("ilk 10 sn'de sönünce kalp gitti: %d" % p.hearts)
-				m._enter_ready()
-				m._start_level(14)
+				if p.hearts != 1:
+					_fail("sönünce kalp gitti: %d" % p.hearts)
+				m._retry()
 				step = 3
 				t = 1.0
 		3:
 			if m.state == 1:
-				m.level_try_t = 12.0
+				if p.hearts != 1:
+					_fail("3 dk içinde yeniden deneme kalp aldı: %d" % p.hearts)
 				m.death_cause = "cold"
 				m.revived = true
 				m.temp = 0.0
@@ -248,8 +250,16 @@ func _process(delta: float) -> bool:
 			if m.state == 2 and m.dead_time > 0.3:
 				if m.awaiting_revive:
 					m._finalize_run()
-				if p.hearts != 1:
-					_fail("10 sn sonra sönünce kalp gitmedi: %d" % p.hearts)
+				# Haritaya dönüp yeniden girmek kalp alır
+				m._go_menu()
+				m._enter_ready()
+				m._start_level(14)
+				step = 5
+				t = 1.0
+		5:
+			if m.state == 1:
+				if p.hearts != 0:
+					_fail("haritadan yeniden girmek kalp almadı: %d" % p.hearts)
 				m._enter_ready()
 				_restore()
 				print("SADE PASS" if ok else "SADE FAIL")

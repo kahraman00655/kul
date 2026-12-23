@@ -1055,4 +1055,9 @@ const DICT := {
 	"Isı %40'ın üstünde puan x2, %70'in üstünde x3 (ALEV). Isı doluyken toplanan odun taşar, boşa gider.": "Acima de 40% de calor pontos x2, acima de 70% x3 (LABAREDA). Lenha pega com calor cheio transborda e é desperdiçada.",
 	"Alev atılımı yarı ısı harcar, %%%d daha uzun korur": "O impulso de chama gasta metade do calor e protege %d%% mais",
 	"Ekrana dokun, hemen tekrar dene": "Toque na tela para tentar de novo",
+	"Kıl payı! +ısı": "Por um triz! +calor",
+	"Jilet gibi!": "Na lâmina!",
+	"ALEV KOŞUSU!": "CORRIDA DE FOGO!",
+	"Tekrar denemek bedava (3 dk)": "Tentar de novo é grátis (3 min)",
+	"Bölüme girmek 1 kalp, bitirirsen geri gelir. Sönersen 3 dakika içinde tekrar denemek bedava. Kalpler 20 dakikada bir dolar.": "Entrar numa fase custa 1 coração, devolvido se você a completar. Se você se apagar, tentar de novo em até 3 minutos é grátis. Os corações recarregam a cada 20 minutos.",
 }

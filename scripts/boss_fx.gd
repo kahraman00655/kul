@@ -49,6 +49,9 @@ var _turn := 0
 var _atk_i := 0
 var _warns: Array = []   # {type, p: Vector2, t, ...}
 var _shots: Array = []   # {type, p: Vector2, v: Vector2, r, t}
+## 1.97 Kıvılcım: alevi yakından ıskalayan mermiler [konum, jilet mi]; main okur ve boşaltır
+var skim_on := false
+var skims: Array = []
 var _flee := 0.0
 ## Akış: giriş, evre, yenilgi
 var dur := 16.0          # patron anının toplam süresi (2. evre yarısında başlar)
@@ -129,6 +132,7 @@ func defeat() -> void:
 
 func reset() -> void:
 	active = false
+	skims.clear()
 	_weak.clear()
 	max_hp = 0
 	defeated = false
@@ -243,6 +247,8 @@ func update(delta: float, fire_pos: Vector2, fire_r: float) -> float:
 				hit = p.distance_to(fire_pos) < float(s["r"]) + fire_r * 0.5
 			_:
 				hit = p.distance_to(fire_pos) < float(s["r"]) + fire_r
+		if skim_on and not hit and not s.get("spent", false) and s.has("r") and s["type"] != "column" and s["type"] != "wave" and s["type"] != "stone":
+			_skim_shot(s, p, fire_pos, fire_r)
 		if hit and not s.get("spent", false):
 			s["spent"] = true
 			dmg += HIT
@@ -254,6 +260,19 @@ func update(delta: float, fire_pos: Vector2, fire_r: float) -> float:
 			_shots.remove_at(i)
 	queue_redraw()
 	return dmg
+
+
+## Mermi alevin yanından geçiyor mu: bantlar main.skim_bands ile aynı (yakın 30+r/2, jilet 8+r/4)
+func _skim_shot(s: Dictionary, p: Vector2, fire_pos: Vector2, fire_r: float) -> void:
+	var hr: float = float(s["r"]) + fire_r * (0.5 if (s["type"] == "bubble" or s["type"] == "worm" or s["type"] == "shard") else 1.0)
+	if s["type"] == "shard":
+		hr = 6.0 + fire_r * 0.5
+	var gap := p.distance_to(fire_pos) - hr
+	if gap < 30.0 + 0.5 * hr:
+		s["sk"] = maxi(int(s.get("sk", 0)), 2 if gap < 8.0 + 0.25 * hr else 1)
+	elif int(s.get("sk", 0)) > 0 and not s.get("sk_done", false):
+		s["sk_done"] = true
+		skims.append([p, int(s["sk"]) == 2])
 
 
 ## Sıradaki saldırı: 1. evrede her 3. saldırı, 2. evrede her 2. saldırı imza saldırısıdır

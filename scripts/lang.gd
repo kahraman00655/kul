@@ -1057,6 +1057,11 @@ const EN := {
 	"Isı %40'ın üstünde puan x2, %70'in üstünde x3 (ALEV). Isı doluyken toplanan odun taşar, boşa gider.": "Above 40% heat score x2, above 70% x3 (BLAZE). Wood picked up at full heat overflows and is wasted.",
 	"Alev atılımı yarı ısı harcar, %%%d daha uzun korur": "Flame boost costs half the heat and protects %d%% longer",
 	"Ekrana dokun, hemen tekrar dene": "Tap anywhere to try again",
+	"Kıl payı! +ısı": "Close call! +heat",
+	"Jilet gibi!": "Razor close!",
+	"ALEV KOŞUSU!": "BLAZE RUN!",
+	"Tekrar denemek bedava (3 dk)": "Retry is free (3 min)",
+	"Bölüme girmek 1 kalp, bitirirsen geri gelir. Sönersen 3 dakika içinde tekrar denemek bedava. Kalpler 20 dakikada bir dolar.": "Entering a level costs 1 heart, refunded if you finish it. If you burn out, retrying within 3 minutes is free. Hearts refill every 20 minutes.",
 }
 
 

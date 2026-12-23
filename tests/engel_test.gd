@@ -284,6 +284,12 @@ func _grade_cases() -> void:
 	ob._t = 0.0
 	ob.phase = PI * 0.25
 	m.fire.position = ob.position + Vector2(-ob.length * 0.6, 0.0)
+	if m.KINDLING:
+		# 1.97 Kıvılcım: kıl payı kanada yakınlıkla ölçülür: alev bir kanadın 25 px yanından geçsin
+		var dir := Vector2.from_angle(ob.blade_angle(0))
+		m.fire.position = ob.position + dir * ob.length * 0.6 + dir.orthogonal() * (ob.BLADE_HW + 8.0 + 25.0)
+		if ob.hits(m.fire.position):
+			_fail("değirmen sıyırma noktası kanada değiyor")
 	m._update_obstacles()
 	if not ob.near:
 		_fail("değirmen içinden geçiş fark edilmedi")

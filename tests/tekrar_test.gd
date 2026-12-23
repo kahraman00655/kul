@@ -4,7 +4,7 @@ extends SceneTree
 ##  - sönünce kısa an (DEATH_BEAT), sonra sade ekran; dokununca aynı bölüm <= 1,2 sn içinde yeniden uçar
 ##  - yeniden denemede HAZIR durumu, dünya kartı, açılış yazısı ve görülmüş yazılar yok
 ##  - devam teklifi geri sayım değil ikincil düğme (beklerken kendiliğinden kapanmaz)
-##  - kalpler eski kurallarla gider (ilk 10 sn bedava, sonra 1 kalp, kalp yoksa kutu)
+##  - 1.97 kalp girişte gider: sönmek kalp almaz, 3 dk içinde yeniden deneme bedava, süre geçince kalp yoksa kutu
 ##  - her sönüş ara reklam sayacını tam bir kez ilerletir (hızlı denemeler reklamı sıklaştırmaz)
 ##  - serbest uçuşta da aynı hızlı deneme
 ## Çalıştırma: godot --headless --fixed-fps 60 -s res://tests/tekrar_test.gd  → "TEKRAR PASS" / "TEKRAR FAIL"
@@ -125,7 +125,9 @@ func _run() -> void:
 	m.world_card.hide()
 	m._banner_until = 0.0
 	m._show_banner(m.tr(SEG_TEXT), true)
-	# 1) Devam teklifiyle sönüş (koruma var), 10 sn sonrası: dokun -> teklifi geç, kalp gider
+	if p.hearts_now() != 2:
+		_fail("bölüme girişte kalp gitmedi: %d" % p.hearts_now())
+	# 1) Devam teklifiyle sönüş (koruma var): dokun -> teklifi geç, yeniden deneme bedava
 	p.inventory["revive"] = 1
 	m.revived = false
 	m.level_try_t = 20.0
@@ -135,8 +137,8 @@ func _run() -> void:
 	print("TEKRAR teklifli deneme: %.2f sn" % dt1)
 	if dt1 > 1.2:
 		_fail("sönüşten uçuşa %.2f sn" % dt1)
-	if p.hearts_now() != h0 - 1:
-		_fail("teklif geçilince kalp gitmedi: %d -> %d" % [h0, p.hearts_now()])
+	if p.hearts_now() != h0:
+		_fail("yeniden deneme kalp aldı: %d -> %d" % [h0, p.hearts_now()])
 	if int(p.inventory["revive"]) != 1:
 		_fail("teklif geçilince koruma harcandı")
 	if p.runs_since_ad != ads0 + 1:
@@ -180,9 +182,9 @@ func _run() -> void:
 	# Menü düğmesi: tur sonucu işlenir, menüye döner
 	var h1: int = p.hearts_now()
 	m._go_menu()
-	if m.state != m.State.READY or p.hearts_now() != h1 - 1:
+	if m.state != m.State.READY or p.hearts_now() != h1:
 		_fail("teklifteyken Menü: state=%d kalp %d -> %d" % [m.state, h1, p.hearts_now()])
-	# 2) Teklifsiz sönüş: sade sonuç ekranı, dokununca hemen
+	# 2) Teklifsiz sönüş: sade sonuç ekranı, dokununca hemen (girişte 3 -> 2, sönüş ve deneme bedava)
 	p.hearts = 3
 	p.hearts_t = int(Time.get_unix_time_from_system())
 	m._start_level(G)
@@ -202,8 +204,9 @@ func _run() -> void:
 	await _die_and_tap(false)
 	if p.hearts_now() != 2:
 		_fail("ilk 10 sn sönüşü kalp aldı: %d" % p.hearts_now())
-	# 4) Son kalp gidince yeniden deneme kalp kutusunu açar
-	p.hearts = 1
+	# 4) Kalp hiç yokken bile 3 dk içinde yeniden deneme bedava; süre geçince kutu açılır
+	p.hearts = 0
+	p.hearts_t = int(Time.get_unix_time_from_system())
 	m.revived = true
 	m.level_try_t = 20.0
 	m.temp = 0.0
@@ -212,8 +215,19 @@ func _run() -> void:
 		await process_frame
 		tt += m.get_process_delta_time()
 	m._on_press()
+	if p.hearts_now() != 0 or m.hearts_box.visible or m.state == m.State.READY:
+		_fail("bedava yeniden deneme engellendi (kalp=%d state=%d)" % [p.hearts_now(), m.state])
+	await _frames(20)
+	m.revived = true
+	m.temp = 0.0
+	tt = 0.0
+	while tt < 3.0 and not (m.state == m.State.DEAD and m.dead_time > m.DEATH_BEAT + 0.02):
+		await process_frame
+		tt += m.get_process_delta_time()
+	p.retry_until = int(Time.get_unix_time_from_system()) - 1   # 3 dk geçti
+	m._on_press()
 	if p.hearts_now() != 0 or not m.hearts_box.visible or m.state != m.State.READY:
-		_fail("kalp bitince kutu açılmadı (kalp=%d state=%d)" % [p.hearts_now(), m.state])
+		_fail("kalp yokken süre geçince kutu açılmadı (kalp=%d state=%d)" % [p.hearts_now(), m.state])
 	m.hearts_box.hide()
 	# 5) Serbest uçuş: aynı hızlı deneme
 	m._enter_ready()

@@ -185,8 +185,9 @@ func _process(delta: float) -> bool:
 			if m.awaiting_revive:
 				m._finalize_run()
 			if m.state == m.State.DEAD and t > 2.0 and not m.awaiting_revive:
-				if m.progress.hearts_now() != hearts0 - 1:
-					_fail("ikinci sönüş kalp almadı")
+				# 1.97 kalp girişte: sönmek kalp almaz (eski kuralda ikinci sönüş 1 kalp)
+				if m.progress.hearts_now() != hearts0 - (0 if m.progress.HEART_ENTRY else 1):
+					_fail("ikinci sönüşte kalp yanlış: %d -> %d" % [hearts0, m.progress.hearts_now()])
 				if m.cp_ready_g != -1 or m.retry_btn.text != tr("Tekrar"):
 					_fail("kayıt ikinci kez sunuldu")
 				m.dead_time = 1.0

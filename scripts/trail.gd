@@ -12,6 +12,7 @@ const TRAILS := [
 const MAX_PTS := 34
 
 var kind := 0
+var gold := false   # Alev Koşusu: seçili izin yerine kalın altın iz
 var pts: PackedVector2Array = PackedVector2Array()
 var _t := 0.0
 var _acc := 0.0
@@ -31,7 +32,10 @@ func shift(dx: float) -> void:
 func feed(delta: float, p: Vector2) -> void:
 	_t += delta
 	_acc += delta
-	if kind == 0:
+	if kind == 0 and not gold:
+		if not pts.is_empty():
+			pts.clear()
+			queue_redraw()
 		return
 	if _acc >= 1.0 / 30.0:
 		_acc = 0.0
@@ -42,6 +46,14 @@ func feed(delta: float, p: Vector2) -> void:
 
 
 func _draw() -> void:
+	if gold and pts.size() >= 2:
+		var n0 := pts.size()
+		for i in range(1, n0):
+			var k := float(i) / float(n0)
+			var col := Color(1.0, 0.72, 0.2).lerp(Color(1.0, 0.95, 0.6), 0.5 + 0.5 * sin(_t * 9.0 + i * 0.5))
+			col.a = k * 0.75
+			draw_line(pts[i - 1], pts[i], col, 4.0 + 18.0 * k, true)
+		return
 	if kind <= 0 or kind >= TRAILS.size() or pts.size() < 2:
 		return
 	var tr_def: Dictionary = TRAILS[kind]

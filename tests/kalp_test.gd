@@ -1,5 +1,5 @@
 extends SceneTree
-## Kalp testi: ilk iki dünya ücretsiz, 3. dünyada ilk 10 sn bedava, sonra sönünce kalp gider, kalp yoksa bölüm başlamaz,
+## Kalp testi (1.97 kalp girişte): ilk iki dünya ücretsiz, 3. dünyada bölüme girmek 1 kalp (sönmek almaz), kalp yoksa bölüm başlamaz,
 ## kutu açılır; reklamla kalp gelince bölüm başlar; zamanla kalp dolar.
 ## Çalıştırma: godot --headless --fixed-fps 60 -s res://tests/kalp_test.gd  → "KALP PASS" / "KALP FAIL"
 
@@ -8,7 +8,7 @@ var t := 0.0
 var step := 0
 var ok := true
 var trial := 0
-const TRIALS := [[2, 20.0, 1], [9, 20.0, 1], [13, 20.0, 1], [14, 3.0, 1], [14, 20.0, 0]]
+const TRIALS := [[2, 20.0, 1], [9, 20.0, 1], [13, 20.0, 1], [14, 20.0, 0]]
 
 
 func _initialize() -> void:
@@ -36,7 +36,7 @@ func _process(delta: float) -> bool:
 			step = 10
 		10:
 			# Denemeler: [bölüm, deneme süresi, beklenen kalp]: ilk iki dünya bedava, 3. dünyada
-			# ilk 10 saniyede sönmek bedava, sonrası 1 kalp
+			# haritadan girmek 1 kalp; sönmek ayrıca kalp almaz
 			if trial >= TRIALS.size():
 				m._enter_ready()
 				m._start_level(14)
@@ -74,6 +74,8 @@ func _process(delta: float) -> bool:
 				_fail("reklamdan sonra kutu kapanmadı")
 			if m.state != 1 and not m.launching:
 				_fail("reklamdan sonra bölüm başlamadı")
+			if p.hearts != 0:
+				_fail("reklam kalbiyle girilen bölüm kalbi harcamadı: %d" % p.hearts)
 			# Zamanla dolum: 2 kalp süresi geçmiş gibi
 			p.hearts = 0
 			p.hearts_t = int(Time.get_unix_time_from_system()) - p.HEART_SEC * 2 - 5

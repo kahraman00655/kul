@@ -1055,4 +1055,9 @@ const DICT := {
 	"Isı %40'ın üstünde puan x2, %70'in üstünde x3 (ALEV). Isı doluyken toplanan odun taşar, boşa gider.": "Über 40% Hitze Punkte x2, über 70% x3 (LODERND). Holz bei voller Hitze läuft über und geht verloren.",
 	"Alev atılımı yarı ısı harcar, %%%d daha uzun korur": "Flammensprint kostet halbe Hitze und schützt %d%% länger",
 	"Ekrana dokun, hemen tekrar dene": "Tippe irgendwo, sofort nochmal",
+	"Kıl payı! +ısı": "Knapp! +Hitze",
+	"Jilet gibi!": "Haarscharf!",
+	"ALEV KOŞUSU!": "FLAMMENLAUF!",
+	"Tekrar denemek bedava (3 dk)": "Nochmal ist gratis (3 Min.)",
+	"Bölüme girmek 1 kalp, bitirirsen geri gelir. Sönersen 3 dakika içinde tekrar denemek bedava. Kalpler 20 dakikada bir dolar.": "Ein Level zu starten kostet 1 Herz, das du beim Abschluss zurückbekommst. Erlischst du, ist ein neuer Versuch innerhalb von 3 Minuten gratis. Herzen füllen sich alle 20 Minuten auf.",
 }

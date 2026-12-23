@@ -226,6 +226,12 @@ const HEART_MAX := 5
 const HEART_SEC := 1200        # 20 dakikada 1 kalp
 const HEART_FREE_LEVELS := 14  # ilk iki dünya (1-1..2-7) kalp harcamaz
 const HEART_GRACE_SEC := 10.0  # bölümün ilk 10 saniyesinde sönmek kalp almaz
+## 1.97 Kalp girişte: haritadan/OYNA'dan bölüm başlatmak 1 kalp. Sönünce aynı bölümü 3 dk içinde
+## (haritaya dönmeden) yeniden denemek bedava; sönmek kalp almaz. false = eski kural (sönünce 1 kalp)
+const HEART_ENTRY := true
+const HEART_RETRY_SEC := 180
+var retry_g := -1              # (kaydedilmez) bedava yeniden deneme hakkı olan bölüm
+var retry_until := 0           # o hakkın bittiği an (unix sn)
 
 ## Aşamalı açılım: ana ekrandaki her sistem bu kadar bölüm bitirilince görünür (yeni oyuncu boğulmasın).
 ## Burada olmayan kimlikler (Bölümler, OYNA, ayarlar, dil) hep açıktır.
@@ -1564,6 +1570,46 @@ func use_heart() -> void:
 		hearts_t = _now_unix()
 	hearts = maxi(0, hearts - 1)
 	save()
+
+
+## Bu bölümü şimdi yeniden denemek bedava mı (son sönüşten beri 3 dk geçmedi, haritaya dönülmedi)
+func free_retry(g: int) -> bool:
+	return HEART_ENTRY and g >= 0 and g == retry_g and _now_unix() <= retry_until
+
+
+func note_level_death(g: int) -> void:
+	retry_g = g
+	retry_until = _now_unix() + HEART_RETRY_SEC
+
+
+func clear_free_retry() -> void:
+	retry_g = -1
+	retry_until = 0
+
+
+## Bölüm başlıyor. retry: sonuç ekranından "Tekrar". Kalp harcandıysa true.
+## Yarıda çıkmak kalbi geri vermez; yeniden deneme hakkı yalnız aynı bölüm için geçerli.
+func enter_level(g: int, retry: bool) -> bool:
+	if not HEART_ENTRY or not heart_costs(g):
+		return false
+	if retry and free_retry(g):
+		return false
+	clear_free_retry()
+	use_heart()
+	entry_paid_g = g
+	return true
+
+
+## Bölümü bitiren kalbini geri alır: kalp yalnızca vazgeçilen başarısız denemelerde gider
+var entry_paid_g := -1   # oturumluk: girişte kalp ödenen bölüm
+
+
+func refund_entry(g: int) -> bool:
+	if not HEART_ENTRY or entry_paid_g != g:
+		return false
+	entry_paid_g = -1
+	add_heart(1)
+	return true
 
 
 func add_heart(n: int) -> void:

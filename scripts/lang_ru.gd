@@ -1055,4 +1055,9 @@ const DICT := {
 	"Isı %40'ın üstünde puan x2, %70'in üstünde x3 (ALEV). Isı doluyken toplanan odun taşar, boşa gider.": "Выше 40% жара очки x2, выше 70% x3 (ПЛАМЯ). Дрова при полном жаре переливаются через край и пропадают.",
 	"Alev atılımı yarı ısı harcar, %%%d daha uzun korur": "Огненный рывок тратит половину жара и защищает на %d%% дольше",
 	"Ekrana dokun, hemen tekrar dene": "Коснись экрана, чтобы сразу повторить",
+	"Kıl payı! +ısı": "На волоске! +жар",
+	"Jilet gibi!": "Как бритва!",
+	"ALEV KOŞUSU!": "ОГНЕННЫЙ ЗАБЕГ!",
+	"Tekrar denemek bedava (3 dk)": "Повтор бесплатно (3 мин)",
+	"Bölüme girmek 1 kalp, bitirirsen geri gelir. Sönersen 3 dakika içinde tekrar denemek bedava. Kalpler 20 dakikada bir dolar.": "Вход на уровень стоит 1 сердце, оно вернётся, если пройдёшь уровень. Если погаснешь, повтор в течение 3 минут бесплатный. Сердца восстанавливаются каждые 20 минут.",
 }
