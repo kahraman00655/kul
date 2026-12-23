@@ -23,6 +23,7 @@ const TWIST_BANNERS := {
 const LANE_HIT := 34.0        # 3 çarpma = sönme
 const LANE_MOVE := 2600.0     # şerit değiştirme hızı (px/sn)
 const AbilityBtn := preload("res://scripts/ability_btn.gd")
+const BoostBtn := preload("res://scripts/boost_btn.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
 const BackdropScript := preload("res://scripts/backdrop.gd")
 const PickerScript := preload("res://scripts/picker.gd")
@@ -256,6 +257,26 @@ var dash_t := 0.0
 var dash_cd := 0.0
 const DASH_COST := 5.0
 const DASH_SPEED := 1150.0
+## 1.95 "Isı = güç" denemesi: ısı harcanan bir güçtür. false = eski davranış (5° atılma, tam soğuma)
+const HEAT_POWER := true
+var heat_power := HEAT_POWER    # testler kapatabilsin diye örnek değişkeni
+const POWER_HI := 0.70          # ALEV kademesi: x3 puan, büyük alev, küçük mıknatıs
+const POWER_MID := 0.40         # x2 puan
+const POWER_DECAY := 0.6        # kendiliğinden soğuma bu oranda (ısı artık bir sayaç değil)
+const BOOST_COST := 0.18        # alev atılımı ısının bu oranını harcar
+const BOOST_MIN := 0.25         # ısı bu oranın altındaysa atılım olmaz
+const BOOST_TIME := 1.3
+const BOOST_SPEED := 1.6
+const BOOST_SCORE := 2.0
+const BOOST_IFRAME := 0.35      # atılımın başında katı engellerden de korur
+const OVERFLOW_AT := 0.95       # bu oranın üstünde odun ısı vermez: "Taşan ısı"
+const SMASH_SCORE := 10
+var boost_t := 0.0
+var power_pts := 0.0            # kademe ve atılım çarpanının mesafe puanına eki
+var overflow_n := 0
+var overflow_hints := 0
+var boost_no_t := 0.0
+var power_hint_done := false
 var moth_announced := false
 var gust: GustScript
 var campfires: Array[Node2D] = []
@@ -637,6 +658,7 @@ var pause_btn: Button
 const SUN_CHARGE_NEED := 10.0
 const SUN_BLAST_R := 420.0
 var sun_btn: Control
+var boost_btn: Control
 var sun_charge := 0.0
 var sun_hint_done := false
 var pause_box: ColorRect
@@ -1176,6 +1198,8 @@ func _enter_ready() -> void:
 	menu.show_buttons(true, _first_runs_simple())
 	meters = 0.0
 	bonus = 0
+	power_pts = 0.0
+	boost_t = 0.0
 	combo = 0
 	combo_timer = 0.0
 	gust_timer = 8.0
@@ -1709,6 +1733,9 @@ func _start() -> void:
 	chase.edge_x = -200.0
 	dash_t = 0.0
 	dash_cd = 0.0
+	boost_t = 0.0
+	power_pts = 0.0
+	overflow_n = 0
 	fire.modulate = Color.WHITE
 	_pick_run_goal()
 	biome_rules.reset()
@@ -2786,6 +2813,12 @@ func _place_pause() -> void:
 		if bool(progress.settings["left"]):
 			sx = 30.0
 		sun_btn.position = Vector2(sx, view.y - 190.0)
+	if boost_btn != null:
+		# Alev atılımı güneş düğmesinin karşı köşesinde (sol el modunda yer değiştirirler)
+		var bx := 30.0
+		if bool(progress.settings["left"]):
+			bx = view.x - 30.0 - 104.0
+		boost_btn.position = Vector2(bx, view.y - 190.0)
 
 
 ## Play Store sayfasını aç (puan ve yorum için)
@@ -2870,6 +2903,13 @@ func _build_pause() -> void:
 	sun_btn.hide()
 	sun_btn.used.connect(_sun_blast)
 	ui_layer.add_child(sun_btn)
+	boost_btn = BoostBtn.new()
+	boost_btn.hide()
+	boost_btn.min_frac = BOOST_MIN
+	boost_btn.used.connect(_boost)
+	ui_layer.add_child(boost_btn)
+	if progress != null:
+		_place_pause()
 	pause_box = ColorRect.new()
 	pause_box.color = Color(0.02, 0.015, 0.02, 0.8)
 	pause_box.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -3122,7 +3162,48 @@ func combo_mult() -> int:
 
 
 func _score() -> int:
-	return maxi(0, int(meters - start_m)) + bonus
+	return maxi(0, int(meters - start_m)) + bonus + int(power_pts)
+
+
+## Isı kademesi: 3 = ALEV (%70+), 2 = %40-70, 1 = altı. Isı = güç kapalıysa 0
+func power_tier() -> int:
+	if not heat_power or lane_mode:
+		return 0
+	var f := temp / maxf(temp_max, 1.0)
+	return 3 if f >= POWER_HI else (2 if f >= POWER_MID else 1)
+
+
+## Mesafe puanı çarpanı: kademe x1/x2/x3, atılımda ayrıca x2
+func score_mult() -> float:
+	var t := power_tier()
+	if t == 0:
+		return 1.0
+	return float(t) * (BOOST_SCORE if boost_t > 0.0 else 1.0)
+
+
+## Atılım dünya hızını artırır (sonda yumuşak biter)
+func _boost_k() -> float:
+	if boost_t <= 0.0:
+		return 1.0
+	return lerpf(1.0, BOOST_SPEED, clampf(boost_t / 0.3, 0.0, 1.0))
+
+
+## Isı = güç modunda kendiliğinden soğuma azalır (sınırlı ısı bölümü hariç: orada soğuma bölümün kendisi)
+func _power_decay() -> float:
+	if not heat_power or lane_mode or (level_mode and level_type == "coldrun"):
+		return 1.0
+	return POWER_DECAY
+
+
+func boost_cost() -> float:
+	var c := temp_max * BOOST_COST
+	if CompanionScript.val_if(companion.kind, comp_lv, "dash") > 0.0:
+		c *= 0.5
+	return maxf(0.0, c - (2.0 if skin == 3 else 0.0))
+
+
+func can_boost() -> bool:
+	return heat_power and not lane_mode and boost_t <= 0.0 and dash_cd <= 0.0 and temp > temp_max * BOOST_MIN
 
 
 # ---------------------------------------------------------------- girdi
@@ -3271,7 +3352,7 @@ func _on_release() -> void:
 
 ## Duraklat ve güneş patlaması düğmelerinin üstüne yapılan dokunuş oyunu sıçratmaz
 func _on_hud_button(p: Vector2) -> bool:
-	for b: Control in [pause_btn, sun_btn]:
+	for b: Control in [pause_btn, sun_btn, boost_btn]:
 		if b != null and b.visible and b.get_global_rect().grow(12.0).has_point(p):
 			return true
 	return false
@@ -3343,7 +3424,10 @@ func _autoplay_step() -> void:
 		State.PLAYING:
 			if sun_charge >= SUN_CHARGE_NEED and (hazards.size() > 0 or boss_t > 0.0):
 				_sun_blast()
-			if randf() < 0.01 or (chase_t > 0.0 and fire.position.x < chase.edge_x + 90.0):
+			if heat_power and not lane_mode:
+				if (temp > temp_max * 0.8 and _bot_path_clear()) or (chase_t > 0.0 and fire.position.x < chase.edge_x + 90.0 and can_boost()):
+					_boost()
+			elif randf() < 0.01 or (chase_t > 0.0 and fire.position.x < chase.edge_x + 90.0):
 				_dash()
 			if lane_mode:
 				_lane_bot()
@@ -3481,7 +3565,7 @@ func _process(delta: float) -> void:
 	fg.light_x = fire.position.x
 	var sk := 0.0
 	if state == State.PLAYING and not paused and card_ui == null and spirit == null:
-		sk = maxf(1.0 if dash_t > 0.0 else 0.0, maxf(0.6 if fever_t > 0.0 else 0.0, clampf((speed - 400.0) / 150.0, 0.0, 0.45)))
+		sk = maxf(1.0 if (dash_t > 0.0 or boost_t > 0.0) else 0.0, maxf(0.6 if fever_t > 0.0 else 0.0, clampf((speed - 400.0) / 150.0, 0.0, 0.45)))
 	juice.speed_k = lerpf(juice.speed_k, sk, minf(1.0, delta * 6.0))
 	fg.light_y = fire.position.y
 	fg.heat = fire.heat * fire.shrink if state != State.READY else 0.6
@@ -3491,6 +3575,13 @@ func _process(delta: float) -> void:
 	if sun_btn != null:
 		sun_btn.visible = state == State.PLAYING and pause_btn.visible and not paused and _sun_unlocked()
 		sun_btn.charge = sun_charge / SUN_CHARGE_NEED
+	if boost_btn != null:
+		boost_btn.visible = heat_power and not lane_mode and state == State.PLAYING and pause_btn.visible and not paused
+		boost_btn.heat = temp / maxf(temp_max, 1.0)
+		boost_btn.ready_ok = can_boost()
+		boost_btn.active = clampf(boost_t / BOOST_TIME, 0.0, 1.0)
+	hud.power_tier = power_tier()
+	hud.boost_k = clampf(boost_t / BOOST_TIME, 0.0, 1.0)
 	hud.level = fire.level
 	if level_mode and state == State.PLAYING and level_len > 0.0:
 		hud.prog = (meters - start_m) / level_len
@@ -3562,10 +3653,14 @@ func _update_play(delta: float) -> void:
 	resin_timer = maxf(0.0, resin_timer - delta)
 	_update_new_fuels(delta)
 	dash_t = maxf(0.0, dash_t - delta)
+	boost_t = maxf(0.0, boost_t - delta)
+	boost_no_t = maxf(0.0, boost_no_t - delta)
 	# Güçlendirici ve hareket görselleri
 	fire.shield_t = float(pw_time["shield"])
 	fire.magnet_t = float(pw_time["magnet"])
-	ghosts.feed(delta, dash_t > 0.0 or dive_t > 0.0, fire.position, fire.scale.x, Color(fire.SKINS[skin]["outer"]))
+	fire.tier = power_tier()
+	fire.boost = clampf(boost_t / 0.3, 0.0, 1.0)
+	ghosts.feed(delta, dash_t > 0.0 or dive_t > 0.0 or boost_t > 0.0, fire.position, fire.scale.x, Color(fire.SKINS[skin]["outer"]))
 	perfect.tick(delta)
 	run_seconds += delta
 	dash_cd = maxf(0.0, dash_cd - delta)
@@ -3575,6 +3670,9 @@ func _update_play(delta: float) -> void:
 	gate_iframe = maxf(0.0, gate_iframe - delta)
 	if not dash_announced and level_mode and level_g > 3:
 		dash_announced = true   # hamle ilk bölümlerde öğretildi, her bölüm başında tekrar etmez
+	if heat_power and not lane_mode:
+		dash_announced = true   # eski atılma yazısı yerine alev atılımı ipucu
+		_power_hint()
 	if not dash_announced and meters - start_m > 70.0:
 		dash_announced = true
 		_show_banner(tr("Yeni hamle: sağa hızlı kaydır, atıl!\nIsı harcar, kısa süre buzdan etkilenmezsin"))
@@ -3604,18 +3702,25 @@ func _update_play(delta: float) -> void:
 	if run_intro_t > 0.0:
 		run_intro_t = maxf(0.0, run_intro_t - delta)
 	elif resin_timer <= 0.0:
-		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * biome_rules.decay_mult() * _newbie_mult() * _assist_decay() * _early_mult() * RunCards.mult(cards, "decay") * delta * (1.15 if night_event == "frost" else 1.0)
+		temp -= decay * ProgressScript.wk("decay") * progress.decay_mult() * theme_decay * biome_rules.decay_mult() * _newbie_mult() * _assist_decay() * _early_mult() * RunCards.mult(cards, "decay") * delta * (1.15 if night_event == "frost" else 1.0) * _power_decay()
 
 	_update_fields(delta)
 	_update_obstacles()
 	# Engel bölgeleri
 	in_rain = false
 	var wind_target := Vector2.ZERO
+	var smashed: Array = []
 	for h in hazards:
 		if h.kind == HazardScript.Kind.MOTH:
 			h.target_y = fire.position.y
 		_check_near_miss(h)
 		if not h.contains(fire.position):
+			continue
+		if boost_t > 0.0 and _soft_hazard(h):
+			if not h.get_meta("smashed", false):
+				h.set_meta("smashed", true)
+				h.used = true
+				smashed.append(h)
 			continue
 		if dash_t > 0.0 and (h.kind == HazardScript.Kind.COLD or h.kind == HazardScript.Kind.MOTH or h.kind == HazardScript.Kind.ICICLE):
 			continue
@@ -3714,6 +3819,8 @@ func _update_play(delta: float) -> void:
 				_burst(h.position, Color(0.7, 0.6, 0.5, 0.9), 24, 200.0)
 				sfx.play("hiss", -4.0)
 				_vibrate(60)
+	for h in smashed:
+		_smash_hazard(h)
 	# Rüzgâr aniden değil, birkaç karede bastırır
 	wind_target += _update_gust(delta) + bev_wind
 	wind_now = wind_now.lerp(wind_target, minf(1.0, delta * 5.0))
@@ -3812,7 +3919,7 @@ func _update_play(delta: float) -> void:
 	_update_segment(delta)
 	_update_embers(delta)
 	_odul_update(delta)
-	_scroll(delta, speed * (1.0 + rush))
+	_scroll(delta, speed * (1.0 + rush) * _boost_k())
 	_spawn(delta)
 	_early_wood(delta)
 	_spawn_hazard(delta)
@@ -4018,7 +4125,7 @@ func _update_embers(delta: float) -> void:
 			fire.pulse_ring(Color(1.0, 0.8, 0.4))
 			sfx.play("star", -4.0, 0.0)
 			_popup(op + Vector2(-70, -90), tr("Patlama! +%d") % ORB_EMBERS, Color(1.0, 0.85, 0.45))
-	var reach := HIT_DIST * 0.85 * progress.reach_mult() * (1.8 if (pw_time["magnet"] > 0.0 or fever_t > 0.0) else 1.0)
+	var reach := HIT_DIST * 0.85 * progress.reach_mult() * (1.8 if (pw_time["magnet"] > 0.0 or fever_t > 0.0) else (1.35 if power_tier() == 3 else 1.0))
 	var got := 0
 	for i in range(embers.dots.size() - 1, -1, -1):
 		var p: Vector2 = embers.dots[i][0]
@@ -4059,6 +4166,8 @@ func _update_embers(delta: float) -> void:
 func _scroll(delta: float, spd: float) -> void:
 	if state == State.PLAYING:
 		meters += spd * delta / PX_PER_METER
+		if heat_power:
+			power_pts += spd * delta / PX_PER_METER * (score_mult() - 1.0)
 		# Sonsuz gecede dünyalar sırayla döner
 		if level_mode:
 			backdrop.update_meters(level_w * backdrop.THEME_LENGTH + 150.0)
@@ -4593,7 +4702,7 @@ func _update_memory() -> void:
 		_popup(Vector2(view.x - 330.0, 260.0), tr("Bir anı belirdi!"), Color(1.0, 0.9, 0.6))
 		sfx.play("cold", -8.0, 0.0)
 		return
-	shard.position.x -= speed * get_process_delta_time()
+	shard.position.x -= speed * _boost_k() * get_process_delta_time()
 	if shard.position.distance_to(fire.position) < 60.0:
 		var m: Dictionary = ProgressScript.MEMORIES[shard.memory_index]
 		progress.collect_memory(shard.memory_index)
@@ -4620,6 +4729,9 @@ func _collide() -> void:
 			w.pull_toward(fire.position, 0.08)
 		elif w.has_meta("buddy"):
 			w.pull_toward(fire.position, 0.12)
+		elif d < 130.0 and power_tier() == 3:
+			# ALEV kademesi: küçük mıknatıs
+			w.pull_toward(fire.position, 0.05)
 		if d >= reach:
 			continue
 		if w.fuel == WoodScript.Fuel.FLINT and w.hits == 0:
@@ -4633,6 +4745,9 @@ func _collide() -> void:
 		if oil_t > 0.0 and w.fuel != WoodScript.Fuel.OIL:
 			heat_gain *= OIL_BOOST
 		var pre_temp := temp
+		if heat_power and not lane_mode and heat_gain > 0.0 and temp >= temp_max * OVERFLOW_AT:
+			_overflow(w)
+			heat_gain = 0.0
 		temp = minf(temp_max, temp + heat_gain)
 		combo = combo + 1 if combo_timer > 0.0 else 1
 		if combo >= 3:
@@ -5147,6 +5262,9 @@ func _update_chase(delta: float) -> void:
 
 
 func _dash() -> void:
+	if heat_power and not lane_mode:
+		_boost()
+		return
 	if dash_cd > 0.0 or paused:
 		return
 	dash_cd = 1.0 * RunCards.mult(cards, "dash_cd")
@@ -5165,6 +5283,145 @@ func _dash() -> void:
 	sfx.play("flare", -2.0, 0.1)
 	_vibrate(25)
 	stats["dash"] = int(stats.get("dash", 0)) + 1
+
+
+## Atılımda parçalanan yumuşak engeller: güve, yağmur, soğuk akım, buz sarkıtı, dikenli sarmaşık (taş değil)
+func _soft_hazard(h: Node2D) -> bool:
+	match h.kind:
+		HazardScript.Kind.MOTH, HazardScript.Kind.RAIN, HazardScript.Kind.COLD, HazardScript.Kind.LEDGE:
+			return true
+		HazardScript.Kind.ICICLE:
+			return not h.stone
+	return false
+
+
+func _smash_hazard(h: Node2D) -> void:
+	var zone: bool = h.kind == HazardScript.Kind.RAIN or h.kind == HazardScript.Kind.COLD
+	var p := fire.position if zone else h.position
+	_smash_fx(p, Color(0.8, 0.9, 1.0, 0.95) if h.kind != HazardScript.Kind.MOTH and h.kind != HazardScript.Kind.LEDGE else Color(0.7, 0.55, 0.4, 0.95))
+	if zone:
+		# Bölge engeli: atılım içinden geçerken etkilemez, alev buhar çıkarır
+		return
+	var i := hazards.find(h)
+	if i >= 0:
+		hazards.remove_at(i)
+	h.queue_free()
+
+
+## Alev atılımı: ısının %18'ini harcar, 1,3 sn hızlanır, puan x2, yumuşak engelleri parçalar
+func _boost() -> bool:
+	if paused or state != State.PLAYING:
+		return false
+	if not can_boost():
+		if boost_t <= 0.0 and dash_cd <= 0.0 and boost_no_t <= 0.0:
+			boost_no_t = 1.2
+			_popup(fire.position + Vector2(-70, -120), tr("Isı az!"), Color(0.7, 0.85, 1.0))
+			sfx.play("hiss", -12.0, 0.1)
+		return false
+	var golge := CompanionScript.val_if(companion.kind, comp_lv, "dash")
+	if golge > 0.0:
+		_comp_cue()
+	temp = maxf(1.0, temp - boost_cost())
+	boost_t = BOOST_TIME
+	dash_t = maxf(dash_t, BOOST_IFRAME * (1.0 + maxf(golge, 0.0) / 100.0))
+	dash_cd = (BOOST_TIME + 0.2) * RunCards.mult(cards, "dash_cd")
+	pressing = false
+	vel = Vector2(DASH_SPEED * 0.5, minf(vel.y, 0.0) * 0.3 - 120.0)
+	power_hint_done = true
+	run_intro_t = 0.0
+	fire.do_flare()
+	fire.swell(0.8)
+	fire.pulse_ring(Color(1.0, 0.75, 0.35))
+	_burst(fire.position, Color(1.0, 0.75, 0.35, 1.0), 30, 320.0)
+	zoom_kick = maxf(zoom_kick, 0.03)
+	shake = maxf(shake, 0.25)
+	sfx.play("flare", 0.0, 0.1)
+	_vibrate(35)
+	stats["dash"] = int(stats.get("dash", 0)) + 1
+	stats["boost"] = int(stats.get("boost", 0)) + 1
+	return true
+
+
+## Isı doluyken odun: ısı taşar, yalnız küçük Kor (iki taşmada 1). İlk iki kez atılım ipucu
+func _overflow(w: Node2D) -> void:
+	overflow_n += 1
+	stats["overflow"] = int(stats.get("overflow", 0)) + 1
+	var txt := tr("Taşan ısı")
+	if overflow_n % 2 == 0:
+		progress.kor += 1
+		progress.kor_lifetime += 1
+		txt += "  " + tr("+%d Kor") % 1
+	if overflow_hints < 2:
+		overflow_hints += 1
+		txt += "\n" + tr("Isı doluyken atıl, boşa gitmesin")
+	_popup(w.position + Vector2(-80, -90), txt, Color(1.0, 0.7, 0.45))
+
+
+## Isın dolu ipucu: ilk bölümlerde ilk kez %70'e çıkınca bir kez
+func _power_hint() -> void:
+	if power_hint_done or state != State.PLAYING or run_intro_t > 0.0:
+		return
+	if progress.feat_seen.has("boost_hint"):
+		power_hint_done = true
+		return
+	if level_mode and level_g >= 14:
+		power_hint_done = true
+		return
+	if power_tier() == 3 and meters - start_m > 25.0:
+		power_hint_done = true
+		progress.feat_seen.append("boost_hint")
+		progress.save()
+		_show_banner(tr("Isın dolu! Sağa kaydır ya da düğmeye bas: alev atılımı"), true)
+		if boost_btn != null:
+			boost_btn.hint_t = 4.0
+
+
+## Test oyuncusu: önümüzde atılım boyunca katı engel (kaya geçidi, kapı, fıskiye...) ya da patron yoksa
+func _bot_path_clear() -> bool:
+	if not can_boost() or boss_t > 0.0 or boss_fx.active or run_intro_t > 0.0:
+		return false
+	var fx := fire.position.x
+	var reach := fx + speed * BOOST_SPEED * BOOST_TIME + 260.0
+	for pl: Dictionary in segments.pillars:
+		if not pl["done"] and float(pl["x"]) > fx - 60.0 and float(pl["x"]) < reach:
+			return false
+	for ob in obstacles:
+		if ob.passed or ob.kind == ObstacleScript.Kind.FOG or ob.kind == ObstacleScript.Kind.BAT:
+			continue
+		if ob.screen_space() or (ob.position.x > fx - 120.0 and ob.position.x < reach):
+			return false
+	for f in fields:
+		if f.kind == FieldScript.Kind.VORTEX and f.position.x > fx - 100.0 and f.position.x < reach:
+			return false
+	for h in hazards:
+		if h.kind == HazardScript.Kind.ICICLE and h.stone and h.position.x > fx - 60.0 and h.position.x < reach:
+			return false
+	return true
+
+
+## Seri +1 (atılımla parçalama ya da atılımda geçit)
+func _combo_up() -> void:
+	combo = combo + 1 if combo_timer > 0.0 else 1
+	combo_timer = 2.4 + (0.4 if skin == 4 else 0.0) + RunCards.mult(cards, "combo")
+	best_combo = maxi(best_combo, combo)
+	seg_combo = maxi(seg_combo, combo)
+	if combo >= 3:
+		_bump(combo_label, 1.25)
+	if combo >= 2:
+		sfx.play_combo(combo)
+
+
+## Atılımla yumuşak engel parçalandı: patlama, küçük sabit ödül, seri +1
+func _smash_fx(p: Vector2, col: Color) -> void:
+	bonus += SMASH_SCORE
+	stats["smash"] = int(stats.get("smash", 0)) + 1
+	_combo_up()
+	_burst(p, col, 28, 360.0)
+	_burst(p, Color(1.0, 0.75, 0.35, 1.0), 16, 280.0)
+	_popup(p + Vector2(-50, -80), tr("Parçaladın!"), Color(1.0, 0.85, 0.5))
+	shake = maxf(shake, 0.3)
+	sfx.play("flare", -4.0, 0.15)
+	_vibrate(30)
 
 
 func _start_fever(title := "") -> void:
@@ -5236,7 +5493,7 @@ func _update_powerups(delta: float) -> void:
 	var reach := 58.0 * progress.reach_mult()
 	for i in range(powerups.size() - 1, -1, -1):
 		var pu := powerups[i]
-		pu.position.x -= speed * delta
+		pu.position.x -= speed * _boost_k() * delta
 		if pu.position.distance_to(fire.position) < reach:
 			stats["powers"] = int(stats["powers"]) + 1
 			crashlog.note("güç " + pu.label())
@@ -5268,7 +5525,7 @@ func _update_powerups(delta: float) -> void:
 ## Alevin durum animasyonları: dalış duruşu, hız izi, kenar uyarısı (fire.gd yumuşakça geçirir)
 func _update_fire_pose() -> void:
 	fire.dive = dive_t > 0.0
-	fire.motion = Vector2(speed * (1.0 + rush) + vel.x, vel.y)
+	fire.motion = Vector2(speed * (1.0 + rush) * _boost_k() + vel.x, vel.y)
 	var top := 170.0
 	var floor_y := ground_y - 30.0
 	fire.edge_top_dy = top - 40.0 - fire.position.y
@@ -5848,6 +6105,9 @@ func _check_segment_hits() -> void:
 				seg_good += 1
 				_obj_clean_pass()
 				seg_chain += 1
+				if boost_t > 0.0:
+					_combo_up()
+					_popup(Vector2(px - 40.0, float(p["gap_y"]) - 90.0), tr("Atılımla geçtin!"), Color(1.0, 0.85, 0.5))
 				temp = minf(temp + GATE_HEAT, temp_max)
 				bonus += GATE_SCORE * mini(seg_chain, 5) * combo_mult()
 				sfx.play("chime", -9.0, 0.0)
@@ -6942,7 +7202,10 @@ func _update_obstacles() -> void:
 				sfx.play("rumble", -10.0, 0.15)
 			ob.set_meta("nx", nx)
 		elif ob.kind == ObstacleScript.Kind.FOG:
-			var depth: float = 0.0 if dash_t > 0.0 else ob.fog_depth(fp)
+			var depth: float = 0.0 if (dash_t > 0.0 or boost_t > 0.0) else ob.fog_depth(fp)
+			if boost_t > 0.0 and not ob.get_meta("smashed", false) and ob.fog_depth(fp) > 0.0:
+				ob.set_meta("smashed", true)
+				_smash_fx(fp, Color(0.7, 1.0, 0.45, 0.9))
 			ob.inside_k = lerpf(ob.inside_k, depth, minf(1.0, dt * 6.0))
 			if depth > 0.0 and state == State.PLAYING:
 				var loss := FOG_DRAIN * depth * _cold_mult() * dt
@@ -6984,6 +7247,8 @@ func _update_obstacles() -> void:
 				seg_good += 1
 				_obj_clean_pass()
 				seg_chain += 1
+				if boost_t > 0.0 and not ob.get_meta("smashed", false):
+					_combo_up()
 				bonus += GATE_SCORE * mini(seg_chain, 5) * combo_mult()
 				if ob.near and not ob.used:
 					# Dönen kanatların arasından süzüldü: kıl payı
@@ -6998,6 +7263,12 @@ func _update_obstacles() -> void:
 		if ob.kind >= ObstacleScript.Kind.AVALANCHE and ob.get_meta("hurt", false):
 			continue
 		if dash_t > 0.0:
+			continue
+		if boost_t > 0.0 and ob.kind == ObstacleScript.Kind.BAT:
+			# Yarasa yumuşak engeldir: atılım içinden geçer
+			if not ob.get_meta("smashed", false):
+				ob.set_meta("smashed", true)
+				_smash_fx(fp, Color(0.6, 0.5, 0.7, 0.95))
 			continue
 		ob.used = true
 		seg_chain = 0

@@ -12,6 +12,10 @@ var level: int = 0
 var prog: float = -1.0          # bölüm ilerlemesi 0..1 (-1: gizli)
 var marks: Array = []           # güneş parçası noktaları: [oran, alındı mı]
 var bottom_inset: float = 0.0
+## Isı = güç: kademe (0 = kapalı, 1/2/3 = puan çarpanı) ve atılım parıltısı
+var power_tier: int = 0
+var boost_k: float = 0.0
+const POWER_TICKS := [0.40, 0.70]
 ## Patron çubuğu: kalan süre patronun canı gibi azalır (-1: gizli)
 var boss_frac: float = -1.0
 var boss_name := ""
@@ -64,6 +68,8 @@ func _draw() -> void:
 		hot_b = Color(0.45, 0.75, 1.0)
 	# 4 enerji kademesi: 3 güçlü, 2 normal, 1 zayıf, 0 kritik
 	var stage := 3 if f >= 0.75 else (2 if f >= 0.45 else (1 if f >= 0.25 else 0))
+	if power_tier > 0:
+		stage = 3 if f >= POWER_TICKS[1] else (2 if f >= POWER_TICKS[0] else (1 if f >= 0.25 else 0))
 	if stage == 3 and playing:
 		# Güçlü alev: çubuğun etrafında sıcak, nefes alan ışık
 		var gl := 0.5 + 0.5 * sin(_t * 3.0)
@@ -85,9 +91,17 @@ func _draw() -> void:
 		if sx > inner.position.x + 6.0 and sx < inner.position.x + fw - 10.0:
 			draw_line(Vector2(sx, inner.position.y + 3), Vector2(sx - 14.0, inner.end.y - 3), Color(1, 1, 1, 0.28), 6.0, true)
 	# Çeyrek çentikleri
-	for q: float in [0.5, 0.75]:
-		var qx := inner.position.x + inner.size.x * q
-		draw_line(Vector2(qx, inner.position.y + 6), Vector2(qx, inner.end.y - 6), Color(0, 0, 0, 0.25), 2.0)
+	if power_tier > 0:
+		# Kademe çentikleri: %40 (x2) ve %70 (x3), çubuğun üstünden ve altından taşan belirgin işaret
+		for q: float in POWER_TICKS:
+			var qx := inner.position.x + inner.size.x * q
+			var on := f >= q
+			draw_line(Vector2(qx, r.position.y - 4), Vector2(qx, r.end.y + 4), Color(0, 0, 0, 0.55), 4.0)
+			draw_line(Vector2(qx, r.position.y - 3), Vector2(qx, r.end.y + 3), Color(1.0, 0.95, 0.8, 0.95) if on else Color(1, 1, 1, 0.45), 2.0)
+	else:
+		for q: float in [0.5, 0.75]:
+			var qx := inner.position.x + inner.size.x * q
+			draw_line(Vector2(qx, inner.position.y + 6), Vector2(qx, inner.end.y - 6), Color(0, 0, 0, 0.25), 2.0)
 	var frame := Color(1.0, 0.78, 0.5, 0.45)
 	if cold and playing:
 		frame = Color(0.55, 0.8, 1.0, 0.5 + 0.5 * pulse)
@@ -110,9 +124,13 @@ func _draw() -> void:
 		lbl = tr("Soğuyorsun! Yakıt topla")
 	elif playing:
 		lbl = [tr("Soğuyorsun! Yakıt topla"), tr("ZAYIF ALEV"), tr("NORMAL ALEV"), tr("GÜÇLÜ ALEV")][stage]
+		if power_tier > 0 and stage == 3:
+			lbl = tr("ALEV")
 	var la := (0.6 + 0.4 * pulse) if cold_warn else 0.92
 	_text(Vector2(r.position.x + 22, r.position.y + 26), lbl, 17, Color(0.8, 0.93, 1.0, la) if cold_warn else Color(1, 0.97, 0.92, la), HORIZONTAL_ALIGNMENT_LEFT, -1)
 	_text(Vector2(r.position.x, r.position.y + 27), "%d°" % int(ceilf(temp)), 21, Color(1, 1, 1, 0.97), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 16)
+	if power_tier > 0 and playing:
+		_draw_tier_chip(r)
 	# Ateş seviyesi rozeti: sağda, küçük alev simgesiyle
 	if level > 0:
 		var txt := tr("ATEŞ SV. %d") % level
@@ -211,6 +229,23 @@ func _text(pos: Vector2, txt: String, fs: int, c: Color, align: HorizontalAlignm
 
 
 ## Patron çubuğu: ekranın altında, patronun adı ve kalan "canı" (süre)
+## Puan çarpanı rozeti: çubuğun altında solda "x1 / x2 / x3" (atılımda "x6")
+func _draw_tier_chip(r: Rect2) -> void:
+	var m := power_tier * (2 if boost_k > 0.0 else 1)
+	var txt := "x%d" % m
+	var hot := power_tier >= 3 or boost_k > 0.0
+	var col := Color(1.0, 0.9, 0.55) if hot else (Color(1.0, 0.72, 0.4) if power_tier == 2 else Color(0.8, 0.8, 0.85))
+	var tw := _font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+	# Çubuğun içinde, derecenin solunda: duraklat düğmesi ve rozetlerle çakışmaz
+	var pr := Rect2(r.end.x - 78.0 - (tw + 22.0), r.position.y + 5.0, tw + 22.0, r.size.y - 10.0)
+	if hot:
+		var gl := 0.5 + 0.5 * sin(_t * 6.0)
+		_box(pr.grow(3.0 + 2.0 * gl), Color(1.0, 0.65, 0.25, 0.15 + 0.12 * gl + 0.25 * boost_k), 18)
+	_box(pr, Color(0.22, 0.08, 0.04, 0.85) if power_tier > 1 else Color(0.1, 0.08, 0.1, 0.75), 16)
+	_frame(pr, Color(col, 0.7), 16, 1.5)
+	_text(pr.position + Vector2(11, 21), txt, 19, col, HORIZONTAL_ALIGNMENT_LEFT, -1)
+
+
 func _draw_boss_bar() -> void:
 	# Altta, ortada: üstteki puan ve duraklat düğmesiyle çakışmaz, sağdaki güneş düğmesine değmez
 	var y := size.y - 66.0 - bottom_inset

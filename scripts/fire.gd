@@ -51,6 +51,10 @@ var _jitter: float = 0.0
 var dive := false            # dalış: aşağı uzayan, öne eğik poz ve uzun iz
 var motion := Vector2.ZERO   # dünyaya göre hız (px/sn): iz uzunluğu ve yükseliş esnemesi
 var power_t := 0.0           # Güneş Patlaması büyük biçimi kalan süre
+var tier := 0               # Isı = güç kademesi (3 = ALEV: daha büyük alev)
+var boost := 0.0            # alev atılımı 0..1: alev öne uzar, iz uzar
+var _w_tier := 0.0
+var _w_boost := 0.0
 var edge_top := 0.0          # tavana yakınlık 0..1 (uyarı parıltısı)
 var edge_bot := 0.0          # zemine yakınlık 0..1
 var edge_top_dy := 0.0       # tavanın alevden dikey uzaklığı (yerel)
@@ -178,6 +182,8 @@ func _level_boost() -> float:
 
 
 func reset() -> void:
+	tier = 0
+	boost = 0.0
 	for tw in _tweens:
 		if tw.is_valid():
 			tw.kill()
@@ -407,6 +413,8 @@ func _update_states(delta: float) -> void:
 	var rise := clampf((-motion.y - 380.0) / 420.0, 0.0, 1.0) if not dead else 0.0
 	_w_rise = lerpf(_w_rise, rise, k)
 	_w_power = lerpf(_w_power, 1.0 if power_t > 0.0 else 0.0, minf(1.0, delta * 7.0))
+	_w_tier = lerpf(_w_tier, 1.0 if tier >= 3 and not dead else 0.0, minf(1.0, delta * 4.0))
+	_w_boost = lerpf(_w_boost, boost if not dead else 0.0, minf(1.0, delta * 12.0))
 	_w_edge_t = lerpf(_w_edge_t, 0.0 if dead else edge_top, k)
 	_w_edge_b = lerpf(_w_edge_b, 0.0 if dead else edge_bot, k)
 	for f in _fx:
@@ -422,7 +430,7 @@ func _size() -> float:
 	# Sıcaklık düştükçe belirgin küçülür (eğri: yüksek sıcaklıkta yavaş, düşükte hızlı)
 	var h := clampf(heat, 0.0, 1.0)
 	var base := lerpf(0.28, 1.2, 1.0 - (1.0 - h) * (1.0 - h) * 0.35 - (1.0 - h) * 0.65)
-	return base * _level_boost() * (1.0 - _gutter * 0.35) * (1.0 + flare * 0.35) * (1.0 + _jitter) * (1.0 - _chill * 0.3) * (1.0 + _swell * 0.55) * (1.0 + _w_power * 0.3) * shrink
+	return base * _level_boost() * (1.0 - _gutter * 0.35) * (1.0 + flare * 0.35) * (1.0 + _jitter) * (1.0 - _chill * 0.3) * (1.0 + _swell * 0.55) * (1.0 + _w_power * 0.3) * (1.0 + _w_tier * 0.12 + _w_boost * 0.1) * shrink
 
 
 func _draw() -> void:
@@ -622,7 +630,10 @@ func _draw_streak(s: float) -> void:
 		return
 	var v := motion
 	var sp := v.length()
-	var ln := clampf((sp - 420.0) * 0.11, 0.0, 70.0) + _w_dive * 90.0 + _w_power * 30.0
+	var ln := clampf((sp - 420.0) * 0.11, 0.0, 70.0) + _w_dive * 90.0 + _w_power * 30.0 + _w_boost * 120.0
+	if _w_boost > 0.05 and sp < 400.0:
+		v = Vector2(1.0, 0.0) * 400.0   # atılımda iz her zaman geriye uzar
+		sp = 400.0
 	if ln < 4.0 or sp < 1.0:
 		return
 	var back := -v / sp
@@ -630,7 +641,7 @@ func _draw_streak(s: float) -> void:
 	var w := 15.0 * s
 	var c := Vector2(0, -6.0 * s)
 	var col: Color = SKINS[skin]["outer"]
-	var a := clampf(ln / 60.0, 0.0, 1.0) * 0.32 * heat
+	var a := clampf(ln / 60.0, 0.0, 1.0) * (0.32 + 0.3 * _w_boost) * heat
 	# Dışbükey dörtgen (öz-kesişmez)
 	var pts := PackedVector2Array([c + side * w, c + back * ln * 0.35 + side * w * 0.6, c + back * ln, c + back * ln * 0.35 - side * w * 0.6, c - side * w])
 	draw_colored_polygon(pts, Color(col, a))

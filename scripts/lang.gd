@@ -1044,6 +1044,18 @@ const EN := {
 	"Öğreticiyi tekrar göster": "Show tutorial again",
 	"Ateş ruhları": "Fire spirits",
 	"İlk 10 saniyede sönmek kalp almaz.": "Going out in the first 10 seconds costs no heart.",
+	"Isı az!": "Not enough heat!",
+	"Parçaladın!": "Smashed!",
+	"Atılımla geçtin!": "Boosted through!",
+	"Taşan ısı": "Heat overflow",
+	"Isı doluyken atıl, boşa gitmesin": "Boost when full, don't waste it",
+	"Isın dolu! Sağa kaydır ya da düğmeye bas: alev atılımı": "Heat is full! Swipe right or tap the button: flame boost",
+	"ALEV": "BLAZE",
+	"Alev atılımı": "Flame boost",
+	"Sağa kaydır ya da alttaki alev düğmesine bas: ısının %18'ini harcar, 1,3 sn hızlanırsın, puan x2. Güve, yağmur, sis, buz ve dikenleri parçalarsın. Isı %25'in altındaysa olmaz.": "Swipe right or press the flame button at the bottom: spends 18% of your heat, you speed up for 1.3 s and score x2. You smash moths, rain, fog, ice and thorns. Not possible below 25% heat.",
+	"Isı = güç": "Heat = power",
+	"Isı %40'ın üstünde puan x2, %70'in üstünde x3 (ALEV). Isı doluyken toplanan odun taşar, boşa gider.": "Above 40% heat score x2, above 70% x3 (BLAZE). Wood picked up at full heat overflows and is wasted.",
+	"Alev atılımı yarı ısı harcar, %%%d daha uzun korur": "Flame boost costs half the heat and protects %d%% longer",
 }
 
 

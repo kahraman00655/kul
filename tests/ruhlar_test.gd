@@ -233,7 +233,8 @@ func _game_checks() -> void:
 	_near(m._ice_mult(), 0.65, "Buzkıran sv1 buz çarpanı")
 	_use(5, 3)
 	_near(m._ice_mult(), 0.45, "Buzkıran sv3 buz çarpanı")
-	# --- Gölge: atılma ısı harcamaz, koruma 0,3 → 0,4 sn
+	# --- Gölge: atılma ısı harcamaz, koruma 0,3 → 0,4 sn (eski atılma: Isı = güç kapalı)
+	m.heat_power = false
 	_use(0, 1)
 	m.temp = 50.0
 	m.dash_cd = 0.0
@@ -247,6 +248,17 @@ func _game_checks() -> void:
 	_near(m.temp, 50.0, "Gölge atılması ısı harcadı")
 	_near(m.dash_t, 0.399, "Gölge atılma süresi")
 	m.dash_t = 0.0
+	# Isı = güç açık: Gölge alev atılımının bedelini yarıya indirir
+	m.heat_power = true
+	_use(0, 1)
+	m.boost_t = 0.0
+	m.dash_cd = 0.0
+	m.temp = m.temp_max * 0.9
+	var full_cost: float = m.boost_cost()
+	_use(6, 1)
+	_near(m.boost_cost(), full_cost * 0.5, "Gölge alev atılımı yarı bedel")
+	m.dash_t = 0.0
+	m.boost_t = 0.0
 	# --- İlk Alev: bölüm başında bir kalkan; ilk darbeyi emer, ikinciyi değil
 	_use(7, 1)
 	m.shield_hits = 0

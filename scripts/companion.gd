@@ -214,6 +214,8 @@ static func desc(i: int, lv: int) -> String:
 		"ice":
 			return T.call("Soğuk ve buz hasarını %%%d azaltır") % int(v)
 		"dash":
+			if _heat_power():
+				return T.call("Alev atılımı yarı ısı harcar, %%%d daha uzun korur") % int(v)
 			return T.call("Atılma ısı harcamaz, %%%d daha uzun korur") % int(v)
 		"shield":
 			if v <= 0.0:
@@ -428,3 +430,9 @@ static func draw_spirit(ci: CanvasItem, at: Vector2, s: float, i: int, t: float,
 		for k in 3:
 			var p2 := at + Vector2((k - 1) * 9.0 * s, -30.0 * s - absf(k - 1) * -4.0 * s + sin(t * 4.0 + k) * 2.0 * s)
 			ci.draw_circle(p2, 2.5 * s, Color(1.0, 0.95, 0.7, 0.9))
+
+
+## 1.95 Isı = güç denemesi açık mı (main.gd'yi önceden yüklemeden okunur: döngüsel yükleme olmasın)
+static func _heat_power() -> bool:
+	var ms := load("res://scripts/main.gd") as GDScript
+	return ms != null and bool(ms.get_script_constant_map().get("HEAT_POWER", false))

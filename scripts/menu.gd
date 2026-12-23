@@ -1213,6 +1213,12 @@ func _build_help() -> void:
 		[tr("Güneş Ocağı"), tr("1800 m'den sonra son dünya: en zor kısım. 2400 m'ye ulaşırsan hikâyenin sonunu görürsün.")],
 		[tr("Karanlık"), tr("İlerledikçe çevren kararır. Karanlıkta görüş yükseltmesi bunu azaltır.")],
 	]
+	# 1.95 Isı = güç: atılma satırı alev atılımı olur, kademe satırı eklenir
+	var sc: Node = get_tree().current_scene if is_inside_tree() else null
+	if sc != null and bool(sc.get("heat_power")):
+		lines[2] = [tr("Alev atılımı"), tr("Sağa kaydır ya da alttaki alev düğmesine bas: ısının %18'ini harcar, 1,3 sn hızlanırsın, puan x2. Güve, yağmur, sis, buz ve dikenleri parçalarsın. Isı %25'in altındaysa olmaz.")]
+		lines.insert(3, [tr("Isı = güç"), tr("Isı %40'ın üstünde puan x2, %70'in üstünde x3 (ALEV). Isı doluyken toplanan odun taşar, boşa gider.")])
+
 	for pair: Array in lines:
 		var row := _row()
 		var v := VBoxContainer.new()
