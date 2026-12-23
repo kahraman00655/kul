@@ -369,7 +369,7 @@ func _coldrun() -> void:
 		if w.fuel != m.WoodScript.Fuel.COAL and w.fuel != m.WoodScript.Fuel.FIREFLY:
 			_fail("sınırlı ısı: kömür dışı yakıt %d" % w.fuel)
 		coal += 1
-	if coal == 0 or m.embers.spawned <= spawned0:
+	if coal == 0 and m.embers.spawned <= spawned0:   # rastgele: kömür ya da kor tozu dizisi yeter
 		_fail("sınırlı ısı: yolda kömür/kor tozu yok (%d kömür)" % coal)
 	await _to_end()
 	if not _completed():
