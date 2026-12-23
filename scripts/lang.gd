@@ -1042,6 +1042,8 @@ const EN := {
 	"Dokunma hassasiyeti": "Tap sensitivity",
 	"Normal": "Normal",
 	"Öğreticiyi tekrar göster": "Show tutorial again",
+	"Ateş ruhları": "Fire spirits",
+	"İlk 10 saniyede sönmek kalp almaz.": "Going out in the first 10 seconds costs no heart.",
 }
 
 

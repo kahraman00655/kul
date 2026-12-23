@@ -5,7 +5,7 @@ extends SceneTree
 ##  - bölümün yarısında kayıt alınır; sonra sönünce kalp gitmez, sonuç düğmesi yarıdan sürdürür (bir kez)
 ## Çalıştırma: godot --headless --fixed-fps 60 -s res://tests/uzun_test.gd  → "UZUN PASS" / "UZUN FAIL"
 
-const G := 9   # 2-3: kalp harcanan, sürprizli (altın odun) sıradan bir bölüm
+const G := 16   # 3-3: kalp harcanan (ilk iki dünya bedava), sürprizli (arka rüzgâr) bir bölüm
 
 var m
 var phase := 0

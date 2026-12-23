@@ -1040,4 +1040,6 @@ const DICT := {
 	"Dokunma hassasiyeti": "Чувствительность касания",
 	"Normal": "Обычная",
 	"Öğreticiyi tekrar göster": "Показать обучение снова",
+	"Ateş ruhları": "Духи огня",
+	"İlk 10 saniyede sönmek kalp almaz.": "Погаснуть в первые 10 секунд — сердце не тратится.",
 }

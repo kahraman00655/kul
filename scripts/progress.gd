@@ -223,8 +223,20 @@ var trail := 0             # seçili alev izi
 var trails_owned: Array = [0]
 ## Kalpler: macerada sönünce 1 gider, zamanla dolar (ilk dünya ücretsiz)
 const HEART_MAX := 5
-const HEART_SEC := 1500        # 25 dakikada 1 kalp
-const HEART_FREE_LEVELS := 7   # ilk dünya (1-1..1-7) kalp harcamaz
+const HEART_SEC := 1200        # 20 dakikada 1 kalp
+const HEART_FREE_LEVELS := 14  # ilk iki dünya (1-1..2-7) kalp harcamaz
+const HEART_GRACE_SEC := 10.0  # bölümün ilk 10 saniyesinde sönmek kalp almaz
+
+## Aşamalı açılım: ana ekrandaki her sistem bu kadar bölüm bitirilince görünür (yeni oyuncu boğulmasın).
+## Burada olmayan kimlikler (Bölümler, OYNA, ayarlar, dil) hep açıktır.
+const UNLOCK_AT := {
+	"upgrades": 2,
+	"tasks": 4,
+	"spirits": 7, "streak": 7, "shop": 7, "rate": 7,
+	"village": 10, "pass": 10, "collection": 10,
+	"free": 14, "daily": 14, "endless": 14, "worlds": 14, "chest": 14, "friend": 14,
+}
+var feat_seen: Array = []     # "YENİ!" rozeti bir kez açılınca söner
 var hearts := HEART_MAX
 var hearts_t := 0              # son dolum zamanı (unix sn)
 var streak_day := 0        # serinin kaçıncı günü alındı (1..7)
@@ -317,6 +329,7 @@ func load_data() -> void:
 	if not trails_owned.has(trail):
 		trail = 0
 	hearts = clampi(int(cfg.get_value("hearts", "n", HEART_MAX)), 0, HEART_MAX)
+	feat_seen = (cfg.get_value("stats", "feat_seen", []) as Array).duplicate()
 	hearts_t = int(cfg.get_value("hearts", "t", 0))
 	streak_day = int(cfg.get_value("streak", "day", 0))
 	streak_last = str(cfg.get_value("streak", "last", ""))
@@ -383,6 +396,11 @@ func load_data() -> void:
 			if not t.has("id") and not bool(t.get("done", false)):
 				t["progress"] = 0
 	save_ver = maxi(save_ver, SAVE_VER)
+	# Aşamalı açılımdan önceki kayıt: zaten açık olan sistemler için "YENİ!" rozeti çıkmaz
+	if not cfg.has_section_key("stats", "feat_seen"):
+		for id: String in UNLOCK_AT.keys():
+			if feature_open(id) and not feat_seen.has(id):
+				feat_seen.append(id)
 	if not skins_owned.has(skin):
 		skin = 0
 	_refresh_challenges()
@@ -419,6 +437,7 @@ func save() -> void:
 	cfg.set_value("look", "trail", trail)
 	cfg.set_value("look", "trails", trails_owned)
 	cfg.set_value("hearts", "n", hearts)
+	cfg.set_value("stats", "feat_seen", feat_seen)
 	cfg.set_value("hearts", "t", hearts_t)
 	cfg.set_value("streak", "day", streak_day)
 	cfg.set_value("streak", "last", streak_last)
@@ -782,7 +801,9 @@ func finish_run(score: int, stats: Dictionary) -> PackedStringArray:
 		if int(st["progress"]) >= int(def[p[2]]):
 			st["done"] = true
 			earned += int(p[3])
-			lines.append(tr("%s görev tamam! +%d Kor") % [p[4], p[3]])
+			# Görevler henüz açılmadıysa ödül sessizce gelir (görünmeyen sistemden yazı çıkmasın)
+			if feature_open("tasks"):
+				lines.append(tr("%s görev tamam! +%d Kor") % [p[4], p[3]])
 	# yaşam boyu sayaçlar, skor tablosu, başarımlar
 	for pair: Array in [["clears", "lv_clear"], ["perfect", "perfect_segs"], ["nohit", "lv_nohit"], ["boss", "boss_win"], ["embers", "lv_embers"], ["risky", "lv_risky"], ["special", "lv_special"]]:
 		lv_life[pair[0]] = int(lv_life[pair[0]]) + int(stats.get(pair[1], 0))
@@ -1370,7 +1391,7 @@ func add_gift() -> String:
 
 ## Rekor kırınca bir kez puan iste; "sonra" denirse 8 tur sonra bir kez daha
 func should_ask_rate(new_best: bool) -> bool:
-	if not new_best or int(life["runs"]) < 5:
+	if not new_best or not feature_open("rate") or int(life["runs"]) < 5:
 		return false
 	if rate_state == 0:
 		return true
@@ -1477,6 +1498,32 @@ func finish_level(g: int, mask: int) -> Array:
 	kor_lifetime += gain
 	save()
 	return [new_stars, gain, first]
+
+
+## Bitirilen bölüm sayısı (aşamalı açılım bununla ölçülür)
+func cleared_count() -> int:
+	var n := 0
+	for m in level_stars:
+		if int(m) > 0:
+			n += 1
+	return n
+
+
+func feature_open(id: String) -> bool:
+	return cleared_count() >= int(UNLOCK_AT.get(id, 0))
+
+
+## Açıldı ama oyuncu henüz bir kez açmadı: düğmede "YENİ!" rozeti
+func feature_new(id: String) -> bool:
+	if not UNLOCK_AT.has(id) or feat_seen.has(id) or not feature_open(id):
+		return false
+	return id != "endless" or finale_done
+
+
+func mark_seen(id: String) -> void:
+	if UNLOCK_AT.has(id) and feature_open(id) and not feat_seen.has(id):
+		feat_seen.append(id)
+		save()
 
 
 static func heart_costs(g: int) -> bool:

@@ -1040,4 +1040,6 @@ const DICT := {
 	"Dokunma hassasiyeti": "Tippempfindlichkeit",
 	"Normal": "Normal",
 	"Öğreticiyi tekrar göster": "Anleitung erneut zeigen",
+	"Ateş ruhları": "Feuergeister",
+	"İlk 10 saniyede sönmek kalp almaz.": "Erlöschen in den ersten 10 Sekunden kostet kein Herz.",
 }

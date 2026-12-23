@@ -1040,4 +1040,6 @@ const DICT := {
 	"Dokunma hassasiyeti": "Sensitivitas sentuhan",
 	"Normal": "Normal",
 	"Öğreticiyi tekrar göster": "Tampilkan tutorial lagi",
+	"Ateş ruhları": "Roh api",
+	"İlk 10 saniyede sönmek kalp almaz.": "Padam dalam 10 detik pertama tidak memakai hati.",
 }

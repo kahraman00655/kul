@@ -39,12 +39,22 @@ var ghost  # ghost.gd örneği (rekor yolu)
 var _friend_msg := ""
 var village := VillageScript.new()  # Kül Köyü (kendi kayıt dosyası)
 
-var _buttons: GridContainer
+var _buttons: Control
 var _worlds_btn: Button
 var _lang_btn: Button
 var _play_btn: Button
 var _upg_btn: Button
 var _more_btn: Button
+var _col_btn: Button
+var _task_btn: Button
+var _shop_btn: Button
+var _view := Vector2(720, 1280)
+## "Daha fazla" panelinin içindeki sistemler: biri yeniyse Daha fazla düğmesinde rozet
+const MORE_FEATS := ["village", "pass", "streak", "daily", "free", "endless", "worlds", "friend"]
+## Panel açılınca rozeti sönen sistemler
+const PANEL_FEATS := {"upgrades": ["upgrades"], "tasks": ["tasks"], "shop": ["shop"], "spirits": ["spirits"],
+	"collection": ["collection", "spirits"], "village": ["village"], "pass": ["pass"], "streak": ["streak"],
+	"worlds": ["worlds"], "friend": ["friend"]}
 var _picker: PickerScript = null  # Koleksiyon panelindeki alev seçici
 var _overlay: ColorRect
 var _box: VBoxContainer
@@ -59,21 +69,22 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = _make_theme()
 
-	_buttons = GridContainer.new()
-	_buttons.columns = 3
+	# Düğmeler elle dizilir (_layout_buttons): kilitli olanlar gizlenir, satırlar ortalanır, boşluk kalmaz
+	_buttons = Control.new()
 	_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_buttons.add_theme_constant_override("h_separation", 20)
-	_buttons.add_theme_constant_override("v_separation", 16)
 	add_child(_buttons)
-	# Ana ekran: büyük OYNA, altında 6 düğme. İkincil menüler "Daha fazla" panelinde.
+	# Ana ekran: büyük OYNA, altında en çok 6 düğme. İkincil menüler "Daha fazla" panelinde.
 	_worlds_btn = _btn(tr("Bölümler"), func() -> void: open_panel("levels"), Vector2(200, 72))
 	_worlds_btn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45))
 	_buttons.add_child(_worlds_btn)
 	_upg_btn = _btn(tr("Geliştir"), func() -> void: open_panel("upgrades"), Vector2(200, 72))
 	_buttons.add_child(_upg_btn)
-	_buttons.add_child(_btn(tr("Koleksiyon"), func() -> void: open_panel("collection"), Vector2(200, 72)))
-	_buttons.add_child(_btn(tr("Görevler"), func() -> void: open_panel("tasks"), Vector2(200, 72)))
-	_buttons.add_child(_btn(tr("Mağaza"), func() -> void: open_panel("shop"), Vector2(200, 72)))
+	_col_btn = _btn(tr("Koleksiyon"), func() -> void: open_panel("collection" if progress.feature_open("collection") else "spirits"), Vector2(200, 72))
+	_buttons.add_child(_col_btn)
+	_task_btn = _btn(tr("Görevler"), func() -> void: open_panel("tasks"), Vector2(200, 72))
+	_buttons.add_child(_task_btn)
+	_shop_btn = _btn(tr("Mağaza"), func() -> void: open_panel("shop"), Vector2(200, 72))
+	_buttons.add_child(_shop_btn)
 	_more_btn = _btn(tr("Daha fazla"), func() -> void: open_panel("more"), Vector2(200, 72))
 	_buttons.add_child(_more_btn)
 	for b: Button in [_upg_btn, _more_btn]:
@@ -83,6 +94,7 @@ func _ready() -> void:
 		b.add_child(dot)
 	for b in _buttons.get_children():
 		(b as Button).add_theme_font_size_override("font_size", 24)
+		_badge(b as Button, false)
 	_play_btn = _btn(tr("OYNA"), func() -> void: play_pressed.emit(), Vector2(640, 112))
 	_play_btn.add_theme_font_size_override("font_size", 48)
 	_play_btn.add_theme_color_override("font_color", Color(1.0, 0.96, 0.88))
@@ -133,8 +145,10 @@ func layout(view: Vector2, top_inset: float) -> void:
 	_overlay.position = Vector2.ZERO
 	_overlay.size = view
 	(_overlay.get_child(0) as MarginContainer).add_theme_constant_override("margin_top", int(90 + top_inset))
+	_view = view
 	_buttons.size = Vector2(640, 160)
 	_buttons.position = Vector2((view.x - 640.0) * 0.5, view.y - 196.0)
+	_layout_buttons()
 	_play_btn.size = Vector2(640, 112)
 	_play_btn.position = Vector2((view.x - 640.0) * 0.5, view.y - 330.0)
 	_play_btn.pivot_offset = _play_btn.size * 0.5
@@ -151,12 +165,102 @@ func show_buttons(on: bool, simple := false) -> void:
 	update_dots()
 
 
-## Alınacak bir şey varsa düğmenin köşesinde kırmızı nokta
+## Aşamalı açılım: kilitli sistemlerin düğmesi hiç görünmez; görünenler 3'lü satırlara ortalanır
+func _layout_buttons() -> void:
+	if _buttons == null:
+		return
+	if progress != null:
+		_upg_btn.visible = progress.feature_open("upgrades")
+		_task_btn.visible = progress.feature_open("tasks")
+		_shop_btn.visible = progress.feature_open("shop")
+		_col_btn.visible = progress.feature_open("spirits") or progress.feature_open("collection")
+		_col_btn.text = tr("Koleksiyon") if progress.feature_open("collection") else tr("Ateş ruhları")
+	var vis: Array = []
+	for b in _buttons.get_children():
+		if (b as Control).visible:
+			vis.append(b)
+	var bw := 200.0
+	var bh := 72.0
+	var gap := Vector2(20.0, 16.0)
+	var rows := ceili(vis.size() / 3.0)
+	for i in vis.size():
+		var r := i / 3
+		var in_row := mini(3, vis.size() - r * 3)
+		var row_w := in_row * bw + (in_row - 1) * gap.x
+		var c: Control = vis[i]
+		c.size = Vector2(bw, bh)
+		c.position = Vector2((640.0 - row_w) * 0.5 + (i % 3) * (bw + gap.x), r * (bh + gap.y))
+	_buttons.size = Vector2(640, maxf(1.0, rows * bh + maxf(0.0, rows - 1) * gap.y))
+
+
+## Alınacak bir şey varsa düğmenin köşesinde kırmızı nokta; yeni açılan sistemde "YENİ!" rozeti
 func update_dots() -> void:
 	if progress == null or _upg_btn == null:
 		return
-	(_upg_btn.get_node("Dot") as Control).visible = progress.any_upgrade_affordable()
-	(_more_btn.get_node("Dot") as Control).visible = progress.pass_claimable() or progress.streak_pending() > 0 or village.has_something()
+	_layout_buttons()
+	var upg_new: bool = progress.feature_new("upgrades")
+	var more_new := false
+	for id: String in MORE_FEATS:
+		more_new = more_new or progress.feature_new(id)
+	_badge(_upg_btn, upg_new)
+	_badge(_task_btn, progress.feature_new("tasks"))
+	_badge(_shop_btn, progress.feature_new("shop"))
+	_badge(_col_btn, progress.feature_new("spirits") or progress.feature_new("collection"))
+	_badge(_more_btn, more_new)
+	(_upg_btn.get_node("Dot") as Control).visible = not upg_new and progress.feature_open("upgrades") and progress.any_upgrade_affordable()
+	var more_dot: bool = (progress.feature_open("pass") and progress.pass_claimable()) \
+		or (progress.feature_open("streak") and progress.streak_pending() > 0) \
+		or (progress.feature_open("village") and village.has_something())
+	(_more_btn.get_node("Dot") as Control).visible = not more_new and more_dot
+
+
+## Düğmenin sağ üst köşesindeki "YENİ!" rozeti (yoksa oluşturur)
+func _badge(b: Button, on: bool, inset := false) -> void:
+	var nb := b.get_node_or_null("New") as Control
+	if nb == null:
+		if not on:
+			return
+		nb = NewBadge.new()
+		nb.inset = inset
+		nb.name = "New"
+		b.add_child(nb)
+	nb.visible = on
+
+
+## Oyuncu yeni sistemi bir kez açtı: rozet söner
+func _seen(ids: Array) -> void:
+	if progress == null:
+		return
+	for id: String in ids:
+		progress.mark_seen(id)
+	update_dots()
+
+
+class NewBadge extends Control:
+	const F := preload("res://fonts/Outfit_800ExtraBold.ttf")
+	var txt := ""
+	var inset := false  # true: düğmenin içinde, sağda ortalı (kaydırılan listelerde kırpılmasın)
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt = tr("YENİ!")
+		var w := F.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 18.0
+		anchor_left = 1.0
+		anchor_right = 1.0
+		var r := -18.0 if inset else -4.0
+		offset_left = r - w
+		offset_right = r
+		offset_top = 28.0 if inset else -12.0
+		offset_bottom = offset_top + 28.0
+
+	func _draw() -> void:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(1.0, 0.32, 0.16)
+		sb.border_color = Color(0.1, 0.05, 0.03)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(14)
+		draw_style_box(sb, Rect2(Vector2.ZERO, size))
+		draw_string(F, Vector2(9.0, size.y * 0.5 + 6.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1.0, 0.97, 0.9))
 
 
 class Dot extends Control:
@@ -184,6 +288,7 @@ func open_panel(which: String) -> void:
 	_overlay.visible = true
 	if sfx:
 		sfx.play("flare", -10.0)
+	_seen(PANEL_FEATS.get(which, []))
 	_rebuild()
 
 
@@ -213,6 +318,9 @@ func _rebuild() -> void:
 			_build_levels()
 		"collection":
 			_build_collection()
+		"spirits":
+			_box.add_child(_label(tr("Ateş ruhları"), 52, INK, true))
+			_build_spirits()
 		"more":
 			_build_more()
 		"friend":
@@ -290,6 +398,21 @@ func _build_collection() -> void:
 	var ninfo := tr("Güneşi parça parça yeniden yaptın!") if nxt.is_empty() else tr("Sonraki ödül: %d parça → +%d Kor") % [int(nxt[0]), int(nxt[1])]
 	_box.add_child(_label(ninfo, 24, EMBER))
 	_box.add_child(_label(tr("Her ışın bir bölüm. Bölümdeki 3 parçayı topladıkça ışın uzar."), 21, Color(INK, 0.6)))
+	_build_spirits()
+	# Bekçi kupaları: her yenilen Bekçi (dünya patronu) bir kupa
+	_box.add_child(_label(tr("Bekçi kupaları: %d/%d") % [progress.bosses_beaten.size(), TrophyRow.COUNT], 34, INK, true))
+	var tr_row: Control = TrophyRow.new()
+	tr_row.beaten = progress.bosses_beaten.duplicate()
+	tr_row.custom_minimum_size = Vector2(0, 150)
+	_box.add_child(tr_row)
+	_box.add_child(_label(tr("Her dünyanın son bölümündeki Bekçiyi yen."), 21, Color(INK, 0.6)))
+	_box.add_child(_label(tr("İzler"), 34, INK, true))
+	_box.add_child(_label(tr("%d iz açık. Yeni izler mağazada.") % progress.trails_owned.size(), 24, Color(INK, 0.75)))
+	_box.add_child(_btn(tr("Mağaza"), func() -> void: open_panel("shop"), Vector2(0, 76)))
+
+
+## Eşlikçi ateş ruhları (Koleksiyon'un parçası; Koleksiyon açılmadan önce tek başına da açılır)
+func _build_spirits() -> void:
 	# Eşlikçi ateş ruhları
 	_box.add_child(_label(tr("Ateş ruhları: %d/%d") % [CompanionScript.unlocked_count(progress), CompanionScript.SPIRITS.size()], 34, INK, true))
 	var sp := SpiritPickerScript.new()
@@ -327,54 +450,60 @@ func _build_collection() -> void:
 		sinfo.text = CompanionScript.info_text(progress, i)
 		refresh_up.call()
 		companion_changed.emit(i))
-	# Bekçi kupaları: her yenilen Bekçi (dünya patronu) bir kupa
-	_box.add_child(_label(tr("Bekçi kupaları: %d/%d") % [progress.bosses_beaten.size(), TrophyRow.COUNT], 34, INK, true))
-	var tr_row: Control = TrophyRow.new()
-	tr_row.beaten = progress.bosses_beaten.duplicate()
-	tr_row.custom_minimum_size = Vector2(0, 150)
-	_box.add_child(tr_row)
-	_box.add_child(_label(tr("Her dünyanın son bölümündeki Bekçiyi yen."), 21, Color(INK, 0.6)))
-	_box.add_child(_label(tr("İzler"), 34, INK, true))
-	_box.add_child(_label(tr("%d iz açık. Yeni izler mağazada.") % progress.trails_owned.size(), 24, Color(INK, 0.75)))
-	_box.add_child(_btn(tr("Mağaza"), func() -> void: open_panel("shop"), Vector2(0, 76)))
 
 
 ## Daha fazla: ikincil menüler
 func _build_more() -> void:
 	_box.add_child(_label(tr("Daha fazla"), 52, INK, true))
-	var vt := tr("Kül Köyü") + ("  •  " + tr("toplanacak Kor var") if village.has_something() else "")
-	var vb := _btn(vt, func() -> void: open_panel("village"), Vector2(0, 84))
-	vb.add_theme_color_override("font_color", Color(1.0, 0.8, 0.45))
-	_box.add_child(vb)
-	var dtext := tr("Günün turu  ·  en iyi %d") % progress.daily_best if progress.daily_best > 0 else tr("Günün turu")
-	var d := _btn(dtext, func() -> void:
-		close()
-		daily_pressed.emit(), Vector2(0, 84))
-	d.add_theme_color_override("font_color", EMBER)
-	_box.add_child(d)
-	var et := tr("Sonsuz gece") + ("  ·  " + tr("bu hafta %d m") % progress.endless_week_value() if progress.endless_week_value() > 0 else "")
-	if not progress.finale_done:
-		et = tr("Sonsuz gece  (Güneş Ocağı'na ulaşınca açılır)")
-	var eb := _btn(et, func() -> void: endless_pressed.emit(), Vector2(0, 84))
-	eb.disabled = not progress.finale_done
-	eb.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0))
-	_box.add_child(eb)
-	var fr := _btn(tr("Serbest uçuş  ·  Güneş Ocağı'na tek seferde"), func() -> void:
-		close()
-		free_pressed.emit(), Vector2(0, 84))
-	fr.add_theme_color_override("font_color", Color(1.0, 0.75, 0.5))
-	_box.add_child(fr)
-	_box.add_child(_btn(tr("Dünyalar (serbest uçuş)"), func() -> void: open_panel("worlds"), Vector2(0, 84)))
-	var fb := _btn(tr("Arkadaşla yarış"), func() -> void:
-		_friend_msg = ""
-		open_panel("friend"), Vector2(0, 84))
-	fb.add_theme_color_override("font_color", Color(1.0, 0.7, 0.45))
-	_box.add_child(fb)
-	_box.add_child(_btn(tr("Kor Yolu") + ("  •  " + tr("ödül var") if progress.pass_claimable() else ""), func() -> void: open_panel("pass"), Vector2(0, 84)))
-	_box.add_child(_btn(tr("Ateş serisi") + ("  •  " + tr("ödül var") if progress.streak_pending() > 0 else ""), func() -> void: open_panel("streak"), Vector2(0, 84)))
+	# Aşamalı açılım: henüz açılmamış sistemler listede hiç görünmez
+	if progress.feature_open("village"):
+		var vt := tr("Kül Köyü") + ("  •  " + tr("toplanacak Kor var") if village.has_something() else "")
+		var vb := _more_item(vt, "village", func() -> void: open_panel("village"))
+		vb.add_theme_color_override("font_color", Color(1.0, 0.8, 0.45))
+	if progress.feature_open("daily"):
+		var dtext := tr("Günün turu  ·  en iyi %d") % progress.daily_best if progress.daily_best > 0 else tr("Günün turu")
+		var d := _more_item(dtext, "daily", func() -> void:
+			_seen(["daily"])
+			close()
+			daily_pressed.emit())
+		d.add_theme_color_override("font_color", EMBER)
+	if progress.feature_open("endless"):
+		var et := tr("Sonsuz gece") + ("  ·  " + tr("bu hafta %d m") % progress.endless_week_value() if progress.endless_week_value() > 0 else "")
+		if not progress.finale_done:
+			et = tr("Sonsuz gece  (Güneş Ocağı'na ulaşınca açılır)")
+		var eb := _more_item(et, "endless", func() -> void:
+			_seen(["endless"])
+			endless_pressed.emit())
+		eb.disabled = not progress.finale_done
+		eb.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0))
+	if progress.feature_open("free"):
+		var fr := _more_item(tr("Serbest uçuş  ·  Güneş Ocağı'na tek seferde"), "free", func() -> void:
+			_seen(["free"])
+			close()
+			free_pressed.emit())
+		fr.add_theme_color_override("font_color", Color(1.0, 0.75, 0.5))
+	if progress.feature_open("worlds"):
+		_more_item(tr("Dünyalar (serbest uçuş)"), "worlds", func() -> void: open_panel("worlds"))
+	if progress.feature_open("friend"):
+		var fb := _more_item(tr("Arkadaşla yarış"), "friend", func() -> void:
+			_friend_msg = ""
+			open_panel("friend"))
+		fb.add_theme_color_override("font_color", Color(1.0, 0.7, 0.45))
+	if progress.feature_open("pass"):
+		_more_item(tr("Kor Yolu") + ("  •  " + tr("ödül var") if progress.pass_claimable() else ""), "pass", func() -> void: open_panel("pass"))
+	if progress.feature_open("streak"):
+		_more_item(tr("Ateş serisi") + ("  •  " + tr("ödül var") if progress.streak_pending() > 0 else ""), "streak", func() -> void: open_panel("streak"))
 	_box.add_child(_btn(tr("Ayarlar"), func() -> void: open_panel("settings"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Nasıl oynanır?"), func() -> void: open_panel("help"), Vector2(0, 84)))
 	_box.add_child(_btn(tr("Oyunu puanla"), func() -> void: rate_pressed.emit(), Vector2(0, 84)))
+
+
+## Daha fazla listesinde bir sistem düğmesi; yeni açıldıysa "YENİ!" rozeti taşır
+func _more_item(t: String, id: String, cb: Callable) -> Button:
+	var b := _btn(t, cb, Vector2(0, 84))
+	_box.add_child(b)
+	_badge(b, progress.feature_new(id), true)
+	return b
 
 
 ## Arkadaşla yarış: rekor yolunu kod olarak paylaş, arkadaşının kodunu yükle

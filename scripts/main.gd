@@ -377,6 +377,7 @@ var twist_timer := 0.0
 var level_type := ""
 var level_tinfo := {}
 var level_time := 0.0          # bölümde geçen süre (hayatta kal / zamana karşı)
+var level_try_t := 0.0         # bu denemenin süresi (kayıttan geri gelmez): ilk 10 sn kalp almaz
 var level_pseen := 0           # bölümde sayılan geçiş (halka, geçit, fener, engel)
 var level_pgood := 0           # bunların temiz olanları
 var race_boost := 0.0          # zamana karşı: temiz geçiş ve zincir hızlandırır, darbe yavaşlatır
@@ -943,9 +944,9 @@ func _ready() -> void:
 	_consent_gate()
 	# Günün ilk açılışı: ateş serisi ödülü kendiliğinden gösterilir. Yeni oyuncuya ilk açılışta
 	# hemen pencere açılmaz (önce oyunu görsün); başlık belirdikten sonra yumuşakça gelir.
-	if not autoplay and progress.streak_pending() > 0 and int(progress.life["runs"]) >= 1:
+	if not autoplay and progress.feature_open("streak") and progress.streak_pending() > 0 and int(progress.life["runs"]) >= 1:
 		get_tree().create_timer(1.8).timeout.connect(func() -> void:
-			if state == State.READY and not menu.is_open() and not launching:
+			if state == State.READY and not menu.is_open() and not launching and progress.feature_open("streak"):
 				menu.open_panel("streak"))
 
 
@@ -2018,7 +2019,9 @@ func _finalize_run() -> void:
 	cp_ready_g = level_g if cp_free else -1
 	retry_btn.text = tr("Yarıdan devam") if cp_free else tr("Tekrar")
 	# Macerada sönmek 1 kalbe mal olur (ilk dünya ve final hariç)
-	if level_mode and death_cause != "finale" and ProgressScript.heart_costs(level_g) and not autoplay and not cp_free:
+	# Bölümün ilk 10 saniyesinde sönmek de kalp almaz (yarıdan dönülen denemede sayılmaz)
+	var early_free := level_mode and not level_cp_used and level_try_t < ProgressScript.HEART_GRACE_SEC
+	if level_mode and death_cause != "finale" and ProgressScript.heart_costs(level_g) and not autoplay and not cp_free and not early_free:
 		progress.use_heart()
 	# Yakın kayıp: bölümün yüzde kaçı geçildi, en iyisi neydi (sonuç ekranında gösterilir)
 	if level_mode and death_cause != "finale" and death_cause != "quit":
@@ -2066,11 +2069,12 @@ func _finalize_run() -> void:
 			reward_lines.append(el)
 	_log_run_end(new_best, score, reward_lines)
 	reward_lines.append_array(star_lines)
-	var chest := progress.chest_tick()
+	# Tur sandığı aşamalı açılır: o zamana dek sayaç işlemez, yazı da çıkmaz
+	var chest := progress.chest_tick() if progress.feature_open("chest") else ""
 	if chest != "":
 		reward_lines.append(tr("Tur sandığı açıldı: %s") % chest)
 		sfx.play("fever", -6.0, 0.0)
-	else:
+	elif progress.feature_open("chest"):
 		reward_lines.append(tr("Tur sandığına %d tur kaldı") % progress.chest_left())
 	if daily_run:
 		var dl := progress.finish_daily(score)
@@ -2543,7 +2547,7 @@ func _show_result(score: int, kor_gain: int, rec_text: String, rec_col: Color, r
 	res_pass.show_progress(pass_xp_start, progress.pass_xp, ProgressScript.PASS_XP, ProgressScript.PASS_TIERS, progress.pass_claimable())
 	# İlk turların sonuç ekranı sade: Kor Yolu ve rekor paylaşma birkaç tur sonra gelir
 	var simple_res := int(progress.life["runs"]) <= FIRST_RUNS_SIMPLE and not autoplay
-	res_pass.visible = not simple_res
+	res_pass.visible = not simple_res and progress.feature_open("pass")
 	res_share.visible = not simple_res
 	score_label.hide()  # skor zaten panelde
 	banner_label.hide()  # yarıda kalan duyurular panelin arkasından görünmesin
@@ -2663,7 +2667,7 @@ func _hide_hearts_box() -> void:
 
 func _update_hearts_box() -> void:
 	var n := progress.hearts_now()
-	hearts_label.text = tr("Kalp: %d/%d") % [n, ProgressScript.HEART_MAX] + "\n" + tr("Yeni kalp: %s") % ProgressScript.mmss(progress.heart_wait()) + "\n\n" + tr("Bölümde sönünce 1 kalp gider. Kalpler zamanla kendiliğinden dolar.")
+	hearts_label.text = tr("Kalp: %d/%d") % [n, ProgressScript.HEART_MAX] + "\n" + tr("Yeni kalp: %s") % ProgressScript.mmss(progress.heart_wait()) + "\n\n" + tr("Bölümde sönünce 1 kalp gider. Kalpler zamanla kendiliğinden dolar.") + "\n" + tr("İlk 10 saniyede sönmek kalp almaz.")
 	hearts_ad_btn.visible = services.ads_on()
 	# Kalp dolduysa bekleyen bölüm hemen başlar
 	if n > 0 and hearts_g >= 0 and hearts_box.visible:
@@ -3197,7 +3201,7 @@ func _on_press() -> void:
 				return
 			# İlk turlarda ekrana dokunmak da OYNA ile aynı: maceranın sıradaki bölümü.
 			# Yeni oyuncu hedefsiz serbest uçuşa düşmesin (serbest uçuş düğmesi o sırada gizli)
-			if _first_runs_simple() and pending_level < 0 and not autoplay:
+			if (_first_runs_simple() or not progress.feature_open("free")) and pending_level < 0 and not autoplay:
 				_start_level(progress.level_next())
 				return
 			_launch()
@@ -3547,6 +3551,7 @@ func _update_play(delta: float) -> void:
 			speed *= RACE_SPEED + race_boost
 		if run_intro_t <= 0.0 and state == State.PLAYING:
 			level_time += delta
+			level_try_t += delta
 	if level_mode and level_final:
 		speed *= FINAL_SPEED
 	_update_rescue()
@@ -5946,6 +5951,7 @@ func _setup_level(g: int) -> void:
 	level_tinfo = {} if LANE_RUN else Levels.type_of(g)
 	level_type = str(level_tinfo.get("kind", ""))
 	level_time = 0.0
+	level_try_t = 0.0
 	level_pseen = 0
 	level_pgood = 0
 	race_boost = 0.0

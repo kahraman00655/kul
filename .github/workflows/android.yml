@@ -167,6 +167,9 @@ jobs:
           timeout 200 godot --headless --fixed-fps 60 -s res://tests/arayuz_test.gd 2>&1 | tee arayuz.log
           if grep -q "SCRIPT ERROR\|Parse Error" arayuz.log; then echo "arayuz script error"; exit 1; fi
           grep -q "ARAYUZ PASS" arayuz.log || { echo "arayuz test failed"; exit 1; }
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/sade_test.gd 2>&1 | tee sade.log
+          if grep -q "SCRIPT ERROR\|Parse Error" sade.log; then echo "sade script error"; exit 1; fi
+          grep -q "SADE PASS" sade.log || { echo "sade test failed"; exit 1; }
           # İçerik testi: kor çiçeği ve kül girdabı (çarpışma, ödül, hasar, bağışıklık)
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/icerik_test.gd 2>&1 | tee icerik.log
           if grep -E "SCRIPT ERROR|Parse Error" icerik.log; then echo "İçerik testinde betik hatası"; exit 1; fi
