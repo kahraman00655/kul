@@ -230,7 +230,8 @@ func _load_samples() -> void:
 		var path: String = SAMPLE_DIR + str(SAMPLES[id][0]) + ".ogg"
 		if not ResourceLoader.exists(path):
 			continue
-		var st := load(path) as AudioStream
+		# Önbelleğe alma: kapanışta çalan bir kayıt "resources still in use" hatası bırakmasın (CI duman testi)
+		var st := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as AudioStream
 		if st == null:
 			continue
 		var p := AudioStreamPlayer.new()
