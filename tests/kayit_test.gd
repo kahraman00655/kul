@@ -71,6 +71,7 @@ func _mutate(a: Object) -> void:
 	a.pass_claimed_free = [1, 2]
 	a.pass_claimed_prem = [1]
 	a.endless_week = 51
+	a.spirit_lv = {0: 2, 1: 3, 2: 1, 3: 2, 4: 1, 5: 3, 6: 2, 7: 1}   # MAX_LV 3 içinde (önceki testler 3 bırakabilir)
 
 
 func _initialize() -> void:
