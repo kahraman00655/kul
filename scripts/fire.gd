@@ -52,7 +52,7 @@ var dive := false            # dalış: aşağı uzayan, öne eğik poz ve uzun 
 var motion := Vector2.ZERO   # dünyaya göre hız (px/sn): iz uzunluğu ve yükseliş esnemesi
 var power_t := 0.0           # Güneş Patlaması büyük biçimi kalan süre
 var tier := 0               # Isı = güç kademesi (3 = ALEV: daha büyük alev)
-var blaze := false           # Alev Koşusu: alev 1,6 kat büyür
+var blaze := false           # Alev Koşusu: alev biraz büyür (toplam büyüme SIZE_GROW_MAX ile sınırlı)
 var _w_blaze := 0.0
 var boost := 0.0            # alev atılımı 0..1: alev öne uzar, iz uzar
 var _w_tier := 0.0
@@ -179,8 +179,12 @@ func _apply_level() -> void:
 	_embers.amount = base + (level - 1) * 2 + (14 if level >= 8 else 0)
 
 
+const SIZE_GROW_MAX := 0.3   # geçici büyümeler toplamı en fazla %30
+const SIZE_MAX := 1.55       # _size() üst sınırı (eskiden ~4 kata kadar çıkabiliyordu)
+
+
 func _level_boost() -> float:
-	return 1.1 + float(level - 1) * 0.017   # seviye 1: %10, seviye 10: ~%25 daha büyük
+	return minf(1.05 + float(level - 1) * 0.01, 1.15)   # seviye büyütmesi en fazla %15
 
 
 func reset() -> void:
@@ -474,7 +478,11 @@ func _size() -> float:
 	# Sıcaklık düştükçe belirgin küçülür (eğri: yüksek sıcaklıkta yavaş, düşükte hızlı)
 	var h := clampf(heat, 0.0, 1.0)
 	var base := lerpf(0.28, 1.2, 1.0 - (1.0 - h) * (1.0 - h) * 0.35 - (1.0 - h) * 0.65)
-	return base * _level_boost() * (1.0 - _gutter * 0.35) * (1.0 + flare * 0.35) * (1.0 + _jitter) * (1.0 - _chill * 0.3) * (1.0 + _swell * 0.55) * (1.0 + _w_power * 0.3) * (1.0 + _w_tier * 0.12 + _w_boost * 0.1) * (1.0 + _w_blaze * 0.6) * shrink
+	# Büyütmeler toplanır ve sınırlanır: alev hiçbir durumda ekranı kaplamaz
+	var grow := flare * 0.2 + _swell * 0.25 + _w_power * 0.15 + _w_tier * 0.08 + _w_boost * 0.06 + _w_blaze * 0.18
+	grow = minf(grow, SIZE_GROW_MAX)
+	var sz := base * _level_boost() * (1.0 - _gutter * 0.35) * (1.0 + _jitter) * (1.0 - _chill * 0.3) * (1.0 + grow) * shrink
+	return minf(sz, SIZE_MAX)
 
 
 func _draw() -> void:
