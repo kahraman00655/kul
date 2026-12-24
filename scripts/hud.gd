@@ -128,7 +128,11 @@ func _draw() -> void:
 			lbl = tr("ALEV")
 	var la := (0.6 + 0.4 * pulse) if cold_warn else 0.92
 	_text(Vector2(r.position.x + 22, r.position.y + 26), lbl, 17, Color(0.8, 0.93, 1.0, la) if cold_warn else Color(1, 0.97, 0.92, la), HORIZONTAL_ALIGNMENT_LEFT, -1)
-	_text(Vector2(r.position.x, r.position.y + 27), "%d°" % int(ceilf(temp)), 21, Color(1, 1, 1, 0.97), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 16)
+	# Derece: dolu (açık sarı) çubukta da okunsun diye koyu küçük kapsülün içinde
+	var dtxt := "%d°" % int(ceilf(temp))
+	var dw := _font.get_string_size(dtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
+	_box(Rect2(r.end.x - 16.0 - dw - 7.0, r.position.y + 6.0, dw + 14.0, r.size.y - 12.0), Color(0.1, 0.05, 0.04, 0.55 * clampf((f - 0.6) / 0.15, 0.0, 1.0)), 13)
+	_text(Vector2(r.position.x, r.position.y + 27), dtxt, 21, Color(1, 1, 1, 0.97), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 16)
 	if power_tier > 0 and playing:
 		_draw_tier_chip(r)
 	# Ateş seviyesi rozeti: sağda, küçük alev simgesiyle

@@ -436,7 +436,8 @@ func _process(delta: float) -> void:
 	_glow.modulate.a = clampf(0.15 + heat * heat * 1.05 + flare * 0.4, 0.0, 1.0) * shrink * (1.0 - _gutter * 0.5)
 	# Sıcaklık halesi: yavaş nefes alır, sıcaklıkla büyür
 	var breath := 1.0 + 0.06 * sin(_t * 1.7)
-	_halo.scale = Vector2.ONE * s * (3.4 + float(level) * 0.08) * breath
+	# Seviye halesi sınırlı: yüksek ateş seviyesinde hale ekranı turuncuya boğmasın (en fazla 3.8)
+	_halo.scale = Vector2.ONE * s * minf(3.4 + float(level) * 0.04, 3.8) * breath
 	_halo.modulate = Color(1.0, 0.6, 0.3, clampf(heat * 0.32, 0.0, 0.32) * shrink * (1.0 - _gutter * 0.6))
 	_halo.self_modulate = _glow.self_modulate
 	_embers.modulate.a = clampf(heat * 1.2 - 0.1 + flare, 0.0, 1.0)

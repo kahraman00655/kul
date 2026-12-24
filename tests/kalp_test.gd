@@ -32,6 +32,8 @@ func _process(delta: float) -> bool:
 				p.level_stars[i] = 1
 			p.hearts = 1
 			p.hearts_t = int(Time.get_unix_time_from_system())
+			p.heart_ads = 0   # 2.01: reklamla kalp günde 5; testin tekrarları sınırı doldurmasın
+			p.heart_ad_day = p._day_key()
 			trial = 0
 			step = 10
 		10:

@@ -75,6 +75,12 @@ const PASS_XP := 300        # bir kademe için gereken skor
 const PREMIUM_SKIN := 5     # Kor Yolu premium son ödülü
 const AD_KOR := 30          # ödüllü reklam başına Kor
 const ADS_PER_DAY := 3
+const HEART_ADS_PER_DAY := 5   # reklamla bedava kalp, günde
+const DOUBLE_PER_DAY := 10     # bölüm sonu 2x Kor, günde
+const DOUBLE_FROM_G := 4       # 2x düğmesi 5. bölümden (g=4) itibaren; ilk bölümlerde reklam düğmesi yok
+const DCHEST_KOR_MIN := 20
+const DCHEST_KOR_MAX := 40
+const DCHEST_ITEM_P := 0.25    # sandıktan güçlendirici çıkma olasılığı
 
 ## Başarımlar: bir kez kazanılır, Kor verir
 const ACHIEVEMENTS := [
@@ -192,7 +198,9 @@ var pass_premium := false
 var pass_claimed_free: Array = []
 var pass_claimed_prem: Array = []
 var ad_day := ""
-var settings := {"sound": true, "music": true, "vibration": true, "shake": true, "battery": false, "contrast": false, "left": false, "lowfx": false, "seen_oil": false, "seen_straw": false, "seen_flint": false}
+var settings := {"sound": true, "music": true, "vibration": true, "shake": true, "battery": false, "contrast": false, "left": false, "lowfx": false, "seen_oil": false, "seen_straw": false, "seen_flint": false, "notify": true}
+## Bildirim izni akışı (notify.gd Ask): 0 sorulmadı, 1 "Şimdi değil", 2 istendi/izinli, 3 sistem reddetti
+var notif_ask := 0
 ## Ses seviyeleri (0..1): müzik ve efektler ayrı
 var vol_music := 0.8
 var vol_sfx := 1.0
@@ -241,6 +249,7 @@ const UNLOCK_AT := {
 	"spirits": 7, "streak": 7, "shop": 7, "rate": 7,
 	"village": 10, "pass": 10, "collection": 10,
 	"free": 14, "daily": 14, "endless": 14, "worlds": 14, "chest": 14, "friend": 14,
+	"dchest": 4,
 }
 var feat_seen: Array = []     # "YENİ!" rozeti bir kez açılınca söner
 var hearts := HEART_MAX
@@ -251,6 +260,14 @@ var achieved: Array = []
 var life := {"runs": 0, "fuel": 0, "coal": 0, "powers": 0, "deaths": 0}   # deaths: gerçek sönüşler (bölüm bitirmek sayılmaz)
 var top_scores: Array = []   # [{"score": int, "meters": int, "date": String}]
 var ads_today := 0
+## Ödüllü reklam düğmeleri (2.01): günlük sınırlar, gün anahtarı _day_key()
+var heart_ad_day := ""     # reklamla kalp: sayacın günü
+var heart_ads := 0         # o gün reklamla alınan kalp
+var double_day := ""       # bölüm sonu 2x Kor: sayacın günü
+var double_n := 0          # o gün kaç kez 2x alındı
+var dchest_day := ""       # günlük sandığın açıldığı gün
+var dchest_x2 := false     # o günün sandığı reklamla bir kez daha verildi mi
+var dchest_last := {}      # son sandığın ödülü {"kor": n} ya da {"item": id} (2 kat için)
 var stars: Array = []      # "2a", "2b", "2c" ...
 var intro_seen := false    # ilk açılış sahnesi izlendi
 var welcome_done := false  # ilk tur hediyesi verildi mi
@@ -314,12 +331,21 @@ func load_data() -> void:
 	pass_claimed_prem = cfg.get_value("pass", "prem", [])
 	ad_day = str(cfg.get_value("shop", "ad_day", ""))
 	ads_today = int(cfg.get_value("shop", "ads_today", 0))
+	heart_ad_day = str(cfg.get_value("ads", "heart_day", ""))
+	heart_ads = int(cfg.get_value("ads", "heart_n", 0))
+	double_day = str(cfg.get_value("ads", "double_day", ""))
+	double_n = int(cfg.get_value("ads", "double_n", 0))
+	dchest_day = str(cfg.get_value("ads", "dchest_day", ""))
+	dchest_x2 = bool(cfg.get_value("ads", "dchest_x2", false))
+	var dl = cfg.get_value("ads", "dchest_last", {})
+	dchest_last = dl if dl is Dictionary else {}
 	if pass_premium and not skins_owned.has(PREMIUM_SKIN) and pass_claimed_prem.has(PASS_TIERS):
 		skins_owned.append(PREMIUM_SKIN)
 	var st: Dictionary = cfg.get_value("settings", "values", settings)
 	for k in settings.keys():
 		settings[k] = bool(st.get(k, settings[k]))
 	tutorial_done = bool(cfg.get_value("settings", "tutorial_done", false))
+	notif_ask = clampi(int(cfg.get_value("notify", "ask", 0)), 0, 3)
 	vol_music = clampf(float(cfg.get_value("settings", "vol_music", 0.8)), 0.0, 1.0)
 	vol_sfx = clampf(float(cfg.get_value("settings", "vol_sfx", 1.0)), 0.0, 1.0)
 	# Eski kayıtta "Az efekt" açıksa grafik kalitesi Düşük başlar
@@ -431,6 +457,7 @@ func save() -> void:
 	cfg.set_value("tasks", "weekly", weekly)
 	cfg.set_value("settings", "values", settings)
 	cfg.set_value("settings", "tutorial_done", tutorial_done)
+	cfg.set_value("notify", "ask", notif_ask)
 	cfg.set_value("settings", "vol_music", vol_music)
 	cfg.set_value("settings", "vol_sfx", vol_sfx)
 	cfg.set_value("settings", "gfx", gfx_quality)
@@ -475,6 +502,13 @@ func save() -> void:
 	cfg.set_value("shop", "equipped", equipped)
 	cfg.set_value("shop", "ad_day", ad_day)
 	cfg.set_value("shop", "ads_today", ads_today)
+	cfg.set_value("ads", "heart_day", heart_ad_day)
+	cfg.set_value("ads", "heart_n", heart_ads)
+	cfg.set_value("ads", "double_day", double_day)
+	cfg.set_value("ads", "double_n", double_n)
+	cfg.set_value("ads", "dchest_day", dchest_day)
+	cfg.set_value("ads", "dchest_x2", dchest_x2)
+	cfg.set_value("ads", "dchest_last", dchest_last)
 	cfg.set_value("pass", "xp", pass_xp)
 	cfg.set_value("pass", "premium", pass_premium)
 	cfg.set_value("pass", "free", pass_claimed_free)
@@ -900,6 +934,107 @@ func reward_kor_ad() -> void:
 	ads_today += 1
 	kor += AD_KOR
 	save()
+
+
+## --- 2.01 ödüllü reklam düğmeleri (hepsi isteğe bağlı; ödül yalnız reklam tamamlanınca)
+
+## Reklamla bedava kalp: günde en çok HEART_ADS_PER_DAY, kalpler doluysa yok
+func heart_ads_left() -> int:
+	if heart_ad_day != _day_key():
+		heart_ad_day = _day_key()
+		heart_ads = 0
+	return maxi(0, HEART_ADS_PER_DAY - heart_ads)
+
+
+func can_heart_ad() -> bool:
+	return heart_ads_left() > 0 and hearts_now() < HEART_MAX
+
+
+func reward_heart_ad() -> bool:
+	if not can_heart_ad():
+		return false
+	heart_ads += 1
+	add_heart(1)   # kaydeder
+	return true
+
+
+## Bölüm sonu "2x Kor": yeni oyuncuya yok (ilk DOUBLE_FROM_G bölüm), günde en çok DOUBLE_PER_DAY
+func can_double(g: int, kor_earned: int) -> bool:
+	if double_day != _day_key():
+		double_day = _day_key()
+		double_n = 0
+	return kor_earned > 0 and g >= DOUBLE_FROM_G and cleared_count() >= DOUBLE_FROM_G and double_n < DOUBLE_PER_DAY
+
+
+## Bölümde kazanılan Kor bir kez daha verilir; verilen ek Kor döner
+func reward_double(kor_earned: int) -> int:
+	if kor_earned <= 0:
+		return 0
+	if double_day != _day_key():
+		double_day = _day_key()
+		double_n = 0
+	if double_n >= DOUBLE_PER_DAY:
+		return 0
+	double_n += 1
+	kor += kor_earned
+	kor_lifetime += kor_earned
+	save()
+	return kor_earned
+
+
+## Günlük sandık: günde bir bedava; açınca reklamla bir kez daha (2 kat)
+func dchest_claimable() -> bool:
+	return feature_open("dchest") and dchest_day != _day_key()
+
+
+func dchest_can_double() -> bool:
+	return feature_open("dchest") and dchest_day == _day_key() and not dchest_x2 and not dchest_last.is_empty()
+
+
+## Sandığın içinden çıkan: çoğunlukla 20-40 Kor, bazen bir güçlendirici
+static func roll_dchest(r: float, k: int) -> Dictionary:
+	if r < DCHEST_ITEM_P:
+		return {"item": "shield" if r < DCHEST_ITEM_P * 0.5 else "calm"}
+	return {"kor": clampi(k, DCHEST_KOR_MIN, DCHEST_KOR_MAX)}
+
+
+func dchest_text(rw: Dictionary) -> String:
+	if rw.has("item"):
+		return tr("%s  (Mağaza'da)") % tr(power_def(str(rw["item"]))["name"])
+	return tr("+%d Kor") % int(rw.get("kor", 0))
+
+
+func _grant_dchest(rw: Dictionary) -> String:
+	if rw.has("item"):
+		var id := str(rw["item"])
+		inventory[id] = int(inventory.get(id, 0)) + 1
+	else:
+		var k := int(rw.get("kor", 0))
+		kor += k
+		kor_lifetime += k
+	return dchest_text(rw)
+
+
+## Bugünün sandığını açar; ödül yazısı döner ("" = bugün zaten açıldı / kilitli)
+func open_dchest() -> String:
+	if not dchest_claimable():
+		return ""
+	dchest_last = roll_dchest(randf(), randi_range(DCHEST_KOR_MIN, DCHEST_KOR_MAX))
+	dchest_day = _day_key()
+	dchest_x2 = false
+	var line := _grant_dchest(dchest_last)
+	save()
+	return line
+
+
+## Reklam izlendi: bugünkü sandığın ödülü bir kez daha
+func double_dchest() -> String:
+	if not dchest_can_double():
+		return ""
+	dchest_x2 = true
+	var line := _grant_dchest(dchest_last)
+	save()
+	return line
 
 
 func grant_iap(id: String) -> void:

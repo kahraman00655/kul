@@ -78,7 +78,7 @@ func _process(delta: float) -> bool:
 			var lv: int = m.progress.fire_level()
 			_check(lv >= 1 and lv <= 10, "ateş seviyesi aralık dışı")
 			m.fire.level = 10
-			_check(m.fire.level == 10 and m.fire._level_boost() > 1.2, "seviye 10 alev büyümüyor")
+			_check(m.fire.level == 10 and m.fire._level_boost() > 1.1 and m.fire._level_boost() <= 1.15, "seviye 10 alev büyümüyor (ya da %15 sınırını aşıyor)")
 			m.fire.level = lv
 			# Ana menü: Koleksiyon paneli açılıyor, OYNA turu başlatıyor
 			m.menu.open_panel("collection")

@@ -35,6 +35,7 @@ var progress: ProgressScript  # main.gd verir
 var sfx  # sfx.gd örneği
 var services  # services.gd örneği
 var crashlog  # crashlog.gd örneği
+var notify  # notify.gd örneği (Android bildirim eklentisi yoksa satır görünmez)
 var ghost  # ghost.gd örneği (rekor yolu)
 var _friend_msg := ""
 var village := VillageScript.new()  # Kül Köyü (kendi kayıt dosyası)
@@ -48,13 +49,17 @@ var _more_btn: Button
 var _col_btn: Button
 var _task_btn: Button
 var _shop_btn: Button
+var _dchest_btn: Button          # 2.01 Günlük sandık (sağ üst, dil düğmesinin karşısı)
+var dchest_msg := ""             # sandık panelinde son açılışın yazısı (main reklamdan sonra yazar)
+var _buttons_on := false
+var _buttons_simple := false
 var _view := Vector2(720, 1280)
 ## "Daha fazla" panelinin içindeki sistemler: biri yeniyse Daha fazla düğmesinde rozet
 const MORE_FEATS := ["village", "pass", "streak", "daily", "free", "endless", "worlds", "friend"]
 ## Panel açılınca rozeti sönen sistemler
 const PANEL_FEATS := {"upgrades": ["upgrades"], "tasks": ["tasks"], "shop": ["shop"], "spirits": ["spirits"],
 	"collection": ["collection", "spirits"], "village": ["village"], "pass": ["pass"], "streak": ["streak"],
-	"worlds": ["worlds"], "friend": ["friend"]}
+	"worlds": ["worlds"], "friend": ["friend"], "dchest": ["dchest"]}
 var _picker: PickerScript = null  # Koleksiyon panelindeki alev seçici
 var _overlay: ColorRect
 var _box: VBoxContainer
@@ -112,6 +117,17 @@ func _ready() -> void:
 	_lang_btn = _btn("Dil: Türkçe", _toggle_lang, Vector2(210, 64))
 	_lang_btn.add_theme_font_size_override("font_size", 24)
 	add_child(_lang_btn)
+	# Günlük sandık: yalnız açılabilir ya da 2 kat teklifi varken görünür (gün bitince ekranda yer kaplamaz)
+	_dchest_btn = _btn(tr("Günlük sandık"), func() -> void: open_dchest(), Vector2(210, 64))
+	_dchest_btn.add_theme_font_size_override("font_size", 24)
+	_dchest_btn.add_theme_color_override("font_color", Color(1.0, 0.82, 0.42))
+	_dchest_btn.visible = false
+	add_child(_dchest_btn)
+	var cdot := Dot.new()
+	cdot.name = "Dot"
+	cdot.visible = false
+	_dchest_btn.add_child(cdot)
+	cdot.position = Vector2(186, -6)
 
 	_overlay = ColorRect.new()
 	_overlay.color = Color(0.03, 0.02, 0.025, 0.985)
@@ -154,6 +170,8 @@ func layout(view: Vector2, top_inset: float) -> void:
 	_play_btn.pivot_offset = _play_btn.size * 0.5
 	_lang_btn.size = Vector2(210, 64)
 	_lang_btn.position = Vector2(24.0, 88.0 + top_inset)
+	_dchest_btn.size = Vector2(210, 64)
+	_dchest_btn.position = Vector2(view.x - 24.0 - 210.0, 88.0 + top_inset)
 
 
 ## simple: ilk turlarda sadece OYNA görünür
@@ -162,6 +180,8 @@ func show_buttons(on: bool, simple := false) -> void:
 	_play_btn.visible = on
 	_lang_btn.visible = on and not simple
 	_lang_btn.text = LangScript.NAMES[LangScript.resolve(progress.lang)]
+	_buttons_on = on
+	_buttons_simple = simple
 	update_dots()
 
 
@@ -212,6 +232,24 @@ func update_dots() -> void:
 		or (progress.feature_open("streak") and progress.streak_pending() > 0) \
 		or (progress.feature_open("village") and village.has_something())
 	(_more_btn.get_node("Dot") as Control).visible = not more_new and more_dot
+	_update_dchest_btn()
+
+
+func _dchest_ad_ok() -> bool:
+	return services != null and services.ads_on() and services.ad_ready("dchest")
+
+
+func _update_dchest_btn() -> void:
+	if _dchest_btn == null:
+		return
+	var claim := progress.dchest_claimable()
+	var show := _buttons_on and not _buttons_simple and progress.feature_open("dchest") \
+		and (claim or (progress.dchest_can_double() and _dchest_ad_ok()))
+	_dchest_btn.visible = show
+	_dchest_btn.text = tr("Günlük sandık")
+	var is_new := progress.feature_new("dchest")
+	_badge(_dchest_btn, show and is_new)
+	(_dchest_btn.get_node("Dot") as Control).visible = show and claim and not is_new
 
 
 ## Düğmenin sağ üst köşesindeki "YENİ!" rozeti (yoksa oluşturur)
@@ -327,6 +365,8 @@ func _rebuild() -> void:
 			_build_friend()
 		"village":
 			_build_village()
+		"dchest":
+			_build_dchest()
 	_passify.call_deferred(_box)
 
 
@@ -880,6 +920,109 @@ func _use_trail(i: int) -> void:
 		_rebuild()
 
 
+## 2.01 Günlük sandık: günde bir bedava açılır; açınca isteğe bağlı reklamla bir kez daha (2 kat)
+func open_dchest() -> void:
+	dchest_msg = ""
+	open_panel("dchest")
+
+
+func _build_dchest() -> void:
+	var opened := not progress.dchest_claimable()
+	_box.add_child(_label(tr("Günlük sandık"), 52, INK, true))
+	var icon := ChestIcon.new()
+	icon.open = opened
+	icon.custom_minimum_size = Vector2(0, 220)
+	_box.add_child(icon)
+	if not opened:
+		var info := _label(tr("Her gün bir bedava sandık: Kor ya da güçlendirici."), 24, Color(INK, 0.75))
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_box.add_child(info)
+		var b := _btn(tr("Sandığı aç"), _dchest_open_free, Vector2(0, 88))
+		b.add_theme_font_size_override("font_size", 32)
+		b.add_theme_color_override("font_color", EMBER)
+		_box.add_child(b)
+		return
+	var msg := dchest_msg if dchest_msg != "" else tr("Bugünkü sandık: %s") % progress.dchest_text(progress.dchest_last)
+	var got := _label(msg, 30, EMBER, true)
+	got.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_box.add_child(got)
+	if progress.dchest_can_double() and _dchest_ad_ok():
+		var ab := _btn(tr("Reklam izle: sandığı 2 kat aç"), func() -> void:
+			if not services.is_busy():
+				services.show_rewarded_ad("dchest"), Vector2(0, 84))
+		ab.add_theme_color_override("font_color", Color(1.0, 0.82, 0.42))
+		_box.add_child(ab)
+	var nx := _label(tr("Yarın yeni sandık seni bekliyor."), 22, Color(INK, 0.6))
+	nx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_box.add_child(nx)
+
+
+func _dchest_open_free() -> void:
+	var line := progress.open_dchest()
+	if line == "":
+		return
+	if sfx:
+		sfx.play("pickup", -6.0)
+	dchest_msg = tr("Sandıktan çıktı: %s") % line
+	changed.emit()
+	update_dots()
+	_rebuild()
+
+
+## Kodla çizilen küçük sandık: açıkken kapak arkaya yatar, içinden kor ışığı taşar
+class ChestIcon extends Control:
+	var open := false
+	var _t := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(d: float) -> void:
+		_t += d
+		queue_redraw()
+
+	func _draw() -> void:
+		var c := Vector2(size.x * 0.5, size.y * 0.62)
+		var w := 200.0
+		var h := 110.0
+		var wood := Color(0.55, 0.3, 0.14)
+		var dark := Color(0.28, 0.14, 0.07)
+		var gold := Color(1.0, 0.78, 0.36)
+		var glow := 0.5 + 0.5 * sin(_t * 3.0)
+		if open:
+			for i in 3:
+				draw_circle(c + Vector2(0, -h * 0.5), 70.0 + i * 26.0 + glow * 6.0, Color(1.0, 0.6, 0.2, 0.10 - i * 0.025))
+		else:
+			draw_circle(c, 120.0 + glow * 6.0, Color(1.0, 0.55, 0.2, 0.06))
+		var body := Rect2(c.x - w * 0.5, c.y - h * 0.5, w, h)
+		draw_rect(Rect2(body.position + Vector2(6, 8), body.size), Color(0, 0, 0, 0.35))
+		var lid_h := 52.0
+		if open:
+			var back := PackedVector2Array([Vector2(body.position.x, body.position.y - 6.0), Vector2(body.end.x, body.position.y - 6.0),
+				Vector2(body.end.x - 16.0, body.position.y - 6.0 - lid_h), Vector2(body.position.x + 16.0, body.position.y - 6.0 - lid_h)])
+			draw_colored_polygon(back, wood.darkened(0.25))
+			draw_polyline(back + PackedVector2Array([back[0]]), dark, 4.0)
+			var inner := Rect2(body.position.x + 8.0, body.position.y - 8.0, w - 16.0, 18.0)
+			draw_rect(inner, Color(1.0, 0.62, 0.22).lerp(Color(1.0, 0.85, 0.45), glow))
+			for i in 5:
+				var px := body.position.x + 30.0 + i * 35.0
+				draw_circle(Vector2(px, body.position.y - 6.0 - (i % 2) * 6.0), 9.0, Color(1.0, 0.75 + 0.05 * (i % 3), 0.35))
+		draw_rect(body, wood)
+		draw_rect(body, dark, false, 4.0)
+		for x in [body.position.x + 34.0, body.end.x - 34.0]:
+			draw_rect(Rect2(x - 7.0, body.position.y, 14.0, h), gold.darkened(0.15))
+		if not open:
+			var lid := Rect2(body.position.x - 6.0, body.position.y - lid_h, w + 12.0, lid_h)
+			draw_rect(lid, wood.lightened(0.08))
+			draw_rect(lid, dark, false, 4.0)
+			for x in [body.position.x + 34.0, body.end.x - 34.0]:
+				draw_rect(Rect2(x - 7.0, lid.position.y, 14.0, lid_h), gold.darkened(0.15))
+			# Kilit
+			draw_rect(Rect2(c.x - 16.0, body.position.y - 16.0, 32.0, 36.0), gold)
+			draw_rect(Rect2(c.x - 16.0, body.position.y - 16.0, 32.0, 36.0), dark, false, 3.0)
+			draw_circle(Vector2(c.x, body.position.y), 5.0, dark)
+
+
 func _claim_streak() -> void:
 	var line := progress.claim_streak()
 	if line == "":
@@ -1049,6 +1192,17 @@ func _build_settings() -> void:
 		_box.add_child(row)
 		if k == "sound" or k == "music":
 			_box.add_child(_volume_row(k))
+	# Bildirimler: yalnızca eklenti varken (Android). Açık = ayar açık ve sistem izni var
+	if notify != null and notify.available():
+		var nrow := _row()
+		var nh: HBoxContainer = nrow.get_child(0)
+		var nl := _label(tr("Bildirimler"), 30, INK, true, HORIZONTAL_ALIGNMENT_LEFT)
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nh.add_child(nl)
+		nh.add_child(_btn(tr("Açık") if notify.is_on() else tr("Kapalı"), func() -> void:
+			notify.toggle()
+			_rebuild(), Vector2(170, 72)))
+		_box.add_child(nrow)
 	# Grafik kalitesi (Düşük = eski "Az efekt") ve dokunma hassasiyeti: üç kademeli seçim
 	_box.add_child(_choice_row(tr("Grafik kalitesi"), [tr("Düşük"), tr("Orta"), tr("Yüksek")], progress.gfx_quality,
 		func(i: int) -> void: progress.set_gfx_quality(i), "gfx"))

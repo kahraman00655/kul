@@ -32,6 +32,7 @@ const ProgressScript := preload("res://scripts/progress.gd")
 const MenuScript := preload("res://scripts/menu.gd")
 const ShardScript := preload("res://scripts/shard.gd")
 const ServicesScript := preload("res://scripts/services.gd")
+const NotifyScript := preload("res://scripts/notify.gd")
 const PowerupScript := preload("res://scripts/powerup.gd")
 const CrashlogScript := preload("res://scripts/crashlog.gd")
 const GustScript := preload("res://scripts/gust.gd")
@@ -325,6 +326,7 @@ var retry_btn: Button
 var menu_btn: Button          # tur sonunda menüye dönüş (dokunmak hemen yeni tur başlatır)
 ## Tur sonu sonuç ekranı
 var result_panel: PanelContainer
+var death_scrim: ColorRect     # sonuç panelinin arkasında yumuşak karartma (yalnız görsel)
 var res_title: Label
 var res_cause: Label
 var res_dist: Label
@@ -488,6 +490,11 @@ var level_shards := 0
 var level_shard_next := 0
 var level_end_ui: Control = null
 var level_adv_t := 0.0
+## 2.01 bölüm sonu "2x Kor (reklam)": şeritte isteğe bağlı düğme; dokunulmazsa akış bozulmaz
+var double_btn: Button = null
+var _double_kor := 0          # bu bölümde kazanılan (2 katı için) Kor
+var _double_wait := false     # reklam izleniyor: sıradaki bölüme geçiş bekler
+const DOUBLE_OFFER_T := 3.0   # düğme varken şeridin en kısa süresi
 var hearts_box: Control = null
 var ghosts: Node2D = null   # atılma/dalış izleri
 var fields: Array[Node2D] = []   # kor çiçekleri ve kül girdapları
@@ -656,6 +663,7 @@ var wet_taken := false
 var memory_dropped := -1
 var shard: ShardScript = null
 var services: ServicesScript
+var notify: NotifyScript   # günlük hatırlatma bildirimi (Android eklentisi yoksa hiçbir şey yapmaz)
 var shield_hits := 0
 ## Acemi koruması: ilk 3 turda yere ilk değişte bir kez seker
 var newbie_bounce := 0
@@ -989,6 +997,13 @@ func _ready() -> void:
 	menu.crashlog = crashlog
 	services.ad_finished.connect(_on_ad_finished)
 	services.purchase_finished.connect(_on_purchase_finished)
+	notify = NotifyScript.new()
+	notify.progress = progress
+	add_child(notify)
+	menu.notify = notify
+	notify.state_changed.connect(func() -> void:
+		if menu.is_open() and menu._open == "settings":
+			menu._rebuild())
 	_build_revive_box()
 	_build_pause()
 	_build_menu_btn()
@@ -2329,6 +2344,13 @@ func _build_result_panel() -> void:
 	result_panel.add_theme_stylebox_override("panel", st)
 	ui_layer.add_child(result_panel)
 	ui_layer.move_child(result_panel, menu_btn.get_index())  # butonların arkasında kalsın, üstünü örtmesin
+	# Sönüş/sonuç ekranının arkası hafifçe kararır: geride kalan kütük ve engeller yazılara karışmaz
+	death_scrim = ColorRect.new()
+	death_scrim.color = Color(0.02, 0.01, 0.02, 0.42)
+	death_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	death_scrim.hide()
+	ui_layer.add_child(death_scrim)
+	ui_layer.move_child(death_scrim, result_panel.get_index())
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 10)
@@ -2911,7 +2933,10 @@ func _hide_hearts_box() -> void:
 func _update_hearts_box() -> void:
 	var n := progress.hearts_now()
 	hearts_label.text = tr("Kalp: %d/%d") % [n, ProgressScript.HEART_MAX] + "\n" + tr("Yeni kalp: %s") % ProgressScript.mmss(progress.heart_wait()) + "\n\n" + (tr("Bölüme girmek 1 kalp, bitirirsen geri gelir. Sönersen 3 dakika içinde tekrar denemek bedava. Kalpler 20 dakikada bir dolar.") if ProgressScript.HEART_ENTRY else tr("Bölümde sönünce 1 kalp gider. Kalpler zamanla kendiliğinden dolar.") + "\n" + tr("İlk 10 saniyede sönmek kalp almaz."))
-	hearts_ad_btn.visible = services.ads_on()
+	var ad_left := progress.heart_ads_left()
+	hearts_ad_btn.visible = services.ads_on() and ad_left > 0 and n < ProgressScript.HEART_MAX
+	if services.ads_on() and n < ProgressScript.HEART_MAX:
+		hearts_label.text += "\n\n" + (tr("Bugün reklamla %d kalp daha alabilirsin") % ad_left if ad_left > 0 else tr("Bugünkü reklam kalpleri bitti, yarın yine gel"))
 	# Kalp dolduysa bekleyen bölüm hemen başlar
 	if n > 0 and hearts_g >= 0 and hearts_box.visible:
 		var g := hearts_g
@@ -3103,6 +3128,17 @@ func _go_menu() -> void:
 			return
 		_enter_ready()
 		_consent_gate()
+		_maybe_ask_notify()
+
+
+## Bildirim izni: 3. bölüm bitince haritaya dönüşte bir kez, kısa açıklamayla (ilk açılışta asla)
+func _maybe_ask_notify() -> void:
+	if notify == null or autoplay or state != State.READY or services.is_busy():
+		return
+	if hearts_box != null and hearts_box.visible:
+		return
+	if notify.should_ask():
+		notify.show_ask(ui_layer, menu.theme, view)
 
 
 ## Tur arası reklam: kurallar progress.should_show_interstitial içinde
@@ -3254,6 +3290,7 @@ func _show_banner(text: String, important := false) -> void:
 	_banner_until = now + 2.6
 	banner_label.text = text
 	banner_label.position.y = banner_y_for(fire.position.y if fire != null and state == State.PLAYING else -1000.0, view.y)
+	_banner_below_goals()
 	if _banner_tw != null and _banner_tw.is_valid():
 		_banner_tw.kill()
 	var tw := create_tween()
@@ -3386,16 +3423,27 @@ func _on_ad_finished(placement: String, rewarded: bool) -> void:
 			else:
 				_enter_ready()
 				_consent_gate()
+				_maybe_ask_notify()
 	elif placement == "world":
 		if rewarded and state == State.READY and _pending_world > 0:
 			_start_from_world(_pending_world)
 		_pending_world = 0
 	elif placement == "heart":
-		if rewarded:
-			progress.add_heart(1)
+		if rewarded and progress.reward_heart_ad():
 			sfx.play("pickup", 0.0, 0.0)
-			if hearts_box.visible:
-				_update_hearts_box()
+		if hearts_box.visible:
+			_update_hearts_box()
+		_refresh_ready_text()
+	elif placement == "double":
+		_finish_double(rewarded)
+	elif placement == "dchest":
+		if rewarded:
+			var line := progress.double_dchest()
+			if line != "":
+				sfx.play("pickup", 0.0, 0.0)
+				menu.dchest_msg = tr("Sandık 2 kat açıldı: %s") % line
+		menu.refresh()
+		menu.update_dots()
 		_refresh_ready_text()
 	elif placement == "kor" and rewarded:
 		progress.reward_kor_ad()
@@ -3551,7 +3599,7 @@ func _on_press() -> void:
 			_tap()
 		State.DEAD:
 			if level_adv_t > 0.0:
-				if dead_time > 0.6:
+				if dead_time > 0.6 and not _double_wait:
 					_advance_level()
 			elif awaiting_revive:
 				if QUICK_RETRY:
@@ -3760,6 +3808,11 @@ func _notification(what: int) -> void:
 		# Uygulama arka plana giderse ya da kapanırsa tur içinde kazanılan Kor kaybolmasın
 		if progress != null and not autoplay:
 			progress.save()
+			# Günde en fazla bir hatırlatma: öncekini sil, ~22 saat sonrasına bir tane kur
+			if notify != null:
+				notify.on_background()
+	if what == NOTIFICATION_APPLICATION_RESUMED and notify != null and not autoplay:
+		notify.on_foreground()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		pressing = false
 		if crashlog != null:
@@ -3810,7 +3863,8 @@ func _process(delta: float) -> void:
 			dead_time += delta
 			if level_adv_t > 0.0:
 				# Bölüm bitti: alev süzülerek uçmaya devam eder, kart kapanınca sıradaki bölüm
-				level_adv_t -= delta
+				if not _double_wait:
+					level_adv_t -= delta
 				_scroll(delta, speed * 0.45)
 				fire.position.y = lerpf(fire.position.y, view.y * 0.46 + sin(dead_time * 2.4) * 18.0, minf(1.0, delta * 2.5))
 				if level_adv_t <= 0.0:
@@ -3913,6 +3967,29 @@ func _process(delta: float) -> void:
 	_update_obj_line()
 	_update_goals_hud(delta)
 	_hud_avoid_flame(delta)
+	_sync_scrim(delta)
+
+
+## Sonuç paneli açıkken arka plan yumuşakça kararır (panel kapanınca hemen kalkar)
+func _sync_scrim(delta: float) -> void:
+	if death_scrim == null or result_panel == null:
+		return
+	var on := result_panel.visible and state == State.DEAD
+	if not on:
+		death_scrim.hide()
+		death_scrim.modulate.a = 0.0
+		return
+	death_scrim.size = view
+	if not death_scrim.visible:
+		# Panelin ve tüm sonuç düğmelerinin arkasında kalsın
+		var lo := result_panel.get_index()
+		for n: Node in [revive_box, retry_btn, menu_btn]:
+			if n != null and n.get_parent() == ui_layer:
+				lo = mini(lo, n.get_index())
+		if death_scrim.get_index() > lo:
+			ui_layer.move_child(death_scrim, lo)
+	death_scrim.show()
+	death_scrim.modulate.a = move_toward(death_scrim.modulate.a, 1.0, delta * 3.0)
 
 
 func _update_play(delta: float) -> void:
@@ -4248,7 +4325,9 @@ func _update_play(delta: float) -> void:
 		_start_finale()
 		return
 	if meters >= next_mile:
-		_popup(Vector2(view.x * 0.5 - 60.0, 260.0), "%d m" % int(next_mile), Color(1.0, 0.92, 0.75))
+		# Bölümde ilerleme alttaki çubukta: metre yazısı yalnız serbest uçuşta (bölüm başlığına binmesin)
+		if not level_mode:
+			_popup(Vector2(view.x * 0.5 - 60.0, 260.0), "%d m" % int(next_mile), Color(1.0, 0.92, 0.75))
 		sfx.play("flare", -6.0, 0.0)
 		next_mile += 100.0
 
@@ -6205,14 +6284,19 @@ func _update_face_moods() -> void:
 
 func _popup(pos: Vector2, text: String, col: Color) -> void:
 	# Yazı alevi ve önündeki engelleri kapatmasın: alevin üstüne, kenara itilir; en fazla 3 yazı
+	# "+0°" gibi boş geri bildirim gösterilmez
+	if text == "+0°" or text == "-0°":
+		return
 	var live := get_tree().get_nodes_in_group("popup")
 	if live.size() >= 2:
 		(live[0] as Node).queue_free()
+		live.remove_at(0)
 	if fire != null and absf(pos.y - fire.position.y) < 150.0 and absf(pos.x - fire.position.x) < 260.0:
 		pos.y = maxf(fire.position.y - 190.0 - 46.0 * live.size(), 230.0)
 		pos.x = clampf(fire.position.x - 60.0, 40.0, view.x - 300.0)
 	# Skorun ve ısı barının altında kalmasın
 	pos.y = maxf(pos.y, 300.0)
+	pos.y = _popup_free_y(pos, text, live)
 	var l := Label.new()
 	l.add_to_group("popup")
 	l.text = text
@@ -6221,6 +6305,8 @@ func _popup(pos: Vector2, text: String, col: Color) -> void:
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	l.add_theme_constant_override("outline_size", 6)
 	l.position = pos + Vector2(-40, -70)
+	# Ekranın sağ/sol kenarından taşmasın
+	l.position.x = clampf(l.position.x, 12.0, maxf(12.0, view.x - l.get_minimum_size().x - 12.0))
 	world.add_child(l)
 	l.pivot_offset = Vector2(l.size.x * 0.5, l.size.y)
 	l.scale = Vector2(0.55, 0.55)
@@ -6230,6 +6316,30 @@ func _popup(pos: Vector2, text: String, col: Color) -> void:
 	tw.tween_property(l, "position:y", l.position.y - 70.0, 0.8)
 	tw.tween_property(l, "modulate:a", 0.0, 0.8).set_delay(0.2)
 	tw.chain().tween_callback(l.queue_free)
+
+
+## Yüzen yazı başka yazının üstüne binmesin: duyuru, dünya kartı, hedef satırları ve canlı yazılar
+## dolu sayılır; yazı ömrü boyunca (70 px yükselir) en yakın boş dikey yere kayar
+func _popup_free_y(pos: Vector2, text: String, live: Array) -> float:
+	var h := 40.0 * float(text.count("\n") + 1) + 70.0
+	var w := 30.0 + 15.0 * float(text.length())
+	var rects: Array = _note_rects()
+	if goals_hud != null and goals_hud.visible:
+		rects.append(Rect2(0, goals_hud.position.y, view.x, float(goals_hud.call("total_h"))))
+	for n in live:
+		var pl := n as Label
+		if pl == null or pl.is_queued_for_deletion():
+			continue
+		if pl.position.x < pos.x - 40.0 + w and pl.position.x + pl.size.x > pos.x - 40.0:
+			rects.append(Rect2(0, pl.position.y, view.x, pl.size.y))
+	if rects.is_empty():
+		return pos.y
+	# Kayarken alevin üstüne de inmesin
+	if fire != null and absf(pos.x + w * 0.5 - fire.position.x) < w * 0.5 + 90.0:
+		rects.append(Rect2(0, fire.position.y - 110.0, view.x, 200.0))
+	# rects ekran üstünden ölçülür; yazının kapladığı alan pos.y - 140 .. pos.y - 70 + satırlar
+	var y := free_slot(pos.y - 140.0, h, rects, 230.0 + top_inset, ground_y - 20.0)
+	return y + 140.0
 
 
 func _burst(pos: Vector2, col: Color, amount: int = 18, vmax: float = 220.0) -> void:
@@ -7167,6 +7277,22 @@ func _fill_death_goals() -> void:
 	res_goals.call("set_rows", _goal_rows(gl, true, goal_next_line(gl)))
 
 
+## Bölüm başı hedef satırları ekrandayken duyuru yazısı onların altına iner (üst üste binmesin);
+## alev o hizadaysa yazı alevin altına geçer
+func _banner_below_goals() -> void:
+	if goals_hud == null or not goals_hud.visible:
+		return
+	var g_end := goals_hud.position.y + float(goals_hud.call("total_h")) + 28.0
+	var y := banner_label.position.y
+	var lines := banner_label.text.count("\n") + 1
+	if y >= g_end or y + 46.0 * lines < goals_hud.position.y:
+		return
+	y = g_end
+	if fire != null and state == State.PLAYING and absf(fire.position.y - (y + 24.0)) < 110.0:
+		y = fire.position.y + 120.0
+	banner_label.position.y = y
+
+
 ## Bölüm başı hedef satırları (2 sn) ve ALEV kademesi süresi
 func _update_goals_hud(delta: float) -> void:
 	if level_mode and state == State.PLAYING and not paused and power_tier() == 3:
@@ -7180,6 +7306,8 @@ func _update_goals_hud(delta: float) -> void:
 	if not goals_hud.visible:
 		goals_hud.call("set_rows", _goal_rows(level_goals(false), false, ""))
 		goals_hud.show()
+		if _banner_active():
+			_banner_below_goals()
 	goals_intro_t -= delta
 	goals_hud.modulate.a = clampf(goals_intro_t / 0.4, 0.0, 1.0) * clampf((GOALS_INTRO_T - goals_intro_t) / 0.25, 0.0, 1.0)
 	if goals_intro_t <= 0.0:
@@ -7591,6 +7719,9 @@ func _complete_level() -> void:
 	var up: int = progress.add_flame_xp((20 + 10 * nst) if bool(res[2]) else (8 + 4 * nst))
 	# Kısa şerit, sonra kendiliğinden sıradaki bölüm
 	level_adv_t = LEVEL_ADV_T + (FIRST_CLEAR_EXTRA_T if welcome_gift > 0 else 0.0)
+	var offer_double := _double_offer_ok(kor_total)
+	if offer_double:
+		level_adv_t = maxf(level_adv_t, DOUBLE_OFFER_T)
 	var ui := LevelToastScript.new()
 	ui.view = view
 	ui.top_y = 175.0 + top_inset
@@ -7625,6 +7756,10 @@ func _complete_level() -> void:
 	if unlock != "":
 		notes.append(unlock)
 	var notes_y := maxf(440.0 + top_inset, ui.rect().end.y + 60.0)
+	_double_kor = kor_total if offer_double else 0
+	if offer_double:
+		_show_double_btn(ui)
+		notes_y = maxf(notes_y, double_btn.position.y + double_btn.size.y + 60.0)
 	for i in notes.size():
 		_popup(Vector2(view.x * 0.5 - 150.0, notes_y + 50.0 * i), str(notes[i]), Color(1.0, 0.88, 0.5))
 	progress.save()
@@ -7749,6 +7884,77 @@ func _close_level_end() -> void:
 	if level_end_ui != null and is_instance_valid(level_end_ui):
 		level_end_ui.queue_free()
 	level_end_ui = null
+	double_btn = null   # şeridin çocuğu: onunla birlikte silinir
+	_double_kor = 0
+	_double_wait = false
+
+
+## Bölüm sonu 2x Kor teklifi: yeni oyuncuya yok, reklam hazırsa, günlük sınır içinde
+func _double_offer_ok(kor_earned: int) -> bool:
+	if autoplay or daily_run or not level_mode or services == null or not services.ads_on():
+		return false
+	return progress.can_double(level_g, kor_earned) and services.ad_ready("double")
+
+
+## Şeridin altında küçük düğme; şerit silinince o da gider
+func _show_double_btn(ui: Control) -> void:
+	var b := Button.new()
+	b.theme = menu.theme
+	b.text = tr("2x Kor (reklam)")
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 26)
+	b.add_theme_color_override("font_color", Color(1.0, 0.82, 0.42))
+	for st_name in ["normal", "hover", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.3, 0.13, 0.05, 0.94) if st_name != "pressed" else Color(0.5, 0.22, 0.08, 0.96)
+		sb.border_color = Color(1.0, 0.7, 0.32, 0.95)
+		sb.set_border_width_all(3)
+		sb.set_corner_radius_all(34)
+		b.add_theme_stylebox_override(st_name, sb)
+	b.size = Vector2(300, 68)
+	b.position = Vector2((view.x - b.size.x) * 0.5, ui.rect().end.y + 16.0)
+	b.pivot_offset = b.size * 0.5
+	b.pressed.connect(_on_double_pressed)
+	ui.add_child(b)
+	double_btn = b
+	# Hafif nabız: dikkat çeker ama bağırmaz
+	var tw := b.create_tween().set_loops(4)
+	tw.tween_property(b, "scale", Vector2(1.04, 1.04), 0.35)
+	tw.tween_property(b, "scale", Vector2.ONE, 0.35)
+
+
+func _on_double_pressed() -> void:
+	if _double_wait or _double_kor <= 0 or services.is_busy() or level_adv_t <= 0.0:
+		return
+	_double_wait = true
+	if double_btn != null and is_instance_valid(double_btn):
+		double_btn.disabled = true
+		double_btn.hide()
+	if level_end_ui != null and is_instance_valid(level_end_ui):
+		level_end_ui.hold = true
+	services.show_rewarded_ad("double")
+
+
+## Reklam bitti: izlediyse bölüm Kor'u bir kez daha; her durumda kısa süre sonra akış sürer
+func _finish_double(rewarded: bool) -> void:
+	var was := _double_wait
+	_double_wait = false
+	var on_strip := level_end_ui != null and is_instance_valid(level_end_ui)
+	if on_strip:
+		level_end_ui.hold = false
+	if not was or state != State.DEAD or level_adv_t <= 0.0:
+		return
+	var add := progress.reward_double(_double_kor) if rewarded else 0
+	if add > 0:
+		sfx.play("pickup", 0.0, 0.0)
+		fire.pulse_ring(Color(1.0, 0.85, 0.45))
+		if on_strip:
+			level_end_ui.set_line(tr("+%d Kor") % (_double_kor + add) + "  ·  2x")
+		_popup(Vector2(view.x * 0.5 - 150.0, view.y * 0.36), tr("2x Kor! +%d") % add, Color(1.0, 0.88, 0.5))
+	_double_kor = 0
+	level_adv_t = maxf(level_adv_t, 1.4 if add > 0 else 0.8)
+	if on_strip:
+		level_end_ui.extend(level_adv_t)
 
 
 ## İlk turlarda kontrol sade kalsın: yetenek eğitim bitince açılır

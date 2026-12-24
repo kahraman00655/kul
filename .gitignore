@@ -6,3 +6,6 @@ export_credentials.cfg
 !android/debug.keystore
 android/build/
 android/.build_version
+# CI indirir (tools/fetch_notification_plugin.sh): depoya girmesin
+addons/NotificationSchedulerPlugin/
+addons/GMPShared/

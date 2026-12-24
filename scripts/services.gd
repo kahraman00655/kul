@@ -50,8 +50,23 @@ func ads_on() -> bool:
 ## Bu yerleşim için reklam şu an gösterilebilir mi
 func ad_ready(placement: String) -> bool:
 	if ads_real:
-		return _admob != null and _admob.is_ready(placement)
+		return _admob != null and _admob.is_ready(admob_unit_for(placement))
 	return test_mode
+
+
+## AdMob'da yalnız iki ödüllü birim var: "revive" kendi birimini, diğer her ödüllü yerleşim
+## ("kor", "world", "heart", "double", "dchest"...) "kor" birimini kullanır
+static func admob_unit_for(placement: String) -> String:
+	if placement == "revive" or placement == "inter":
+		return placement
+	return "kor"
+
+
+## AdMob'dan dönen birim adını asıl istenen yerleşime çevirir
+static func restore_placement(admob_placement: String, pending: String) -> String:
+	if admob_placement == "kor" and pending != "" and admob_unit_for(pending) == "kor":
+		return pending
+	return admob_placement
 
 
 func privacy_options_required() -> bool:
@@ -78,9 +93,8 @@ func show_privacy_options() -> void:
 
 func _on_admob_finished(placement: String, rewarded: bool) -> void:
 	_busy = false
-	# "world" (dünyadan başla) AdMob'da "kor" birimini kullanır; asıl isteği geri ver
-	if placement == "kor" and (_pending_placement == "world" or _pending_placement == "heart"):
-		placement = _pending_placement
+	# "revive" dışındaki ödüllü yerleşimler AdMob'da "kor" birimini kullanır; asıl isteği geri ver
+	placement = restore_placement(placement, _pending_placement)
 	_pending_placement = ""
 	ad_finished.emit(placement, rewarded)
 
@@ -97,13 +111,14 @@ func is_busy() -> bool:
 	return _busy
 
 
-## placement: "revive" (sönünce devam) veya "kor" (mağazada +Kor)
+## placement: "revive" (sönünce devam), "kor" (mağazada +Kor), "world", "heart", "double" (bölüm sonu 2x),
+## "dchest" (günlük sandık 2 kat). ad_finished aynı adla döner; ödül yalnız rewarded == true iken verilir
 func show_rewarded_ad(placement: String) -> void:
 	if _busy:
 		return
 	_pending_placement = placement
 	if ads_real:
-		if _admob.show_rewarded("revive" if placement == "revive" else "kor"):
+		if _admob.show_rewarded(admob_unit_for(placement)):
 			_busy = true
 		else:
 			_toast(tr("Reklam henüz hazır değil, biraz sonra dene"))

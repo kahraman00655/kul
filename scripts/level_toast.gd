@@ -66,8 +66,24 @@ func _stat_y() -> float:
 	return top_y + H + (SUB_STEP + 36.0 if _sub != "" else 36.0) + (34.0 if obj_line != "" else 0.0)
 
 
+## Bölüm sonu "2x Kor" reklamı izlenirken şerit sönmesin; bitince kalan süreyi uzatır
+var hold := false
+
+
+func extend(t_left: float) -> void:
+	dur = maxf(dur, _t + t_left)
+
+
+## Kor satırını değiştir (2x Kor alındı)
+func set_line(t: String) -> void:
+	_line = t
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
 	_t += delta
+	if hold:
+		dur = maxf(dur, _t + 0.3)
 	for i in 3:
 		if not _popped[i] and _t >= 0.15 + i * 0.15:
 			_popped[i] = true

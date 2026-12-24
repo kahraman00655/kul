@@ -17,7 +17,7 @@ general/ios/enabled=false
 
 config/name="Ashbound"
 config/description="Rüzgârlı karanlıkta sönmemeye çalışan küçük bir ateş."
-config/version="2.00"
+config/version="2.01"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.035, 0.03, 0.04, 1)
@@ -40,7 +40,7 @@ window/handheld/orientation=1
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/admob/plugin.cfg", "res://addons/godotx_firebase/plugin.cfg")
+enabled=PackedStringArray("res://addons/admob/plugin.cfg", "res://addons/godotx_firebase/plugin.cfg", "res://addons/ashbound_android/plugin.cfg")
 
 [gui]
 

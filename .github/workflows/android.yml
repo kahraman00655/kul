@@ -34,6 +34,9 @@ jobs:
           # Küçük boyut için release şablonu (arm64), test modu "testmode" özelliğiyle açık. Sabit debug anahtarı: yeni APK eskisinin üzerine güncelleme olarak kurulabilsin
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$GITHUB_WORKSPACE/android/debug.keystore"
           mkdir -p build
+          # Bildirim eklentisi (Notification Scheduler v6.0, MIT): sürüm arşivi indirilir (olmazsa kaynaktan derlenir),
+          # addons/ altına kurulur ve editör eklentisi olarak açılır. Eksik/bozuksa derleme burada durur.
+          sh tools/fetch_notification_plugin.sh
           timeout 300 godot --headless --import || true
           # Duman testi: oyunu 90 sn (oyun zamanı) kendi kendine oynat, betik hatası varsa dur
           timeout 300 godot --headless --fixed-fps 60 --quit-after 10800 -- --autoplay 2>&1 | tee smoke.log
@@ -189,6 +192,10 @@ jobs:
           timeout 200 godot --headless --fixed-fps 60 -s res://tests/tepki_test.gd 2>&1 | tee tepki.log
           if grep -q "SCRIPT ERROR\|Parse Error" tepki.log; then exit 1; fi
           grep -q "TEPKI PASS" tepki.log || exit 1
+          # Reklam ödülleri testi: bedava kalp, 2x Kor, günlük sandık
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/reklam2_test.gd 2>&1 | tee reklam2.log
+          if grep -q "SCRIPT ERROR\|Parse Error" reklam2.log; then exit 1; fi
+          grep -q "REKLAM2 PASS" reklam2.log || exit 1
           # İçerik testi: kor çiçeği ve kül girdabı (çarpışma, ödül, hasar, bağışıklık)
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/icerik_test.gd 2>&1 | tee icerik.log
           if grep -E "SCRIPT ERROR|Parse Error" icerik.log; then echo "İçerik testinde betik hatası"; exit 1; fi
@@ -209,6 +216,10 @@ jobs:
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/kalp_test.gd 2>&1 | tee kalp.log
           if grep -E "SCRIPT ERROR|Parse Error" kalp.log; then echo "Kalp testinde betik hatası"; exit 1; fi
           grep -q "KALP PASS" kalp.log || { echo "Kalp testi başarısız"; exit 1; }
+          # Bildirim testi (sahte eklenti): günde tek hatırlatma, öncekini iptal, 2. bölüm şartı, ayar/izin saygısı
+          timeout 120 godot --headless --fixed-fps 60 -s res://tests/bildirim_test.gd 2>&1 | tee bildirim.log
+          if grep -E "SCRIPT ERROR|Parse Error" bildirim.log; then echo "Bildirim testinde betik hatası"; exit 1; fi
+          grep -q "BILDIRIM PASS" bildirim.log || { echo "Bildirim testi başarısız"; exit 1; }
           # Kontrol testi: dokunuş/basılı tutma her kare hızında aynı, ikinci parmak, düğme üstü
           for f in 30 60 120; do
             timeout 120 godot --headless --fixed-fps $f -s res://tests/kontrol_test.gd 2>&1 | tee kontrol.log
@@ -225,6 +236,8 @@ jobs:
           AAPT=$(find / -name aapt2 -type f -path "*36*" 2>/dev/null | head -1); [ -z "$AAPT" ] && AAPT=$(find / -name aapt2 -type f 2>/dev/null | head -1)
           "$AAPT" dump badging build/kul.apk | grep -E "^package|targetSdkVersion|sdkVersion" || true
           "$AAPT" dump permissions build/kul.apk || true
+          # Bildirim eklentisi APK'da olmalı (sınıflar, alıcı, simge); tam zamanlı alarm / pil izni olmamalı
+          sh tools/check_notification_build.sh build/kul.apk "$AAPT"
           # İmza kontrolü: APK, depodaki sabit debug anahtarıyla imzalanmış olmalı
           SIGNER=$(find / -name apksigner -type f 2>/dev/null | head -1)
           "$SIGNER" verify --print-certs build/kul.apk | grep -i "SHA-256" | head -1
@@ -303,6 +316,10 @@ jobs:
           unzip -l build/kul.aab | grep -q "base/lib/arm64-v8a/libgodot_android.so" || { echo "::error::AAB'de arm64-v8a yok"; exit 1; }
           unzip -l build/kul.aab | grep -q "base/lib/armeabi-v7a/libgodot_android.so" || { echo "::error::AAB'de armeabi-v7a yok"; exit 1; }
           unzip -l build/kul.aab | grep -q "base/lib/arm64-v8a/libcrashlytics.so" || { echo "::error::AAB'de Crashlytics yok (patch_gradle / exclude_filter kontrol et)"; exit 1; }
+          # Bildirim eklentisi: sınıflar dex'te, alıcılar ve POST_NOTIFICATIONS manifestte, simge kaynaklarda;
+          # SCHEDULE_EXACT_ALARM / REQUEST_IGNORE_BATTERY_OPTIMIZATIONS manifestte OLMAMALI
+          [ -d addons/NotificationSchedulerPlugin ] || { echo "::error::addons/NotificationSchedulerPlugin yok (fetch_notification_plugin.sh çalışmadı)"; exit 1; }
+          sh tools/check_notification_build.sh build/kul.aab
 
       # Yalnızca main: dallardaki denemeler sürüm sayfasına düşmesin
       - uses: softprops/action-gh-release@v2
