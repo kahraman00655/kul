@@ -83,6 +83,13 @@ var bat_y := 0.0
 var gave_up := false
 var _chase_t := 0.0
 var _screeched := false
+const FxTex := preload("res://scripts/fx_tex.gd")
+## Grafik kalitesi (0 düşük: süs ayrıntıları azalır)
+var _q := 2
+
+
+func _ready() -> void:
+	_q = FxTex.quality(self)
 
 
 func setup_fog(x: float, top: float, bot: float, ground_y: float, ptop: float) -> void:
@@ -611,7 +618,7 @@ func _draw_geyser() -> void:
 		var k := fposmod(_t * (0.35 + s * 0.2) + s, 1.0)
 		var r := 10.0 + 22.0 * k + 14.0 * wk
 		var a := (0.12 + 0.2 * wk) * (1.0 - k)
-		draw_circle(Vector2((s - 0.5) * 50.0 + sin(_t + i) * 8.0, -20.0 - 110.0 * k), r, Color(0.88, 0.92, 0.95, a))
+		FxTex.puff(self, Vector2((s - 0.5) * 50.0 + sin(_t + i) * 8.0, -20.0 - 110.0 * k), r * 1.5, Color(0.88, 0.92, 0.95, a * 1.6))
 	_draw_vent(shake, wk)
 
 
@@ -630,11 +637,19 @@ func _draw_vent(shake: float, wk: float) -> void:
 	draw_colored_polygon(PackedVector2Array([Vector2(-74, 6) + o, Vector2(-60, -12) + o, Vector2(-38, -28) + o,
 		Vector2(-16, -34) + o, Vector2(-20, -24) + o, Vector2(-44, -14) + o]), mid)
 	draw_polyline(mound, crust.darkened(0.25), 2.0, true)
+	if _q > 0:
+		# Islak taşta parlayan benekler ve yosunlu taban
+		for i in 5:
+			var sx := -58.0 + i * 26.0
+			draw_circle(Vector2(sx, -8.0 - 10.0 * sin(PI * (i + 0.5) / 5.0)) + o, 2.0, Color(0.85, 0.95, 1.0, 0.35 + 0.3 * sin(_t * 2.0 + i)))
+		draw_line(Vector2(-70, 4) + o, Vector2(70, 4) + o, Color(0.25, 0.4, 0.3, 0.8), 3.0)
 	# Ağız: mineral kabuklu dudak ve içinde kaynayan su
 	draw_circle(Vector2(0, -32) + o, 25.0, crust.darkened(0.15))
 	draw_circle(Vector2(0, -32) + o, 19.0, Color(0.1, 0.16, 0.22))
 	var glow := 0.4 + 0.6 * wk
 	draw_circle(Vector2(0, -31) + o, 14.0, Color(0.35, 0.65, 0.9, 0.55 + 0.4 * wk))
+	FxTex.glow(self, Vector2(0, -32) + o, 30.0 + 16.0 * wk, Color(0.55, 0.85, 1.0, 0.25 + 0.4 * wk))
+	draw_arc(Vector2(0, -32) + o, 23.0, PI * 1.05, PI * 1.6, 10, Color(1, 1, 1, 0.45), 2.0, true)
 	for i in 3:
 		var bx := sin(_t * (5.0 + i) + i * 2.0) * 7.0
 		draw_circle(Vector2(bx, -33 - i * 2.0) + o, 3.0 + 2.0 * glow * float(i % 2), Color(0.85, 0.95, 1.0, 0.7))
@@ -664,9 +679,15 @@ func _draw_water_column(hh: float) -> void:
 	# Dış hale
 	draw_rect(Rect2(-hw - 22.0, -hh, (hw + 22.0) * 2.0, hh), Color(0.5, 0.78, 1.0, 0.1))
 	draw_colored_polygon(poly, Color(0.38, 0.66, 0.95, 0.82))
-	# Gölgeli sağ yarı, parlak orta çekirdek
-	draw_rect(Rect2(hw * 0.25, -hh, hw * 0.6, hh), Color(0.22, 0.45, 0.78, 0.45))
-	draw_rect(Rect2(-hw * 0.35, -hh, hw * 0.4, hh), Color(0.85, 0.95, 1.0, 0.55))
+	# Gölgeli sağ yarı, parlak orta çekirdek (yatay degrade şeritler)
+	var e := PackedVector2Array()
+	draw_primitive(PackedVector2Array([Vector2(0, -hh), Vector2(hw * 0.95, -hh), Vector2(hw * 0.95, 0), Vector2(0, 0)]),
+		PackedColorArray([Color(0.22, 0.45, 0.78, 0.0), Color(0.15, 0.35, 0.7, 0.6), Color(0.15, 0.35, 0.7, 0.6), Color(0.22, 0.45, 0.78, 0.0)]), e)
+	draw_primitive(PackedVector2Array([Vector2(-hw * 0.6, -hh), Vector2(-hw * 0.15, -hh), Vector2(-hw * 0.15, 0), Vector2(-hw * 0.6, 0)]),
+		PackedColorArray([Color(0.9, 0.97, 1.0, 0.0), Color(0.9, 0.97, 1.0, 0.65), Color(0.9, 0.97, 1.0, 0.65), Color(0.9, 0.97, 1.0, 0.0)]), e)
+	draw_primitive(PackedVector2Array([Vector2(-hw * 0.15, -hh), Vector2(hw * 0.25, -hh), Vector2(hw * 0.25, 0), Vector2(-hw * 0.15, 0)]),
+		PackedColorArray([Color(0.9, 0.97, 1.0, 0.65), Color(0.9, 0.97, 1.0, 0.0), Color(0.9, 0.97, 1.0, 0.0), Color(0.9, 0.97, 1.0, 0.65)]), e)
+	FxTex.puff(self, Vector2(0, -hh), hw * 2.2, Color(0.85, 0.95, 1.0, 0.35))
 	# Akış çizgileri: yukarı hızla kayan beyaz çizgiler
 	for i in 8:
 		var s := _seeds[i]
@@ -741,8 +762,7 @@ func _draw_pendulum() -> void:
 func _draw_ice_ball(c: Vector2, rot: float) -> void:
 	var pulse := 0.5 + 0.5 * sin(_t * 4.0)
 	# Soğuk hale
-	for i in 3:
-		draw_circle(c, BALL_R + 24.0 - i * 8.0, Color(0.55, 0.8, 1.0, 0.05 + 0.03 * i + 0.03 * pulse))
+	FxTex.glow(self, c, BALL_R + 40.0, Color(0.55, 0.8, 1.0, 0.35 + 0.15 * pulse))
 	# Buz dikenleri: gülleyle birlikte döner
 	for i in 8:
 		var ang := -rot * 2.0 + TAU * i / 8.0
@@ -759,6 +779,9 @@ func _draw_ice_ball(c: Vector2, rot: float) -> void:
 	draw_line(c + Vector2(4, -6), c + Vector2(20, 10), Color(0.3, 0.48, 0.72, 0.8), 2.0, true)
 	draw_line(c + Vector2(12, 2), c + Vector2(24, -4), Color(0.3, 0.48, 0.72, 0.8), 1.5, true)
 	draw_arc(c, BALL_R, 0.0, TAU, 36, Color(0.18, 0.3, 0.5), 3.0, true)
+	# Alt kenarda yansıyan soğuk ışık, üstte geniş cam parıltısı
+	draw_arc(c, BALL_R - 4.0, PI * 0.15, PI * 0.85, 14, Color(0.75, 0.9, 1.0, 0.55), 3.0, true)
+	FxTex.glow(self, c + Vector2(-14, -16), 16.0, Color(1, 1, 1, 0.5))
 	draw_circle(c + Vector2(-16, -18), 6.0, Color(1, 1, 1, 0.85))
 	if _hit_fx > 0.0:
 		draw_circle(c, BALL_R + 4.0, Color(1, 1, 1, 0.5 * _hit_fx))
@@ -768,8 +791,7 @@ func _draw_stone_ball(c: Vector2, rot: float) -> void:
 	var body := Color(0.4, 0.32, 0.27)
 	var lit := Color(0.6, 0.48, 0.4)
 	# Sıcak hale: koyu harabe zemininde de seçilsin
-	for i in 3:
-		draw_circle(c, BALL_R + 22.0 - i * 7.0, Color(1.0, 0.55, 0.25, 0.05 + 0.025 * i))
+	FxTex.glow(self, c, BALL_R + 36.0, Color(1.0, 0.55, 0.25, 0.3))
 	# Taş çıkıntılar (dikensiz, küt)
 	for i in 6:
 		var ang := -rot * 2.0 + TAU * i / 6.0
@@ -779,8 +801,11 @@ func _draw_stone_ball(c: Vector2, rot: float) -> void:
 	draw_circle(c + Vector2(-12, -12), BALL_R * 0.35, lit.lightened(0.15))
 	# İçinde sönük kor olan çatlak (eski ocak taşı)
 	var g := 0.5 + 0.5 * sin(_t * 5.0)
+	FxTex.glow(self, c + Vector2(2, 8), 20.0, Color(1.0, 0.5, 0.2, 0.25 + 0.25 * g))
 	draw_polyline(PackedVector2Array([c + Vector2(-14, 8), c + Vector2(-2, 2), c + Vector2(6, 14), c + Vector2(18, 8)]),
 		Color(1.0, 0.5, 0.2, 0.45 + 0.3 * g), 2.5, true)
+	draw_polyline(PackedVector2Array([c + Vector2(-14, 8), c + Vector2(-2, 2), c + Vector2(6, 14), c + Vector2(18, 8)]),
+		Color(1.0, 0.9, 0.6, 0.3 + 0.4 * g), 1.0, true)
 	draw_arc(c, BALL_R, 0.0, TAU, 36, Color(0.15, 0.1, 0.08), 3.0, true)
 	# Işık alan üst kenar: pillar kayalarındaki gibi sıcak bir çizgi
 	draw_arc(c, BALL_R - 2.0, PI * 1.05, PI * 1.6, 12, Color(1.0, 0.7, 0.4, 0.8), 2.5, true)
@@ -810,13 +835,23 @@ func _draw_mill() -> void:
 		var hw := lerpf(24.0, 56.0, k)
 		draw_line(Vector2(-hw + 3, y), Vector2(hw - 3, y), Color(0.14, 0.11, 0.1), 2.0)
 	draw_line(Vector2(24, 10), Vector2(56, gh + 10.0), Color(0.1, 0.08, 0.07), 3.0)
+	draw_line(Vector2(-24, 10), Vector2(-56, gh + 10.0), Color(1.0, 0.7, 0.45, 0.35), 2.0)
+	if _q > 0:
+		# Taş sıralarında dikey derzler (şaşırtmalı)
+		for i in rows:
+			var y0 := i * 46.0 + 10.0
+			var k := (y0 + 23.0) / maxf(gh, 1.0)
+			var hw := lerpf(24.0, 56.0, clampf(k, 0.0, 1.0))
+			for j in 3:
+				var x := lerpf(-hw, hw, (j + (0.25 if i % 2 == 0 else 0.75)) / 3.0)
+				draw_line(Vector2(x, y0 + 3.0), Vector2(x, y0 + 43.0), Color(0.14, 0.11, 0.1, 0.8), 1.5)
 	# Kor ışıklı küçük pencere ve kapı (içeride hâlâ bir ocak yanıyor)
 	var fl := 0.75 + 0.25 * sin(_t * 9.0) * sin(_t * 3.7)
 	var wy := gh * 0.38
 	draw_rect(Rect2(-9, wy - 12, 18, 22), Color(0.08, 0.05, 0.04))
 	draw_rect(Rect2(-7, wy - 10, 14, 18), Color(1.0, 0.6, 0.22, 0.85 * fl))
 	draw_line(Vector2(0, wy - 10), Vector2(0, wy + 8), Color(0.08, 0.05, 0.04), 2.0)
-	draw_circle(Vector2(0, wy), 26.0, Color(1.0, 0.55, 0.2, 0.08 * fl))
+	FxTex.glow(self, Vector2(0, wy), 44.0, Color(1.0, 0.55, 0.2, 0.35 * fl))
 	draw_colored_polygon(PackedVector2Array([Vector2(-16, gh + 10.0), Vector2(-16, gh - 30.0), Vector2(0, gh - 42.0), Vector2(16, gh - 30.0), Vector2(16, gh + 10.0)]), Color(0.08, 0.05, 0.04))
 	# Çatı (göbeğin arkasında)
 	draw_colored_polygon(PackedVector2Array([Vector2(-36, 14), Vector2(0, -30), Vector2(36, 14)]), wood)
@@ -882,7 +917,8 @@ func _draw_fog() -> void:
 		var y := lerpf(t + 30.0, b - 30.0, _seeds[(i + 9) % 40])
 		var r := 50.0 + 40.0 * _seeds[(i + 3) % 40]
 		var wob := Vector2(sin(_t * 0.7 + s * 9.0) * 12.0, cos(_t * 0.5 + s * 5.0) * 8.0)
-		draw_circle(Vector2(x, y) + wob, r, Color(0.38, 0.55, 0.22, 0.16))
+		var tone := Color(0.32, 0.5, 0.2).lerp(Color(0.5, 0.68, 0.3), _seeds[(i + 5) % 40])
+		FxTex.puff(self, Vector2(x, y) + wob, r * 1.35, Color(tone, 0.32))
 	# Açık şeride bakan kenar: kıvrımlı, parlak zehir yeşili (nereye kadar olduğu net)
 	var edge_y := b if top_side else t
 	var pts := PackedVector2Array()
@@ -890,20 +926,22 @@ func _draw_fog() -> void:
 		var k := float(i) / 24.0
 		var x := lerpf(-hw, hw, k)
 		pts.append(Vector2(x, edge_y + sin(_t * 2.0 + k * 14.0) * 9.0))
-	for i in pts.size():
-		draw_circle(pts[i], 18.0, Color(0.45, 0.65, 0.25, 0.22))
+	for i in range(0, pts.size(), 2 if _q > 0 else 4):
+		FxTex.puff(self, pts[i], 34.0, Color(0.5, 0.72, 0.28, 0.4))
 	draw_polyline(pts, Color(0.7, 1.0, 0.35, 0.75), 3.0, true)
 	# Kabarcık zerreleri: yavaşça yükselen zehir damlaları
 	for i in 10:
 		var s := _seeds[i + 28]
 		var k := fposmod(_t * (0.25 + s * 0.2) + s, 1.0)
 		var y := lerpf(b - 20.0, t + 20.0, k)
-		draw_circle(Vector2((s - 0.5) * FOG_W * 0.85, y), 4.0 + 3.0 * s, Color(0.75, 1.0, 0.4, 0.4 * sin(k * PI)))
+		var bp := Vector2((s - 0.5) * FOG_W * 0.85, y)
+		FxTex.glow(self, bp, 12.0 + 6.0 * s, Color(0.75, 1.0, 0.4, 0.45 * sin(k * PI)))
+		draw_arc(bp, 3.0 + 3.0 * s, 0.0, TAU, 10, Color(0.85, 1.0, 0.55, 0.6 * sin(k * PI)), 1.2, true)
 	# Kafatası yerine sade uyarı: sisin ortasında kıvrık zehir işareti (üç damla)
 	var c := Vector2(0, (t + b) * 0.5)
 	for i in 3:
 		var a := _t * 0.6 + TAU * i / 3.0
-		draw_circle(c + Vector2(cos(a), sin(a)) * 26.0, 9.0, Color(0.8, 1.0, 0.45, 0.3))
+		FxTex.glow(self, c + Vector2(cos(a), sin(a)) * 26.0, 16.0, Color(0.8, 1.0, 0.45, 0.45))
 
 
 # ------------------------------------------------------------ çizim: çığ
@@ -961,7 +999,14 @@ func _draw_avalanche() -> void:
 		poly.append(Vector2(AV_THICK + 200.0, y1))
 		poly.append(Vector2(AV_THICK + 200.0, y0))
 		draw_colored_polygon(poly, Color(0.9, 0.95, 1.0, 0.93))
-		draw_rect(Rect2(AV_THICK * 0.45, y0, AV_THICK, y1 - y0), Color(0.7, 0.8, 0.92, 0.5))
+		# Derinlik: arkaya doğru mavileşen gölge, önde kabaran kar bulutları
+		var e := PackedVector2Array()
+		draw_primitive(PackedVector2Array([Vector2(30, y0), Vector2(AV_THICK + 200.0, y0), Vector2(AV_THICK + 200.0, y1), Vector2(30, y1)]),
+			PackedColorArray([Color(0.6, 0.72, 0.9, 0.0), Color(0.55, 0.68, 0.88, 0.6), Color(0.55, 0.68, 0.88, 0.6), Color(0.6, 0.72, 0.9, 0.0)]), e)
+		var step_i := 1 if _q > 0 else 2
+		for i in range(0, n + 1, step_i):
+			var y := lerpf(y0, y1, float(i) / n)
+			FxTex.puff(self, Vector2(sin(_t * 9.0 + y * 0.03) * 16.0 + 30.0, y), 46.0 + 14.0 * _seeds[i % 40], Color(1, 1, 1, 0.55))
 		draw_polyline(poly.slice(0, n + 1), Color(1, 1, 1), 4.0, true)
 		# Önde savrulan kar topakları
 		for i in 10:
@@ -1016,7 +1061,7 @@ func _draw_doors() -> void:
 			draw_circle(Vector2(0, ry), 5.0, Color(0.1, 0.07, 0.06))
 			if on > 0.0:
 				draw_circle(Vector2(0, ry), 4.0 * clampf(on, 0.3, 1.0) + 1.0, Color(rc.r, rc.g, rc.b, 0.9))
-				draw_circle(Vector2(0, ry), 11.0, Color(rc.r, rc.g, rc.b, 0.18 * clampf(on, 0.0, 1.0)))
+				FxTex.glow(self, Vector2(0, ry), 18.0, Color(rc.r, rc.g, rc.b, 0.55 * clampf(on, 0.0, 1.0)))
 		# Kapalı açıklık: iki taş kanat ve aralarında çatırdayan enerji ışını
 		if hh < full - 1.0:
 			if beam_on(i):
@@ -1024,7 +1069,9 @@ func _draw_doors() -> void:
 				for k in 9:
 					var u := float(k) / 8.0
 					jit.append(Vector2(lerpf(-hw - 6.0, hw + 6.0, u), c + sin(_t * 40.0 + k * 2.1) * 5.0 * (1.0 - absf(u - 0.5))))
-				draw_rect(Rect2(-hw - 30.0, c - 16.0, DOOR_W + 60.0, 32.0), Color(1.0, 0.35, 0.2, 0.16))
+				draw_rect(Rect2(-hw - 30.0, c - 16.0, DOOR_W + 60.0, 32.0), Color(1.0, 0.35, 0.2, 0.12))
+				for gx: float in [-hw * 0.6, 0.0, hw * 0.6]:
+					FxTex.glow(self, Vector2(gx, c), 26.0, Color(1.0, 0.4, 0.25, 0.35))
 				draw_polyline(jit, Color(1.0, 0.45, 0.3, 0.95), 5.0, true)
 				draw_polyline(jit, Color(1.0, 0.9, 0.8, 0.95), 2.0, true)
 			elif closing:
@@ -1041,12 +1088,25 @@ func _draw_doors() -> void:
 
 
 func _door_block(y0: float, y1: float, hw: float, stone: Color, stone_lit: Color, ink: Color) -> void:
-	draw_rect(Rect2(-hw, y0, hw * 2.0, y1 - y0), stone)
-	draw_rect(Rect2(-hw, y0, hw * 0.55, y1 - y0), stone_lit)
+	var e := PackedVector2Array()
+	# Yontma taş: sol yüz ışıkta, sağa doğru koyulaşan degrade; her sırada eğimli üst kenar ışığı
+	draw_primitive(PackedVector2Array([Vector2(-hw, y0), Vector2(hw, y0), Vector2(hw, y1), Vector2(-hw, y1)]),
+		PackedColorArray([stone_lit, stone.darkened(0.3), stone.darkened(0.3), stone_lit]), e)
+	draw_rect(Rect2(-hw, y0, 5.0, y1 - y0), Color(1.0, 0.75, 0.5, 0.25))
 	var y := y0 + 40.0
+	var row := int(y0 / 40.0)
 	while y < y1 - 6.0:
 		draw_line(Vector2(-hw + 2.0, y), Vector2(hw - 2.0, y), ink, 2.0)
+		draw_line(Vector2(-hw + 2.0, y + 2.0), Vector2(hw - 2.0, y + 2.0), Color(1.0, 0.85, 0.65, 0.18), 1.5)
+		if _q > 0:
+			var jx := (-8.0 if row % 2 == 0 else 10.0)
+			draw_line(Vector2(jx, y), Vector2(jx, minf(y + 40.0, y1)), Color(ink, 0.7), 1.5)
+			if row % 3 == 1:
+				# Çatlak ve yosun
+				draw_polyline(PackedVector2Array([Vector2(-hw + 8, y + 10), Vector2(-hw + 16, y + 18), Vector2(-hw + 13, y + 27)]), Color(ink, 0.8), 1.2, true)
+				draw_circle(Vector2(hw - 7, y + 3), 4.0, Color(0.24, 0.36, 0.2, 0.8))
 		y += 40.0
+		row += 1
 	draw_rect(Rect2(-hw, y0, hw * 2.0, y1 - y0), ink, false, 3.0)
 
 
@@ -1054,38 +1114,83 @@ func _door_block(y0: float, y1: float, hw: float, stone: Color, stone_lit: Color
 # Ekran uzayı: düğüm yarasanın gövdesi.
 
 func _draw_bat() -> void:
-	var body := Color(0.16, 0.12, 0.13)
-	var ash := Color(0.42, 0.38, 0.38)
+	var body := Color(0.17, 0.12, 0.13)
+	var fur := Color(0.32, 0.25, 0.25)
+	var mem := Color(0.2, 0.12, 0.13)
+	var mem_lit := Color(0.42, 0.2, 0.18)   # alevin arkadan geçen ışığı: zar uçlara doğru kızıllaşır
+	var bone := Color(0.52, 0.44, 0.44)
+	var ink := Color(0.07, 0.05, 0.05)
 	var ember := Color(1.0, 0.45, 0.2)
-	var flap := sin(_t * (16.0 if bat_chasing() else 10.0))
+	var chasing := bat_chasing()
+	var ph := _t * (16.0 if chasing else 10.0)
+	# Çırpış: aşağı vuruş hızlı, yukarı kalkış yavaş (asimetrik dalga); kalkarken parmaklar katlanır
+	var flap := sin(ph + 0.45 * sin(ph))
+	var spread := 0.72 + 0.28 * (0.5 - 0.5 * sin(ph + 1.2))
+	var e := PackedVector2Array()
 	if not gave_up and _t < BAT_SCREECH:
 		# Çığlık: genişleyen ses halkaları ve kırmızı göz parlaması
 		var sk := bat_screech_k()
 		for i in 3:
 			var k := fposmod(_t * 2.4 + i / 3.0, 1.0)
 			draw_arc(Vector2.ZERO, 30.0 + 70.0 * k, PI * 0.55, PI * 1.45, 16, Color(1.0, 0.6, 0.4, 0.7 * (1.0 - k)), 3.0, true)
-		draw_circle(Vector2.ZERO, 46.0, Color(1.0, 0.35, 0.2, 0.12 + 0.18 * sk))
-	elif bat_chasing():
+		FxTex.glow(self, Vector2.ZERO, 70.0, Color(1.0, 0.35, 0.2, 0.25 + 0.35 * sk))
+	elif chasing:
 		# Takip ederken arkasında kül izi
 		for i in 4:
-			draw_circle(Vector2(18.0 + i * 16.0, sin(_t * 12.0 - i) * 4.0), 7.0 - i * 1.4, Color(0.5, 0.45, 0.45, 0.35 - i * 0.07))
-	# Kanatlar: iki zarlı kanat, çırpınca açısı değişir
+			FxTex.puff(self, Vector2(18.0 + i * 16.0, sin(_t * 12.0 - i) * 4.0), 14.0 - i * 2.0, Color(0.5, 0.45, 0.45, 0.5 - i * 0.1))
+	# Kanatlar: omuz -> bilek kemiği, bilekten üç parmak; aralarında kenarı oyuk (dalgalı) zar
 	for sd: float in [-1.0, 1.0]:
-		var tip := Vector2(sd * 54.0, -18.0 - 20.0 * flap)
-		var wing := PackedVector2Array([Vector2(sd * 8.0, -4.0), tip, Vector2(sd * 40.0, 4.0 - 8.0 * flap),
-			Vector2(sd * 30.0, 10.0), Vector2(sd * 18.0, 6.0)])
-		draw_colored_polygon(wing, body)
-		draw_line(Vector2(sd * 8.0, -4.0), tip, ash, 2.0, true)
-		draw_line(tip, Vector2(sd * 30.0, 10.0), ash.darkened(0.3), 1.5, true)
+		var sh := Vector2(sd * 7.0, -4.0)
+		var wr := sh + Vector2(sd * 20.0, -8.0 - 14.0 * flap)
+		var tips := [wr + Vector2(sd * 30.0 * spread, -4.0 - 12.0 * flap), wr + Vector2(sd * 26.0 * spread, 10.0 - 5.0 * flap),
+			wr + Vector2(sd * 12.0 * spread, 18.0 - 2.0 * flap)]
+		var hip := Vector2(sd * 6.0, 9.0)
+		var edge := PackedVector2Array()
+		draw_primitive(PackedVector2Array([sh, wr, tips[0]]), PackedColorArray([mem, mem, mem_lit]), e)
+		edge.append(tips[0])
+		var prev: Vector2 = tips[0]
+		var chain := [tips[1], tips[2], hip]
+		for nx: Vector2 in chain:
+			var mid := prev.lerp(nx, 0.5).lerp(wr, 0.24)
+			draw_primitive(PackedVector2Array([wr, prev, mid]), PackedColorArray([mem, mem_lit, mem_lit.darkened(0.2)]), e)
+			draw_primitive(PackedVector2Array([wr, mid, nx]), PackedColorArray([mem, mem_lit.darkened(0.2), mem_lit if nx != hip else mem]), e)
+			edge.append(mid)
+			edge.append(nx)
+			prev = nx
+		draw_primitive(PackedVector2Array([sh, wr, hip]), PackedColorArray([mem]), e)
+		draw_polyline(edge, ink, 1.8, true)
+		draw_line(sh, wr, ink, 4.0, true)
+		draw_line(sh, wr, bone, 2.0, true)
+		for tp: Vector2 in tips:
+			draw_line(wr, tp, bone.darkened(0.2), 1.4, true)
+		# Başparmak pençesi
+		draw_line(wr, wr + Vector2(sd * -2.0, -5.0), bone, 1.6, true)
+	# Gövde: tüylü, üstü açık; altta kabarık tüy topakları
+	draw_set_transform(Vector2(0, 3), 0.0, Vector2(0.85, 1.0))
+	draw_circle(Vector2.ZERO, BAT_R * 0.55 + 1.5, ink)
 	draw_circle(Vector2.ZERO, BAT_R * 0.55, body)
-	draw_circle(Vector2(-3, -3), BAT_R * 0.32, ash.darkened(0.2))
-	# Kulaklar
-	draw_colored_polygon(PackedVector2Array([Vector2(-10, -10), Vector2(-6, -24), Vector2(-2, -12)]), body)
-	draw_colored_polygon(PackedVector2Array([Vector2(2, -12), Vector2(6, -24), Vector2(10, -10)]), body)
-	# Kor gözler (yönü: alevin olduğu sol)
+	draw_circle(Vector2(-2, -3), BAT_R * 0.36, fur)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if _q > 0:
+		for i in 5:
+			draw_circle(Vector2(-8.0 + i * 4.0, 15.0 - absf(i - 2) * 1.5), 2.6, body.lightened(0.08))
+	# Baş, kulaklar (iç kulak kızıl), kor gözler, küçük dişler
+	draw_circle(Vector2(0, -7), 9.5, ink)
+	draw_circle(Vector2(0, -7), 8.5, body)
+	draw_circle(Vector2(-2, -9), 4.5, fur.darkened(0.1))
+	for sx: float in [-1.0, 1.0]:
+		draw_primitive(PackedVector2Array([Vector2(sx * 9.5, -9), Vector2(sx * 6.5, -25), Vector2(sx * 1.5, -12)]), PackedColorArray([body]), e)
+		draw_primitive(PackedVector2Array([Vector2(sx * 7.5, -11), Vector2(sx * 6.5, -21), Vector2(sx * 3.5, -13)]), PackedColorArray([Color(0.5, 0.22, 0.22)]), e)
+		draw_polyline(PackedVector2Array([Vector2(sx * 9.5, -9), Vector2(sx * 6.5, -25), Vector2(sx * 1.5, -12)]), ink, 1.5, true)
 	var eg := 0.7 + 0.3 * sin(_t * 8.0)
-	draw_circle(Vector2(-6, -3), 3.2, Color(ember.r, ember.g, ember.b, eg))
-	draw_circle(Vector2(4, -3), 3.2, Color(ember.r, ember.g, ember.b, eg))
+	if chasing:
+		eg = 1.0
+	for ex: float in [-4.5, 3.5]:
+		FxTex.glow(self, Vector2(ex, -8), 9.0 + 4.0 * eg, Color(ember, 0.55 * eg))
+		draw_circle(Vector2(ex, -8), 2.6, Color(ember.r, ember.g + 0.2 * eg, ember.b, 1.0))
+		draw_circle(Vector2(ex - 0.6, -8.8), 0.9, Color(1, 0.95, 0.8, eg))
+	draw_primitive(PackedVector2Array([Vector2(-3, -3), Vector2(-1.5, -3), Vector2(-2.2, 0)]), PackedColorArray([Color(0.95, 0.92, 0.88)]), e)
+	draw_primitive(PackedVector2Array([Vector2(1.5, -3), Vector2(3, -3), Vector2(2.2, 0)]), PackedColorArray([Color(0.95, 0.92, 0.88)]), e)
 	if gave_up:
 		modulate.a = maxf(0.0, modulate.a - 0.03)
 	if _hit_fx > 0.0:

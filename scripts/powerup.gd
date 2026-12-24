@@ -13,6 +13,7 @@ const INFO := {
 var kind: Kind = Kind.SHIELD
 var _t := 0.0
 var _base_y := 0.0
+const FxTex := preload("res://scripts/fx_tex.gd")
 
 
 func setup(k: Kind, y: float) -> void:
@@ -43,13 +44,16 @@ func _draw() -> void:
 	var c := color()
 	var pulse := 0.5 + 0.5 * sin(_t * 5.0)
 	var br := 1.0 + 0.05 * sin(_t * 3.0)   # nefes alan küre
-	for i in 4:
-		draw_circle(Vector2.ZERO, (30.0 + i * 10.0 + pulse * 4.0) * br, Color(c, 0.06))
-	# Cam küre: içi renkli, kenarı koyu, üstte parlak yansıma
+	FxTex.glow(self, Vector2.ZERO, (74.0 + pulse * 6.0) * br, Color(c, 0.55))
+	# Cam küre: kenara doğru koyulaşan iç (hacim), alt kenarda yansıyan renk, koyu kontur
 	var r := 26.0 * br
-	draw_circle(Vector2.ZERO, r, Color(c.darkened(0.35), 0.85))
-	draw_circle(Vector2(0, 3), r * 0.82, Color(c, 0.55))
+	draw_circle(Vector2.ZERO, r, Color(c.darkened(0.55), 0.92))
+	draw_circle(Vector2(-1.5, -1.5), r * 0.86, Color(c.darkened(0.25), 0.9))
+	draw_circle(Vector2(-3, -3), r * 0.62, Color(c, 0.85))
+	FxTex.glow(self, Vector2(0, 2), r * 0.9, Color(c.lightened(0.4), 0.45 + 0.2 * pulse))
+	draw_arc(Vector2.ZERO, r - 2.5, PI * 0.15, PI * 0.85, 14, Color(c.lightened(0.5), 0.55), 2.5, true)
 	draw_arc(Vector2.ZERO, r, 0.0, TAU, 36, Color(c.lightened(0.3), 0.95), 3.0, true)
+	draw_arc(Vector2.ZERO, r + 1.8, 0.0, TAU, 36, Color(0.05, 0.04, 0.06, 0.5), 1.2, true)
 	# Dönen kesikli dış halka
 	for k in 8:
 		var a0 := _t * 1.6 + TAU * k / 8.0
@@ -83,6 +87,13 @@ func _draw() -> void:
 				draw_colored_polygon(PackedVector2Array([o + Vector2(0, -15), o + Vector2(9, 1), o + Vector2(5, 12), o + Vector2(-5, 12), o + Vector2(-9, 1)]), col)
 				if pass_i == 1:
 					draw_colored_polygon(PackedVector2Array([Vector2(0, -4), Vector2(4, 4), Vector2(2, 10), Vector2(-2, 10), Vector2(-4, 4)]), Color(1.0, 0.6, 0.15))
-	# Cam parıltısı
-	draw_arc(Vector2(-4, -4), r * 0.7, PI * 1.05, PI * 1.45, 10, Color(1, 1, 1, 0.6), 3.0, true)
-	draw_circle(Vector2(-r * 0.45, -r * 0.5), 3.0, Color(1, 1, 1, 0.85))
+	# Cam parıltısı: geniş yumuşak yansıma + keskin nokta, ara sıra kayan ışık
+	draw_set_transform(Vector2(-r * 0.32, -r * 0.42), -0.6, Vector2(1.0, 0.55))
+	draw_circle(Vector2.ZERO, r * 0.36, Color(1, 1, 1, 0.22))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_arc(Vector2(-4, -4), r * 0.7, PI * 1.05, PI * 1.45, 10, Color(1, 1, 1, 0.7), 3.0, true)
+	draw_circle(Vector2(-r * 0.45, -r * 0.5), 3.0, Color(1, 1, 1, 0.95))
+	var sw := fposmod(_t * 0.6, 2.0)
+	if sw < 0.5:
+		var a0 := PI * 1.0 + sw * 2.0 * PI
+		draw_arc(Vector2.ZERO, r - 4.0, a0, a0 + 0.5, 6, Color(1, 1, 1, 0.6 * sin(sw * 2.0 * PI)), 2.0, true)
