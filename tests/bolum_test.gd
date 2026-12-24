@@ -6,7 +6,7 @@ extends SceneTree
 
 const KINDS := ["rings", "gates", "storm", "chase", "lanterns", "fireflies", "wind", "updraft", "moving",
 	"zigzag", "rainband", "moths", "icefall", "orbs", "vortex", "blooms", "geyser", "pendulum", "mill",
-	"fog", "avalanche", "doors", "bat"]
+	"fog", "avalanche", "doors", "bat", "vines", "tumble", "mirror", "gas", "crystal", "saw", "magma"]
 
 var ok := true
 

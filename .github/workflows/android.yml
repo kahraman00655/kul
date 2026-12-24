@@ -196,6 +196,18 @@ jobs:
           timeout 200 godot --headless --fixed-fps 60 -s res://tests/reklam2_test.gd 2>&1 | tee reklam2.log
           if grep -q "SCRIPT ERROR\|Parse Error" reklam2.log; then exit 1; fi
           grep -q "REKLAM2 PASS" reklam2.log || exit 1
+          # Odun testi: çekilen odun takılmaz
+          timeout 300 godot --headless --fixed-fps 60 -s res://tests/odun_test.gd 2>&1 | tee odun.log
+          if grep -q "SCRIPT ERROR\|Parse Error" odun.log; then exit 1; fi
+          grep -q "ODUN PASS" odun.log || exit 1
+          # Yeni engeller testi: 7 dünya engeli
+          timeout 300 godot --headless --fixed-fps 60 -s res://tests/yeniengel_test.gd 2>&1 | tee yeniengel.log
+          if grep -q "SCRIPT ERROR\|Parse Error" yeniengel.log; then exit 1; fi
+          grep -q "YENIENGEL PASS" yeniengel.log || exit 1
+          # Performans testi: toplu çizim
+          timeout 300 godot --headless --fixed-fps 60 -s res://tests/performans_test.gd 2>&1 | tee performans.log
+          if grep -q "SCRIPT ERROR\|Parse Error" performans.log; then exit 1; fi
+          grep -q "PERFORMANS PASS" performans.log || exit 1
           # İçerik testi: kor çiçeği ve kül girdabı (çarpışma, ödül, hasar, bağışıklık)
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/icerik_test.gd 2>&1 | tee icerik.log
           if grep -E "SCRIPT ERROR|Parse Error" icerik.log; then echo "İçerik testinde betik hatası"; exit 1; fi

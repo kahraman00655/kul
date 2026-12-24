@@ -17,6 +17,8 @@ var spawned := 0            # üretilen toz sayısı (yumak 14 sayılır; hedef 
 var glow := 1.0             # gece bölümünde kor tozları daha çok parlar
 var bursts: Array = []      # yakıt yutulunca kısa ışık patlaması: [pos, life, big]
 const FxTex := preload("res://scripts/fx_tex.gd")
+const Tris := preload("res://scripts/tris2d.gd")
+var _tr := Tris.new()
 var _q := 2
 
 
@@ -157,36 +159,58 @@ func _draw() -> void:
 				var r1 := r0 + R * 0.7 * k + 6.0
 				draw_primitive(PackedVector2Array([pb + d * r0 + d.orthogonal() * 2.5 * k, pb + d * r1, pb + d * r0 - d.orthogonal() * 2.5 * k]),
 					PackedColorArray([Color(1.0, 0.8, 0.4, k), Color(1, 1, 0.9, 0.0), Color(1.0, 0.8, 0.4, k)]), e)
+	# Uçan kıvılcımlar ve kor tozları türüne göre gruplanır (iz, hale, çekirdek): her grup tek
+	# çizim çağrısı. Eskiden her biri 3-4 ayrı çağrıydı; görünüm aynı (çekirdekler halelerin üstünde).
 	for f in flyers:
 		var v: Vector2 = f[1]
 		var p: Vector2 = f[0]
 		var tail := p - v * 0.03
 		var n := v.normalized().orthogonal() * 3.5
 		draw_primitive(PackedVector2Array([p + n, tail, p - n]), PackedColorArray([Color(1.0, 0.75, 0.3, 0.85), Color(1.0, 0.5, 0.15, 0.0), Color(1.0, 0.75, 0.3, 0.85)]), e)
-		if _q > 0:
-			FxTex.glow(self, p, 11.0, Color(1.0, 0.75, 0.35, 0.6))
-		draw_circle(p, 3.8, Color(1.0, 0.96, 0.8))
+	if _q > 0:
+		for f in flyers:
+			FxTex.glow(self, f[0], 11.0, Color(1.0, 0.75, 0.35, 0.6))
+	for f in flyers:
+		_tr.circle(f[0], 3.8, Color(1.0, 0.96, 0.8))
+	_tr.emit(self)
+	for d in dots:
+		var p: Vector2 = d[0]
+		var tw := 0.75 + 0.25 * sin(_t * 6.0 + d[1])
+		if d[2]:
+			FxTex.glow(self, p, 26.0 * tw, Color(1.0, 0.85, 0.3, 0.5))
+		else:
+			FxTex.glow(self, p, 18.0 * tw * glow, Color(1.0, 0.55, 0.15, 0.6 * minf(glow, 1.4)))
+	var gold := false
 	for d in dots:
 		var p: Vector2 = d[0]
 		var tw := 0.75 + 0.25 * sin(_t * 6.0 + d[1])
 		if d[2]:
 			# Altın rota: daha büyük, sarı-beyaz, yıldız gibi parlar
-			FxTex.glow(self, p, 26.0 * tw, Color(1.0, 0.85, 0.3, 0.5))
-			draw_circle(p, 9.0, Color(1.0, 0.78, 0.25, 1.0))
-			draw_circle(p + Vector2(-1, -1), 6.5, Color(1.0, 0.92, 0.5, 1.0))
-			draw_circle(p + Vector2(-1, -1), 3.5 * tw, Color(1.0, 1.0, 0.95))
+			gold = true
+			_tr.circle(p, 9.0, Color(1.0, 0.78, 0.25, 1.0))
+			_tr.circle(p + Vector2(-1, -1), 6.5, Color(1.0, 0.92, 0.5, 1.0))
+			_tr.circle(p + Vector2(-1, -1), 3.5 * tw, Color(1.0, 1.0, 0.95))
+			continue
+		_tr.circle(p, 6.5, Color(1.0, 0.62, 0.22, 0.95))
+		_tr.circle(p + Vector2(-0.8, -0.8), 4.6, Color(1.0, 0.82, 0.4))
+		_tr.circle(p + Vector2(-0.8, -0.8), 2.6 * tw, Color(1.0, 0.98, 0.86))
+	_tr.emit(self)
+	if gold:
+		for d in dots:
+			if not d[2]:
+				continue
+			var p: Vector2 = d[0]
+			var tw := 0.75 + 0.25 * sin(_t * 6.0 + d[1])
 			var r := 13.0 + 4.0 * tw
 			var w := 1.8
 			draw_primitive(PackedVector2Array([p + Vector2(-r, 0), p + Vector2(0, -w), p + Vector2(r, 0), p + Vector2(0, w)]), PackedColorArray([Color(1.0, 0.97, 0.75, 0.8)]), e)
 			draw_primitive(PackedVector2Array([p + Vector2(0, -r), p + Vector2(w, 0), p + Vector2(0, r), p + Vector2(-w, 0)]), PackedColorArray([Color(1.0, 0.97, 0.75, 0.8)]), e)
-			if d.size() > 3:
+		for d in dots:
+			if d[2] and d.size() > 3:
 				# Riskli rota tozu: kızıl halka, iki kat değerli
-				draw_arc(p, 15.0 + 2.0 * tw, 0.0, TAU, 20, Color(1.0, 0.42, 0.2, 0.85), 2.5, true)
-			continue
-		FxTex.glow(self, p, 18.0 * tw * glow, Color(1.0, 0.55, 0.15, 0.6 * minf(glow, 1.4)))
-		draw_circle(p, 6.5, Color(1.0, 0.62, 0.22, 0.95))
-		draw_circle(p + Vector2(-0.8, -0.8), 4.6, Color(1.0, 0.82, 0.4))
-		draw_circle(p + Vector2(-0.8, -0.8), 2.6 * tw, Color(1.0, 0.98, 0.86))
+				var tw := 0.75 + 0.25 * sin(_t * 6.0 + d[1])
+				_tr.arc(d[0], 15.0 + 2.0 * tw, 0.0, TAU, 20, Color(1.0, 0.42, 0.2, 0.85), 2.5, true)
+		_tr.emit(self)
 	for q in pops:
 		var f: float = q[1] / 0.3
 		FxTex.glow(self, q[0], 14.0 + (1.0 - f) * 16.0, Color(1.0, 0.8, 0.4, 0.5 * f))

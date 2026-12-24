@@ -147,52 +147,8 @@ class AnimLayer extends Node2D:
 		bd._paint_anim(self, li)
 
 
-## Tek çizim çağrısında toplanan üçgenler (çokgen doğrulaması yok: "Invalid polygon" olamaz)
-class Tris:
-	var pts := PackedVector2Array()
-	var cols := PackedColorArray()
-	var idx := PackedInt32Array()
-
-	func tri(a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color) -> void:
-		var k := pts.size()
-		pts.append_array([a, b, c])
-		cols.append_array([ca, cb, cc])
-		idx.append_array([k, k + 1, k + 2])
-
-	func quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, ca: Color, cb: Color, cc: Color, cd: Color) -> void:
-		var k := pts.size()
-		pts.append_array([a, b, c, d])
-		cols.append_array([ca, cb, cc, cd])
-		idx.append_array([k, k + 1, k + 2, k, k + 2, k + 3])
-
-	## Yıldız biçimli çokgen: ilk noktadan yelpaze
-	func fan(p: PackedVector2Array, col: Color) -> void:
-		var k := pts.size()
-		pts.append_array(p)
-		for i in p.size():
-			cols.append(col)
-		for i in range(1, p.size() - 1):
-			idx.append_array([k, k + i, k + i + 1])
-
-	func ellipse(c: Vector2, rx: float, ry: float, col: Color, seg: int = 14) -> void:
-		var p := PackedVector2Array([c])
-		for i in seg + 1:
-			var a := TAU * i / seg
-			p.append(c + Vector2(cos(a) * rx, sin(a) * ry))
-		fan(p, col)
-
-	## Kalınlığı uçtan uca azalan dal / gövde
-	func limb(a: Vector2, b: Vector2, wa: float, wb: float, col: Color) -> void:
-		var d := (b - a).normalized()
-		var n := Vector2(-d.y, d.x)
-		quad(a + n * wa * 0.5, b + n * wb * 0.5, b - n * wb * 0.5, a - n * wa * 0.5, col, col, col, col)
-
-	func flush(ci: CanvasItem) -> void:
-		if idx.size() > 0:
-			RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), idx, pts, cols)
-		pts = PackedVector2Array()
-		cols = PackedColorArray()
-		idx = PackedInt32Array()
+## Tek çizim çağrısında toplanan üçgenler (bkz. tris2d.gd)
+const Tris := preload("res://scripts/tris2d.gd")
 
 
 func _ready() -> void:
@@ -269,6 +225,8 @@ func update_meters(m: float) -> void:
 		theme_index = idx
 		_blend = 0.0
 		theme_changed.emit(current_name())
+		if idx + 1 < THEMES.size():
+			prewarm(idx + 1)
 
 
 func _process(delta: float) -> void:
@@ -294,8 +252,23 @@ func _process(delta: float) -> void:
 	_front.queue_redraw()
 
 
-## Görünürlük, saydamlık (dünya geçişi) ve kaydırma
+## Görünürlük, saydamlık (dünya geçişi) ve kaydırma.
+## Bir kez çizilmiş önbellek katmanı gizlenmez, saydamlığı 0 yapılır (çizim motoru atlar):
+## gizlenip yeniden görünen düğüm baştan çizildiği için her dünya değişiminde / bölüm başında
+## ~20 ms'lik takılma oluyordu. Hiç çizilmemiş katman gizli kalır (bellek boşa gitmez).
+func _show(n: Node2D, on: bool, a: float) -> void:
+	if on:
+		n.visible = true
+		n.modulate.a = a
+		n.set_meta("drawn", true)
+	elif n.has_meta("drawn"):
+		n.modulate.a = 0.0
+	else:
+		n.visible = false
+
+
 func _sync_nodes() -> void:
+	_prewarm_step()
 	for ti in THEMES.size():
 		var w := 0.0
 		if ti == theme_index:
@@ -305,22 +278,47 @@ func _sync_nodes() -> void:
 		w = minf(w, 1.0)
 		var on := w > 0.003
 		var cn: Node2D = _cloud_nodes[ti]
-		cn.visible = on and _quality > 0 and not (_clouds[ti] as Array).is_empty()
-		cn.modulate.a = w
+		_show(cn, on and _quality > 0 and not (_clouds[ti] as Array).is_empty(), w)
 		cn.position.x = -fposmod(_scroll * 0.02 + _t * 5.0, TILE)
 		for li in NL:
 			var n: Node2D = _layer_nodes[li][ti]
-			n.visible = on and not (_quality == 0 and li == 1)
-			n.modulate.a = w
+			_show(n, on and not (_quality == 0 and li == 1), w)
 			n.position.x = -fposmod(_scroll * float(PARALLAX[li]), TILE)
 		var gn: Node2D = _ground_nodes[ti]
-		gn.visible = on
-		gn.modulate.a = w
+		_show(gn, on, w)
 		gn.position.x = -fposmod(_scroll, TILE)
 		if ti == 3:
-			_reflect.visible = on
-			_reflect.modulate = Color(0.75, 1.0, 0.85, 0.3 * w)
+			_show(_reflect, on, 0.3 * w)
+			_reflect.modulate = Color(0.75, 1.0, 0.85, _reflect.modulate.a)
 			_reflect.position = Vector2(-fposmod(_scroll * float(PARALLAX[3]), TILE), ground_y * 2.0 + 8.0)
+
+
+## Sıradaki dünyanın önbellek katmanlarını önceden, karede bir katman olmak üzere görünmez
+## çizer (menüdeyken): bölüm başladığında ilk çizim takılması olmaz.
+var _warm: Array = []
+
+
+func prewarm(ti: int) -> void:
+	ti = clampi(ti, 0, THEMES.size() - 1)
+	var list: Array = [_cloud_nodes[ti], _ground_nodes[ti]]
+	for li in NL:
+		list.append(_layer_nodes[li][ti])
+	if ti == 3:
+		list.append(_reflect)
+	for n: Node2D in list:
+		if not n.has_meta("drawn") and not _warm.has(n):
+			_warm.append(n)
+
+
+func _prewarm_step() -> void:
+	if _warm.is_empty():
+		return
+	var n: Node2D = _warm.pop_front()
+	if n.has_meta("drawn") or (n in _cloud_nodes and _quality == 0):
+		return
+	n.set_meta("drawn", true)
+	n.modulate.a = 0.0
+	n.visible = true
 
 
 # ------------------------------------------------------------ üretim
@@ -631,6 +629,74 @@ func _draw_moon(mp: Vector2, r: float, moon: Color, sky: Color, a: float) -> voi
 # ------------------------------------------------------------ önbellekli katmanlar
 
 func _paint_static(ci: CanvasItem, ti: int, li: int) -> void:
+	# Kenar yumuşatmalı çizgi, yay, daire ve çokgenler tek üçgen dizisinde toplanır (çizim çağrısı azalır)
+	Tris.pending = Tris.new()
+	_paint_static_body(ci, ti, li)
+	Tris.flush_pending(ci)
+	Tris.pending = null
+
+
+## Önbellekli katmanlar için yardımcılar: çokgen türü komutlar bekleyen tampona yazılır,
+## diğerleri (dikdörtgen, ince çizgi, doku) önce tamponu döküp doğrudan çizilir: sıra aynı kalır.
+func _dl(ci: CanvasItem, a: Vector2, b: Vector2, col: Color, w := -1.0, aa := false) -> void:
+	if aa and w > 0.0 and Tris.pending != null:
+		Tris.pending.line(a, b, col, w, true)
+		return
+	Tris.flush_pending(ci)
+	ci.draw_line(a, b, col, w, aa)
+
+
+func _dpl(ci: CanvasItem, p: PackedVector2Array, col: Color, w := -1.0, aa := false) -> void:
+	if w > 0.0 and Tris.pending != null:
+		Tris.pending.polyline(p, col, w, aa)
+		return
+	Tris.flush_pending(ci)
+	ci.draw_polyline(p, col, w, aa)
+
+
+func _darc(ci: CanvasItem, c: Vector2, r: float, a0: float, a1: float, n: int, col: Color, w := -1.0, aa := false) -> void:
+	if w > 0.0 and Tris.pending != null:
+		Tris.pending.arc(c, r, a0, a1, n, col, w, aa)
+		return
+	Tris.flush_pending(ci)
+	ci.draw_arc(c, r, a0, a1, n, col, w, aa)
+
+
+func _dcirc(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	if Tris.pending != null:
+		Tris.pending.circle(c, r, col)
+		return
+	ci.draw_circle(c, r, col)
+
+
+func _dpoly(ci: CanvasItem, p: PackedVector2Array, pc: PackedColorArray) -> void:
+	if Tris.pending != null:
+		Tris.pending.polygon(p, pc)
+		return
+	ci.draw_polygon(p, pc)
+
+
+func _drect(ci: CanvasItem, r: Rect2, col: Color, filled := true, w := -1.0) -> void:
+	Tris.flush_pending(ci)
+	ci.draw_rect(r, col, filled, w)
+
+
+func _dtex(ci: CanvasItem, tex: Texture2D, r: Rect2, tile: bool, col: Color) -> void:
+	Tris.flush_pending(ci)
+	ci.draw_texture_rect(tex, r, tile, col)
+
+
+func _dglow(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	Tris.flush_pending(ci)
+	FxTex.glow(ci, c, r, col)
+
+
+func _dxf(ci: CanvasItem, pos: Vector2, rot := 0.0, sc := Vector2.ONE) -> void:
+	Tris.flush_pending(ci)
+	ci.draw_set_transform(pos, rot, sc)
+
+
+func _paint_static_body(ci: CanvasItem, ti: int, li: int) -> void:
 	if li == -1:
 		_paint_clouds(ci, ti)
 		return
@@ -681,7 +747,7 @@ func _paint_static(ci: CanvasItem, ti: int, li: int) -> void:
 	for i in range(0, h.size() * 2 - 1):
 		var k := i % (h.size() - 1) if i >= h.size() else i
 		rl.append(Vector2(i * STEP, base - h[k] + 1.0))
-	ci.draw_polyline(rl, Color(rim, RIM_A[li] * (0.5 if th["shape"] == "ashland" else 1.0)), 1.6 if li < 3 else 2.0, true)
+	_dpl(ci, rl, Color(rim, RIM_A[li] * (0.5 if th["shape"] == "ashland" else 1.0)), 1.6 if li < 3 else 2.0, true)
 	# lav damarları (Güneş Ocağı): katman diplerinde parlayan çizgi
 	if data.get("lava", false):
 		_paint_lava_seams(ci, h, base, li, th)
@@ -716,7 +782,7 @@ func _paint_prop(ci: CanvasItem, tr: Tris, pr: Dictionary, px: float, gy: float,
 			tr.fan(PackedVector2Array([Vector2(px, gy - 30.0 * s), Vector2(px - 10.0 * s, gy + 2), Vector2(px - 8.0 * s, gy - 34.0 * s),
 				Vector2(px + 2.0 * s, gy - 46.0 * s), Vector2(px + 10.0 * s, gy - 40.0 * s), Vector2(px + 12.0 * s, gy + 2)]), col)
 			tr.flush(ci)
-			ci.draw_line(Vector2(px + 2.0 * s, gy - 46.0 * s), Vector2(px + 10.0 * s, gy - 40.0 * s), Color(rim, ra * 1.5), 1.5, true)
+			_dl(ci, Vector2(px + 2.0 * s, gy - 46.0 * s), Vector2(px + 10.0 * s, gy - 40.0 * s), Color(rim, ra * 1.5), 1.5, true)
 		"grass":
 			var s: float = pr["s"]
 			for k in 5:
@@ -730,14 +796,14 @@ func _paint_prop(ci: CanvasItem, tr: Tris, pr: Dictionary, px: float, gy: float,
 			for k in 7:
 				var a := -PI * 0.5 + (k - 3) * 0.32
 				var l := (14.0 + float((k * 5) % 4) * 4.0) * s
-				ci.draw_line(Vector2(px, gy + 1), Vector2(px, gy + 1) + Vector2(cos(a), sin(a)) * l, col, 1.6 * s + 0.4, true)
+				_dl(ci, Vector2(px, gy + 1), Vector2(px, gy + 1) + Vector2(cos(a), sin(a)) * l, col, 1.6 * s + 0.4, true)
 		"rockarch":
 			var s: float = pr["s"]
 			tr.limb(Vector2(px - 70, gy + 4), Vector2(px - 58, gy - 70), 34.0, 26.0, col)
 			tr.limb(Vector2(px + 60, gy + 4), Vector2(px + 52, gy - 64), 30.0, 24.0, col)
 			tr.flush(ci)
-			ci.draw_arc(Vector2(px - 3, gy - 64), 56.0 * s, PI * 1.02, PI * 1.98, 20, col, 22.0)
-			ci.draw_arc(Vector2(px - 3, gy - 64), 66.0 * s, PI * 1.12, PI * 1.6, 12, Color(rim, ra), 2.0, true)
+			_darc(ci, Vector2(px - 3, gy - 64), 56.0 * s, PI * 1.02, PI * 1.98, 20, col, 22.0)
+			_darc(ci, Vector2(px - 3, gy - 64), 66.0 * s, PI * 1.12, PI * 1.6, 12, Color(rim, ra), 2.0, true)
 		"canopy":
 			var s: float = pr["s"]
 			tr.limb(Vector2(px, gy + 2), Vector2(px + 2, gy - 40.0 * s), 6.0 * s, 4.0 * s, col)
@@ -753,7 +819,7 @@ func _paint_prop(ci: CanvasItem, tr: Tris, pr: Dictionary, px: float, gy: float,
 			for k in 6:
 				var bx := px + rr.randf_range(-10.0, 10.0) * s
 				var top := Vector2(bx + rr.randf_range(-8.0, 8.0) * s, gy - rr.randf_range(28.0, 56.0) * s)
-				ci.draw_line(Vector2(bx, gy + 2), top, col, 1.6 * s + 0.4, true)
+				_dl(ci, Vector2(bx, gy + 2), top, col, 1.6 * s + 0.4, true)
 				if k % 3 == 0:
 					var d := (top - Vector2(bx, gy)).normalized()
 					tr.limb(top - d * 12.0 * s, top - d * 2.0 * s, 5.0 * s, 4.0 * s, col)
@@ -780,16 +846,16 @@ func _paint_prop(ci: CanvasItem, tr: Tris, pr: Dictionary, px: float, gy: float,
 			tr.quad(Vector2(px - r - 16, gy + 2), Vector2(px - r - 16, gy - ht), Vector2(px - r + 10, gy - ht), Vector2(px - r + 10, gy + 2), col, col, col, col)
 			tr.quad(Vector2(px + r - 10, gy + 2), Vector2(px + r - 10, gy - ht), Vector2(px + r + 16, gy - ht), Vector2(px + r + 16, gy + 2), col, col, col, col)
 			tr.flush(ci)
-			ci.draw_arc(Vector2(px, gy - ht), r + 3.0, PI, PI * 1.62, 16, col, 26.0)
-			ci.draw_arc(Vector2(px, gy - ht), r + 3.0, PI * 1.8, TAU, 6, col, 26.0)
-			ci.draw_arc(Vector2(px, gy - ht), r + 16.0, PI, PI * 1.62, 16, Color(rim, ra * 1.2), 2.0, true)
+			_darc(ci, Vector2(px, gy - ht), r + 3.0, PI, PI * 1.62, 16, col, 26.0)
+			_darc(ci, Vector2(px, gy - ht), r + 3.0, PI * 1.8, TAU, 6, col, 26.0)
+			_darc(ci, Vector2(px, gy - ht), r + 16.0, PI, PI * 1.62, 16, Color(rim, ra * 1.2), 2.0, true)
 			_vines(ci, Vector2(px - r - 4, gy - ht - 6), 26.0, 5, int(r), th)
 		"drum":
 			var s: float = pr["s"]
-			ci.draw_set_transform(Vector2(px, gy - 12.0 * s), float(pr["rot"]), Vector2.ONE)
-			ci.draw_rect(Rect2(-28.0 * s, -14.0 * s, 56.0 * s, 28.0 * s), col)
-			ci.draw_line(Vector2(-28.0 * s, -14.0 * s), Vector2(28.0 * s, -14.0 * s), Color(rim, ra * 1.3), 1.5)
-			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			_dxf(ci, Vector2(px, gy - 12.0 * s), float(pr["rot"]), Vector2.ONE)
+			_drect(ci, Rect2(-28.0 * s, -14.0 * s, 56.0 * s, 28.0 * s), col)
+			_dl(ci, Vector2(-28.0 * s, -14.0 * s), Vector2(28.0 * s, -14.0 * s), Color(rim, ra * 1.3), 1.5)
+			_dxf(ci, Vector2.ZERO, 0.0, Vector2.ONE)
 		"rubble":
 			var s: float = pr["s"]
 			var rr := RandomNumberGenerator.new()
@@ -813,7 +879,7 @@ func _paint_prop(ci: CanvasItem, tr: Tris, pr: Dictionary, px: float, gy: float,
 			tr.fan(PackedVector2Array([Vector2(px, gy - 20.0 * s), Vector2(px - 22.0 * s, gy + 2), Vector2(px - 8.0 * s, gy - 60.0 * s),
 				Vector2(px + 4.0 * s, gy - 96.0 * s), Vector2(px + 12.0 * s, gy - 50.0 * s), Vector2(px + 24.0 * s, gy + 2)]), col)
 			tr.flush(ci)
-			ci.draw_polyline(PackedVector2Array([Vector2(px - 22.0 * s, gy), Vector2(px - 8.0 * s, gy - 60.0 * s), Vector2(px + 4.0 * s, gy - 96.0 * s)]),
+			_dpl(ci, PackedVector2Array([Vector2(px - 22.0 * s, gy), Vector2(px - 8.0 * s, gy - 60.0 * s), Vector2(px + 4.0 * s, gy - 96.0 * s)]),
 				Color(th["rim"], ra * 1.4), 1.6, true)
 
 
@@ -875,7 +941,7 @@ func _cactus(ci: CanvasItem, tr: Tris, x: float, gy: float, s: float, col: Color
 	tr.quad(Vector2(x + w * 1.0, gy - h * 0.36), Vector2(x + w * 1.0, gy - h * 0.62), Vector2(x + w * 1.8, gy - h * 0.62), Vector2(x + w * 1.8, gy - h * 0.36), col, col, col, col)
 	tr.ellipse(Vector2(x + w * 1.4, gy - h * 0.62), w * 0.4, w * 0.4, col, 8)
 	tr.flush(ci)
-	ci.draw_line(Vector2(x - w * 0.5, gy), Vector2(x - w * 0.5, gy - h), Color(rim, ra), 1.5)
+	_dl(ci, Vector2(x - w * 0.5, gy), Vector2(x - w * 0.5, gy - h), Color(rim, ra), 1.5)
 
 
 ## Bataklık ağacı: kıvrık gövde, eğri dallar, dallardan sarkan yosun
@@ -916,8 +982,8 @@ func _swamp_tree(ci: CanvasItem, tr: Tris, x: float, gy: float, s: float, sd: in
 			var a := Vector2(mx, tp.y + 2.0 * s)
 			var mid := a + Vector2(rr.randf_range(-3.0, 3.0), l * 0.5)
 			var e := a + Vector2(rr.randf_range(-4.0, 4.0), l)
-			ci.draw_polyline(PackedVector2Array([a, mid, e]), Color(moss, 0.85), maxf(1.0, 1.8 * s), true)
-	ci.draw_line(Vector2(x + 6.0 * s, gy - 20.0 * s), p + Vector2(4.0 * s, 0), Color(th["rim"], ra * 0.8), 1.4, true)
+			_dpl(ci, PackedVector2Array([a, mid, e]), Color(moss, 0.85), maxf(1.0, 1.8 * s), true)
+	_dl(ci, Vector2(x + 6.0 * s, gy - 20.0 * s), p + Vector2(4.0 * s, 0), Color(th["rim"], ra * 0.8), 1.4, true)
 
 
 func _tower(ci: CanvasItem, tr: Tris, x: float, gy: float, pr: Dictionary, col: Color, rim: Color, ra: float) -> void:
@@ -941,8 +1007,8 @@ func _tower(ci: CanvasItem, tr: Tris, x: float, gy: float, pr: Dictionary, col: 
 	tr.flush(ci)
 	# uzak pencerelerde sönük kor ışığı
 	if int(pr["kind"]) == 1 and ht > 140.0:
-		ci.draw_rect(Rect2(x + w * 0.42, top + 26.0, w * 0.16, 12.0), Color(1.0, 0.5, 0.25, 0.25))
-	ci.draw_line(Vector2(x + w, top + 4), Vector2(x + w, gy), Color(rim, ra * 0.7), 1.2)
+		_drect(ci, Rect2(x + w * 0.42, top + 26.0, w * 0.16, 12.0), Color(1.0, 0.5, 0.25, 0.25))
+	_dl(ci, Vector2(x + w, top + 4), Vector2(x + w, gy), Color(rim, ra * 0.7), 1.2)
 
 
 func _aqueduct(ci: CanvasItem, tr: Tris, x: float, gy: float, pr: Dictionary, col: Color, rim: Color, ra: float, th: Dictionary) -> void:
@@ -958,10 +1024,10 @@ func _aqueduct(ci: CanvasItem, tr: Tris, x: float, gy: float, pr: Dictionary, co
 		var cx := x + k * span + span * 0.5
 		if k == n - 1 and n > 4:
 			continue   # yıkık açıklık
-		ci.draw_arc(Vector2(cx, gy - ht + 2.0), r + 7.0, PI, TAU, 16, col, 14.0)
-		ci.draw_arc(Vector2(cx, gy - ht + 2.0), r + 14.0, PI * 1.05, PI * 1.6, 10, Color(rim, ra), 1.5, true)
+		_darc(ci, Vector2(cx, gy - ht + 2.0), r + 7.0, PI, TAU, 16, col, 14.0)
+		_darc(ci, Vector2(cx, gy - ht + 2.0), r + 14.0, PI * 1.05, PI * 1.6, 10, Color(rim, ra), 1.5, true)
 	var deck := x + (n - (1 if n > 4 else 0)) * span
-	ci.draw_rect(Rect2(x - 10, gy - ht - r - 18.0, deck - x + 20.0, 14.0), col)
+	_drect(ci, Rect2(x - 10, gy - ht - r - 18.0, deck - x + 20.0, 14.0), col)
 	_vines(ci, Vector2(x + span * 0.6, gy - ht - r - 6.0), span * 1.6, 6, n, th)
 
 
@@ -981,8 +1047,8 @@ func _column(ci: CanvasItem, tr: Tris, x: float, gy: float, pr: Dictionary, col:
 	var top := gy - ht * (0.7 if pr["broken"] else 1.0)
 	for k in 2:
 		var fx := x + w * (0.33 + k * 0.33)
-		ci.draw_line(Vector2(fx, gy - 12), Vector2(fx, top + 6), dk, 1.5)
-	ci.draw_line(Vector2(x + w, gy - 10), Vector2(x + w, top), Color(rim, ra * 1.2), 1.6)
+		_dl(ci, Vector2(fx, gy - 12), Vector2(fx, top + 6), dk, 1.5)
+	_dl(ci, Vector2(x + w, gy - 10), Vector2(x + w, top), Color(rim, ra * 1.2), 1.6)
 	_vines(ci, Vector2(x + w * 0.5, top), w * 0.8, 4, int(pr["seed"]), th)
 
 
@@ -993,8 +1059,8 @@ func _vines(ci: CanvasItem, p: Vector2, w: float, n: int, sd: int, th: Dictionar
 	for k in n:
 		var a := p + Vector2(rr.randf_range(-w * 0.5, w * 0.5), 0)
 		var l := rr.randf_range(18.0, 60.0)
-		ci.draw_polyline(PackedVector2Array([a, a + Vector2(rr.randf_range(-4, 4), l * 0.5), a + Vector2(rr.randf_range(-6, 6), l)]), Color(vc, 0.9), 2.0, true)
-		ci.draw_circle(a + Vector2(0, l * 0.3), 3.0, Color(vc, 0.9))
+		_dpl(ci, PackedVector2Array([a, a + Vector2(rr.randf_range(-4, 4), l * 0.5), a + Vector2(rr.randf_range(-6, 6), l)]), Color(vc, 0.9), 2.0, true)
+		_dcirc(ci, a + Vector2(0, l * 0.3), 3.0, Color(vc, 0.9))
 
 
 func _basalt(ci: CanvasItem, tr: Tris, x: float, gy: float, pr: Dictionary, col: Color, rim: Color, ra: float) -> void:
@@ -1063,8 +1129,8 @@ func _paint_lava_seams(ci: CanvasItem, h: PackedFloat32Array, base: float, li: i
 		var w := rr.randf_range(60.0, 160.0)
 		for rep in 2:
 			var cx := x + rep * TILE
-			FxTex.glow(ci, Vector2(cx, y), w * 0.8, Color(1.0, 0.35, 0.08, a * 0.6))
-			ci.draw_line(Vector2(cx - w * 0.4, y), Vector2(cx + w * 0.4, y), Color(1.0, 0.65, 0.25, a), 2.0, true)
+			_dglow(ci, Vector2(cx, y), w * 0.8, Color(1.0, 0.35, 0.08, a * 0.6))
+			_dl(ci, Vector2(cx - w * 0.4, y), Vector2(cx + w * 0.4, y), Color(1.0, 0.65, 0.25, a), 2.0, true)
 		x += w + rr.randf_range(180.0, 420.0)
 
 
@@ -1086,10 +1152,10 @@ func _paint_clouds(ci: CanvasItem, ti: int) -> void:
 				var o := Vector2(rr.randf_range(-0.5, 0.5) * w, rr.randf_range(-0.4, 0.3) * hh)
 				var r := rr.randf_range(0.35, 0.6) * w * 0.5
 				var rect := Rect2(cx + o.x - r, cy + o.y - r * hh / w * 2.2, r * 2.0, r * hh / w * 4.4)
-				ci.draw_texture_rect(FxTex.soft(), rect, false, Color(body, 0.55))
+				_dtex(ci, FxTex.soft(), rect, false, Color(body, 0.55))
 				var lo := Vector2(0, r * hh / w * 1.1) if lower_lit else Vector2(r * 0.25, -r * hh / w * 0.9)
 				var lc: Color = glow if lower_lit else lit
-				ci.draw_texture_rect(FxTex.soft(), Rect2(rect.position + lo + Vector2(r * 0.2, rect.size.y * 0.25), rect.size * Vector2(0.8, 0.5)), false, Color(lc, 0.07))
+				_dtex(ci, FxTex.soft(), Rect2(rect.position + lo + Vector2(r * 0.2, rect.size.y * 0.25), rect.size * Vector2(0.8, 0.5)), false, Color(lc, 0.07))
 			rr.seed = int(c["seed"])
 
 
@@ -1108,10 +1174,10 @@ func _paint_ground(ci: CanvasItem, ti: int) -> void:
 	elif shape == "mountains":
 		top = Color(0.3, 0.36, 0.5)
 		dk = Color(0.08, 0.1, 0.16)
-	ci.draw_polygon(PackedVector2Array([Vector2(-10, gy), Vector2(TILE * 2.0 + 10.0, gy), Vector2(TILE * 2.0 + 10.0, gy + hgt), Vector2(-10, gy + hgt)]),
+	_dpoly(ci, PackedVector2Array([Vector2(-10, gy), Vector2(TILE * 2.0 + 10.0, gy), Vector2(TILE * 2.0 + 10.0, gy + hgt), Vector2(-10, gy + hgt)]),
 		PackedColorArray([top, top, dk, dk]))
 	var rim: Color = th["rim"]
-	ci.draw_line(Vector2(0, gy + 0.5), Vector2(TILE * 2.0, gy + 0.5), Color(rim, 0.18 if shape != "swamp" else 0.3), 2.0)
+	_dl(ci, Vector2(0, gy + 0.5), Vector2(TILE * 2.0, gy + 0.5), Color(rim, 0.18 if shape != "swamp" else 0.3), 2.0)
 	var tr := Tris.new()
 	for rep in 2:
 		var x0 := rep * TILE
@@ -1127,24 +1193,24 @@ func _paint_ground(ci: CanvasItem, ti: int) -> void:
 						for k in 3:
 							tr.tri(Vector2(x + k * 3.0, gy + 2), Vector2(x + k * 3.0 + (k - 1) * 3.0, gy - (7.0 + k % 2 * 4.0) * s), Vector2(x + k * 3.0 + 1.6, gy + 2), top, top, top)
 				"dunes":
-					ci.draw_arc(Vector2(x, y + 26.0 * s), 36.0 * s, PI * 1.3, PI * 1.7, 8, Color(rim, 0.07), 1.5, true)
+					_darc(ci, Vector2(x, y + 26.0 * s), 36.0 * s, PI * 1.3, PI * 1.7, 8, Color(rim, 0.07), 1.5, true)
 				"swamp":
 					if d.w < 0.3:
 						tr.ellipse(Vector2(x, y), 14.0 * s, 4.0 * s, Color(0.04, 0.1, 0.06), 10)
 						tr.tri(Vector2(x, y), Vector2(x + 14.0 * s, y - 1.0), Vector2(x + 12.0 * s, y + 2.0), top, top, top)
 				"mountains":
 					if d.w < 0.6:
-						ci.draw_line(Vector2(x, y), Vector2(x + 26.0 * s, y - 1.0), Color(1, 1, 1, 0.07), 1.5)
+						_dl(ci, Vector2(x, y), Vector2(x + 26.0 * s, y - 1.0), Color(1, 1, 1, 0.07), 1.5)
 					else:
 						tr.ellipse(Vector2(x, gy), 20.0 * s, 5.0 * s, top.lightened(0.08), 12)
 				"ruins":
 					var bw := 60.0 + d.z * 50.0
-					ci.draw_rect(Rect2(x, gy + 6.0 + floorf(d.y * 3.0) * 30.0, bw, 26.0), Color(rim, 0.06), false, 1.5)
+					_drect(ci, Rect2(x, gy + 6.0 + floorf(d.y * 3.0) * 30.0, bw, 26.0), Color(rim, 0.06), false, 1.5)
 				"ashland":
 					var p0 := Vector2(x, y)
 					var p1 := p0 + Vector2(22.0, 10.0) * s
-					ci.draw_polyline(PackedVector2Array([p0, p1, p1 + Vector2(-8.0, 16.0) * s]), Color(0.8, 0.22, 0.06, 0.35), 2.0, true)
-					ci.draw_line(p1, p1 + Vector2(26.0, 4.0) * s, Color(0.8, 0.22, 0.06, 0.25), 1.5, true)
+					_dpl(ci, PackedVector2Array([p0, p1, p1 + Vector2(-8.0, 16.0) * s]), Color(0.8, 0.22, 0.06, 0.35), 2.0, true)
+					_dl(ci, p1, p1 + Vector2(26.0, 4.0) * s, Color(0.8, 0.22, 0.06, 0.25), 1.5, true)
 	tr.flush(ci)
 
 

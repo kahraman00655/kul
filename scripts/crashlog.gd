@@ -127,11 +127,61 @@ func _notification(what: int) -> void:
 		note("devam")
 
 
+## Dosyaya yazma ana iş parçacığında değil, arka planda yapılır: her saniyelik not ve olay
+## notları oyunda takılma (kare düşmesi) yapmasın. Kapanışta (temiz) yazım beklenerek yapılır.
+var _bg_mutex := Mutex.new()
+var _bg_text := ""
+var _bg_busy := false
+var _bg_task := -1
+
+
 func _flush(clean: bool) -> void:
+	var txt := "\n".join(_lines) + ("\nCLEAN" if clean else "")
+	if clean or not is_inside_tree():
+		_wait_bg()
+		_write(txt)
+		return
+	var start := false
+	_bg_mutex.lock()
+	_bg_text = txt
+	if not _bg_busy:
+		_bg_busy = true
+		start = true
+	_bg_mutex.unlock()
+	if start:
+		if _bg_task >= 0:
+			WorkerThreadPool.wait_for_task_completion(_bg_task)   # bitmiş görev: yalnızca temizlik
+		_bg_task = WorkerThreadPool.add_task(_bg_write, false, "crumbs")
+
+
+func _bg_write() -> void:
+	while true:
+		_bg_mutex.lock()
+		var t := _bg_text
+		_bg_text = ""
+		if t == "":
+			_bg_busy = false
+			_bg_mutex.unlock()
+			return
+		_bg_mutex.unlock()
+		_write(t)
+
+
+func _wait_bg() -> void:
+	if _bg_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_bg_task)
+		_bg_task = -1
+	_bg_mutex.lock()
+	_bg_text = ""
+	_bg_busy = false
+	_bg_mutex.unlock()
+
+
+static func _write(txt: String) -> void:
 	var f := FileAccess.open(CRUMB_PATH, FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string("\n".join(_lines) + ("\nCLEAN" if clean else ""))
+	f.store_string(txt)
 	f.close()
 
 

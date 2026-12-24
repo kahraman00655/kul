@@ -1,4 +1,7 @@
 extends Node2D
+
+const Tris := preload("res://scripts/tris2d.gd")
+var _tr := Tris.new()
 ## Atılma ve dalışta alevin arkasında kalan solan iz görüntüleri (alev siluetleri)
 
 const LIFE := 0.28
@@ -33,7 +36,13 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## Hepsi tek üçgen dizisinde (dokusuz şekiller; çizim sırası aynı)
 func _draw() -> void:
+	_draw_shapes()
+	_tr.emit(self)
+
+
+func _draw_shapes() -> void:
 	for it in _items:
 		var k: float = 1.0 - it[1] / LIFE
 		var p: Vector2 = it[0]
@@ -50,5 +59,5 @@ func _draw() -> void:
 				y *= 1.0 + 0.9 * absf(cos(a))
 				x *= 0.75
 			pts.append(p + Vector2(x, y + 6.0 * s))
-		draw_colored_polygon(pts, Color(col, 0.55 * k))
-		draw_circle(p + Vector2(0, 4.0 * s), 9.0 * s, Color(1.0, 0.95, 0.75, 0.3 * k))
+		_tr.colored_polygon(pts, Color(col, 0.55 * k))
+		_tr.circle(p + Vector2(0, 4.0 * s), 9.0 * s, Color(1.0, 0.95, 0.75, 0.3 * k))

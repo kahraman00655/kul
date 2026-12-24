@@ -198,7 +198,7 @@ var pass_premium := false
 var pass_claimed_free: Array = []
 var pass_claimed_prem: Array = []
 var ad_day := ""
-var settings := {"sound": true, "music": true, "vibration": true, "shake": true, "battery": false, "contrast": false, "left": false, "lowfx": false, "seen_oil": false, "seen_straw": false, "seen_flint": false, "notify": true}
+var settings := {"sound": true, "music": true, "vibration": true, "shake": true, "battery": false, "contrast": false, "left": false, "lowfx": false, "seen_oil": false, "seen_straw": false, "seen_flint": false, "notify": true, "autogfx": true}
 ## Bildirim izni akışı (notify.gd Ask): 0 sorulmadı, 1 "Şimdi değil", 2 istendi/izinli, 3 sistem reddetti
 var notif_ask := 0
 ## Ses seviyeleri (0..1): müzik ve efektler ayrı

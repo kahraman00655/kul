@@ -19,7 +19,12 @@ extends Node2D
 ## main.gd kaydırır, çarpışmada ısı düşer; bu düğüm yalnızca konum, zaman ve çizimi tutar.
 ## Çığ ve yarasa ekran uzayında kendi hızıyla hareket eder (main kaydırmaz, bkz. screen_space()).
 
-enum Kind { GEYSER, PENDULUM, MILL, FOG, AVALANCHE, DOORS, BAT }
+## 2.02 dünya imzaları (her dünyanın kendi engeli; ayrıntı dosyanın sonunda):
+##  VINES    sarmaşık perdesi (Orman)    TUMBLE  kuru ot yumağı, yakıttır (Bozkır)
+##  MIRROR   güneş aynası ışını (Çöl)    GAS     bataklık gazı kabarcığı (Bataklık)
+##  CRYSTAL  buz kristali dalgası (Karlı Dağ)  SAW  raylı döner bıçak (Harabe)
+##  MAGMA    cüruf topu (Güneş Ocağı)
+enum Kind { GEYSER, PENDULUM, MILL, FOG, AVALANCHE, DOORS, BAT, VINES, TUMBLE, MIRROR, GAS, CRYSTAL, SAW, MAGMA }
 
 # --- Fıskiye
 const GEYSER_W := 76.0       # su sütunu genişliği
@@ -186,6 +191,9 @@ func _process(delta: float) -> void:
 
 ## Ekran uzayındaki engellerin kendi hareketi (çığ, yarasa). _process çağırır; test elle çağırabilir.
 func step(delta: float) -> void:
+	if kind >= Kind.VINES:
+		_step_new(delta)
+		return
 	match kind:
 		Kind.AVALANCHE:
 			position.x = av_front()
@@ -195,7 +203,7 @@ func step(delta: float) -> void:
 
 ## main bu engeli dünyayla birlikte kaydırmaz
 func screen_space() -> bool:
-	return kind == Kind.AVALANCHE or kind == Kind.BAT
+	return kind == Kind.AVALANCHE or kind == Kind.BAT or kind == Kind.MIRROR
 
 
 ## Engel işini bitirdi, silinebilir (ekran uzayındakiler için)
@@ -205,6 +213,8 @@ func finished() -> bool:
 			return av_front() + AV_THICK + 160.0 < -60.0
 		Kind.BAT:
 			return gave_up and (position.y < -80.0 or position.x > view_w + 120.0)
+		Kind.MIRROR:
+			return _t > MIRROR_WARN + MIRROR_ON + 0.5
 	return false
 
 
@@ -430,6 +440,8 @@ func bat_chasing() -> bool:
 func hits(p: Vector2) -> bool:
 	if used:
 		return false
+	if kind >= Kind.VINES:
+		return _hits_new(p)
 	match kind:
 		Kind.GEYSER:
 			var wt := water_top()
@@ -484,6 +496,8 @@ func hits(p: Vector2) -> bool:
 
 ## Bu engel alevin arkasında kaldı mı (bir daha tehlike yok)
 func behind(fx: float) -> bool:
+	if kind >= Kind.VINES:
+		return _behind_new(fx)
 	match kind:
 		Kind.GEYSER:
 			return position.x + GEYSER_W * 0.5 < fx - 30.0
@@ -503,6 +517,8 @@ func behind(fx: float) -> bool:
 
 
 func left_edge() -> float:
+	if kind >= Kind.VINES:
+		return _edges_new()[0]
 	match kind:
 		Kind.PENDULUM:
 			return position.x - reach_x()
@@ -521,6 +537,8 @@ func left_edge() -> float:
 
 
 func right_edge() -> float:
+	if kind >= Kind.VINES:
+		return _edges_new()[1]
 	match kind:
 		Kind.PENDULUM:
 			return position.x + reach_x()
@@ -539,6 +557,8 @@ func right_edge() -> float:
 
 ## Test oyuncusu için güvenli yükseklik (dünya y). -1 = karışma.
 func safe_y(play_top: float) -> float:
+	if kind >= Kind.VINES:
+		return bot_y(Vector2(-1.0, (play_top + ground) * 0.5), 300.0)
 	match kind:
 		Kind.GEYSER:
 			return maxf(play_top + 70.0, top_y - 110.0)
@@ -564,6 +584,9 @@ func safe_y(play_top: float) -> float:
 
 
 func _draw() -> void:
+	if kind >= Kind.VINES:
+		_draw_new()
+		return
 	match kind:
 		Kind.GEYSER:
 			_draw_geyser()
@@ -1195,3 +1218,823 @@ func _draw_bat() -> void:
 		modulate.a = maxf(0.0, modulate.a - 0.03)
 	if _hit_fx > 0.0:
 		draw_circle(Vector2.ZERO, BAT_R + 10.0, Color(1, 0.8, 0.6, 0.4 * _hit_fx))
+
+
+# ============================================================ 2.02 dünya imzaları
+# Her biri kendi dünyasında tanıtılır, önceden haber verir (0,6-1,0 sn) ve görünen bir güvenli yolu vardır.
+#  VINES   Orman: tavandan sarkan sarmaşık perdesi ve alttaki dikenli çalı; aradaki boşluktan geç. Perde
+#          gelirken açılır (uyarı). Değersen sarmaşık tutuşur, az ısı gider; atılımla yakarak geçersin.
+#  TUMBLE  Bozkır: kuru ot yumağı yerde titreyip toz kaldırır (uyarı), sonra seken yaylarla sana yuvarlanır.
+#          Tehlike değil, yakıttır: yakala, tutuşsun, ısın.
+#  MIRROR  Çöl: sağdaki bronz ayna bir şeride ince bir parıltı düşürür (0,9 sn), sonra akkor ışın şeridi
+#          boydan boya yakar. Şeritten çık.
+#  GAS     Bataklık: sudan yükselen gaz kabarcığı. Alev yaklaşınca kabarır ve patlama alanı belirir (0,7 sn),
+#          sonra patlar. Kabarcığın hizasından uzak geç.
+#  CRYSTAL Karlı Dağ: havada süzülen buz kristali; parlar, menzili kesik çemberle görünür (0,8 sn), sonra
+#          buz dalgası yayar. Çemberin dışından geç.
+#  SAW     Harabe: rayda inip çıkan döner bıçak; önce kılıfından çıkar (0,8 sn). Bıçağın olmadığı yerden geç.
+#  MAGMA   Güneş Ocağı: yerdeki çatlak kızarır, cüruf topunun yayı noktalı çizilir (0,9 sn), sonra top
+#          fırlar. Yayın tepesinin altından ya da üstünden geç.
+
+const VINE_W := 96.0
+const VINE_UNFURL := 0.8
+const TUMBLE_R := 34.0
+const TUMBLE_WARN := 0.7
+const TUMBLE_VX := 140.0     # dünyaya göre sola yuvarlanma (px/sn)
+const TUMBLE_G := 1100.0
+const MIRROR_WARN := 0.9
+const MIRROR_ON := 0.55
+const MIRROR_H := 120.0
+const GAS_R := 30.0
+const GAS_RISE := 36.0
+const GAS_TRIG := 250.0
+const GAS_FUSE := 0.7
+const GAS_BLAST := 125.0
+const GAS_BOOM := 0.35
+const CRY_R := 210.0
+const CRY_BODY := 34.0
+const CRY_REST := 1.1
+const CRY_WARN := 0.8
+const CRY_PULSE := 0.4
+const SAW_R := 44.0
+const SAW_WARN := 0.8
+const MAG_R := 30.0
+const MAG_WARN := 0.9
+const MAG_G := 700.0
+const MAG_VX := -40.0
+
+var vel2 := Vector2.ZERO     # ot yumağı: kendi hızı
+var bounce_v := 0.0
+var armed_t := -1.0          # gaz: fitil süresi (-1 = sakin)
+var burnt := 0.0             # sarmaşık: yanma görüntüsü
+var mag_vy := 0.0            # cüruf topu: ilk dikey hız
+
+
+# ------------------------------------------------------------ kurulum
+
+## Sarmaşık: perde tavandan bottom'a sarkar, çalı bush_top'tan yere kadar
+func setup_vines(x: float, bottom: float, bush_top: float, ground_y: float, ptop: float) -> void:
+	kind = Kind.VINES
+	position = Vector2(x, 0.0)
+	band_top = bottom
+	band_bot = bush_top
+	ground = ground_y
+	play_top = ptop
+	_make_seeds(24)
+
+
+## Ot yumağı: yerde doğar; tepe noktası apex_y (dünya y)
+func setup_tumble(x: float, ground_y: float, apex_y: float, ptop: float) -> void:
+	kind = Kind.TUMBLE
+	ground = ground_y
+	play_top = ptop
+	position = Vector2(x, ground_y - TUMBLE_R)
+	top_y = apex_y
+	bounce_v = sqrt(2.0 * TUMBLE_G * maxf(60.0, ground_y - TUMBLE_R - apex_y))
+	vel2 = Vector2(-TUMBLE_VX, 0.0)
+	_make_seeds(20)
+
+
+## Güneş aynası: ekran uzayında, ışın şeridinin ortası cy
+func setup_mirror(vw: float, cy: float, ground_y: float, ptop: float) -> void:
+	kind = Kind.MIRROR
+	view_w = vw
+	ground = ground_y
+	play_top = ptop
+	gap_y = cy
+	position = Vector2(vw - 46.0, cy)
+	_make_seeds(16)
+
+
+func setup_gas(x: float, y: float, ground_y: float, ptop: float) -> void:
+	kind = Kind.GAS
+	position = Vector2(x, y)
+	ground = ground_y
+	play_top = ptop
+	_make_seeds(16)
+
+
+## Buz kristali: first_pulse = ilk dalganın başladığı an (doğuştan sn); uyarı ondan CRY_WARN önce
+func setup_crystal(x: float, y: float, first_pulse: float, ground_y: float, ptop: float) -> void:
+	kind = Kind.CRYSTAL
+	position = Vector2(x, y)
+	erupt_at = maxf(CRY_WARN + 0.1, first_pulse)
+	ground = ground_y
+	play_top = ptop
+	_make_seeds(16)
+
+
+## Döner bıçak: ray rail_a..rail_b (dünya y), w açısal hız
+func setup_saw(x: float, rail_a: float, rail_b: float, w: float, ph: float, ground_y: float, ptop: float) -> void:
+	kind = Kind.SAW
+	position = Vector2(x, 0.0)
+	band_top = rail_a
+	band_bot = rail_b
+	omega = w
+	phase = ph
+	ground = ground_y
+	play_top = ptop
+	_make_seeds(12)
+
+
+## Cüruf topu: çatlak yerde; top launch_at anında fırlar, apex_y'ye çıkar
+func setup_magma(x: float, ground_y: float, apex_y: float, launch_at: float, ptop: float) -> void:
+	kind = Kind.MAGMA
+	position = Vector2(x, ground_y)
+	ground = ground_y
+	play_top = ptop
+	top_y = apex_y
+	erupt_at = maxf(MAG_WARN + 0.1, launch_at)
+	mag_vy = sqrt(2.0 * MAG_G * maxf(80.0, ground_y - apex_y))
+	_make_seeds(16)
+
+
+# ------------------------------------------------------------ zaman ve konum
+
+func _step_new(delta: float) -> void:
+	match kind:
+		Kind.TUMBLE:
+			if _t < TUMBLE_WARN:
+				return
+			if vel2.y == 0.0 and position.y >= ground - TUMBLE_R - 0.5:
+				vel2.y = -bounce_v
+			position.x += vel2.x * delta
+			vel2.y += TUMBLE_G * delta
+			position.y += vel2.y * delta
+			if position.y > ground - TUMBLE_R and vel2.y > 0.0:
+				position.y = ground - TUMBLE_R
+				vel2.y = -bounce_v
+		Kind.GAS:
+			if armed_t < 0.0:
+				position.y = maxf(play_top + 30.0, position.y - GAS_RISE * delta)
+				if (target != Vector2.ZERO and position.distance_to(target) < GAS_TRIG) or position.y <= play_top + 30.5:
+					armed_t = 0.0
+			else:
+				armed_t += delta
+		Kind.VINES:
+			if used:
+				burnt = minf(1.0, burnt + delta * 2.5)
+
+
+## Uyarı ilerlemesi 0..1 (çizim, ses, test)
+func new_warn_k() -> float:
+	match kind:
+		Kind.VINES:
+			return clampf(_t / VINE_UNFURL, 0.0, 1.0)
+		Kind.TUMBLE:
+			return clampf(_t / TUMBLE_WARN, 0.0, 1.0)
+		Kind.MIRROR:
+			return clampf(_t / MIRROR_WARN, 0.0, 1.0)
+		Kind.GAS:
+			return clampf(armed_t / GAS_FUSE, 0.0, 1.0) if armed_t >= 0.0 else 0.0
+		Kind.CRYSTAL:
+			var st := crystal_state()
+			return float(st[1]) / CRY_WARN if int(st[0]) == 1 else (1.0 if int(st[0]) == 2 else 0.0)
+		Kind.SAW:
+			return clampf(_t / SAW_WARN, 0.0, 1.0)
+		Kind.MAGMA:
+			return clampf((_t - (erupt_at - MAG_WARN)) / MAG_WARN, 0.0, 1.0)
+	return 1.0
+
+
+## Tehlikeli an mı (uyarı bitti, vurabilir). Test ve ses için.
+func new_active() -> bool:
+	match kind:
+		Kind.VINES:
+			return true
+		Kind.TUMBLE:
+			return _t >= TUMBLE_WARN
+		Kind.MIRROR:
+			return _t >= MIRROR_WARN and _t < MIRROR_WARN + MIRROR_ON
+		Kind.GAS:
+			return armed_t >= GAS_FUSE and armed_t < GAS_FUSE + GAS_BOOM
+		Kind.CRYSTAL:
+			return int(crystal_state()[0]) == 2
+		Kind.SAW:
+			return _t >= SAW_WARN
+		Kind.MAGMA:
+			return _t >= erupt_at and magma_rel(_t).y <= 0.0
+	return false
+
+
+## Sarmaşığın şu anki alt ucu (açılırken kısa)
+func vine_bottom() -> float:
+	var k := clampf(_t / VINE_UNFURL, 0.0, 1.0)
+	k = 1.0 - pow(1.0 - k, 3.0)
+	return lerpf(play_top + (band_top - play_top) * 0.25, band_top, k)
+
+
+## [0 sakin / 1 uyarı / 2 dalga, evrede geçen sn]
+func crystal_state() -> Array:
+	var first := erupt_at - CRY_WARN
+	if _t < first:
+		return [0, _t]
+	var c := fposmod(_t - first, CRY_REST + CRY_WARN + CRY_PULSE)
+	if c < CRY_WARN:
+		return [1, c]
+	c -= CRY_WARN
+	if c < CRY_PULSE:
+		return [2, c]
+	return [0, c]
+
+
+func crystal_ring() -> float:
+	var st := crystal_state()
+	if int(st[0]) != 2:
+		return 0.0
+	var k := float(st[1]) / CRY_PULSE
+	return lerpf(CRY_BODY, CRY_R, 1.0 - (1.0 - k) * (1.0 - k))
+
+
+func saw_y(t: float) -> float:
+	var mid := (band_top + band_bot) * 0.5
+	var amp := (band_bot - band_top) * 0.5
+	if t < SAW_WARN:
+		# Kılıftan çıkış: bıçak rayın üst ucunda döner, sonra inmeye başlar
+		return band_top
+	return mid - amp * cos((t - SAW_WARN) * omega + phase)
+
+
+func saw_pos() -> Vector2:
+	return Vector2(position.x, saw_y(_t))
+
+
+## Cüruf topunun çatlağa göre yeri (y yukarı eksi); fırlamadan önce ve indikten sonra (0, 1)
+func magma_rel(t: float) -> Vector2:
+	var tt := t - erupt_at
+	if tt < 0.0:
+		return Vector2(0.0, 1.0)
+	var y := -mag_vy * tt + 0.5 * MAG_G * tt * tt
+	if y > 0.0:
+		return Vector2(MAG_VX * tt, 1.0)
+	return Vector2(MAG_VX * tt, y)
+
+
+func magma_pos() -> Vector2:
+	return position + magma_rel(_t)
+
+
+func magma_flight() -> float:
+	return 2.0 * mag_vy / MAG_G
+
+
+func gas_blast_r() -> float:
+	if armed_t < GAS_FUSE or armed_t >= GAS_FUSE + GAS_BOOM:
+		return 0.0
+	return lerpf(GAS_R, GAS_BLAST, clampf((armed_t - GAS_FUSE) / 0.12, 0.0, 1.0))
+
+
+func gas_done() -> bool:
+	return armed_t >= GAS_FUSE + GAS_BOOM
+
+
+## Kendi hareketiyle dt sn sonraki yer (dünya kaymadan). Bot ve test için.
+func point_at(dt: float) -> Vector2:
+	match kind:
+		Kind.SAW:
+			return Vector2(position.x, saw_y(_t + dt))
+		Kind.MAGMA:
+			var r := magma_rel(_t + dt)
+			return position if r.y > 0.0 else position + r
+		Kind.TUMBLE:
+			var p := position
+			var v := vel2
+			var t := _t
+			var h := 1.0 / 60.0
+			var left := dt
+			while left > 0.0:
+				var s := minf(h, left)
+				left -= s
+				t += s
+				if t < TUMBLE_WARN:
+					continue
+				if v.y == 0.0 and p.y >= ground - TUMBLE_R - 0.5:
+					v.y = -bounce_v
+				p.x += v.x * s
+				v.y += TUMBLE_G * s
+				p.y += v.y * s
+				if p.y > ground - TUMBLE_R and v.y > 0.0:
+					p.y = ground - TUMBLE_R
+					v.y = -bounce_v
+			return p
+	return position
+
+
+## Alevin x'ine (ekran) varış: [sn, o andaki y]. Dünya spd ile kayar.
+func arrive(fx: float, spd: float) -> Vector2:
+	var t := 0.0
+	while t < 3.0:
+		var p := point_at(t)
+		if p.x - spd * t <= fx:
+			return Vector2(t, p.y)
+		t += 1.0 / 30.0
+	return Vector2(3.0, point_at(3.0).y)
+
+
+func _dodge(by: float, fy: float, gap: float) -> float:
+	var best := -1.0
+	var score := -INF
+	for y: float in [by - gap, by + gap]:
+		var c := clampf(y, play_top + 50.0, ground - 120.0)
+		var s := absf(c - by) - absf(c - fy) * 0.35
+		if s > score:
+			score = s
+			best = c
+	return best
+
+
+## Test oyuncusu için hedef yükseklik (dünya y); -1 = karışma
+func bot_y(fp: Vector2, spd: float) -> float:
+	var fx := fp.x if fp.x >= 0.0 else position.x - 200.0
+	match kind:
+		Kind.VINES:
+			return (band_top + band_bot) * 0.5
+		Kind.TUMBLE:
+			# Yakıt: varış anındaki yere git (yakala)
+			return clampf(arrive(fx, spd).y, play_top + 40.0, ground - 90.0)
+		Kind.MIRROR:
+			if _t >= MIRROR_WARN + MIRROR_ON:
+				return -1.0
+			var up := gap_y - MIRROR_H * 0.5 - 95.0
+			var dn := gap_y + MIRROR_H * 0.5 + 95.0
+			var up_ok := up > play_top + 50.0
+			var dn_ok := dn < ground - 110.0
+			if up_ok and (not dn_ok or absf(up - fp.y) <= absf(dn - fp.y)):
+				return up
+			return dn
+		Kind.GAS:
+			if gas_done():
+				return -1.0
+			return _dodge(position.y, fp.y, GAS_BLAST + 115.0)
+		Kind.CRYSTAL:
+			if position.y < (play_top + ground) * 0.5:
+				return minf(ground - 120.0, position.y + CRY_R + 70.0)
+			return maxf(play_top + 50.0, position.y - CRY_R - 70.0)
+		Kind.SAW:
+			return _dodge(arrive(fx, spd).y, fp.y, SAW_R + 150.0)
+		Kind.MAGMA:
+			var a := arrive(fx, spd)
+			if a.y >= ground - 1.0:
+				# Top henüz çıkmadı ya da indi: yayın tepesinin altında kal
+				return clampf(top_y + 230.0, play_top + 50.0, ground - 120.0)
+			return _dodge(a.y, fp.y, MAG_R + 170.0)
+	return -1.0
+
+
+func _hits_new(p: Vector2) -> bool:
+	match kind:
+		Kind.VINES:
+			if absf(p.x - position.x) > VINE_W * 0.5 + 4.0:
+				return false
+			return p.y < vine_bottom() - 14.0 or p.y > band_bot + 14.0
+		Kind.TUMBLE:
+			# Yakıt: değerse tutuşur (main ısı verir)
+			return p.distance_to(position) < TUMBLE_R + 24.0
+		Kind.MIRROR:
+			return new_active() and absf(p.y - gap_y) < MIRROR_H * 0.5 - 12.0 and p.x < position.x
+		Kind.GAS:
+			if gas_done():
+				return false
+			var d := p.distance_to(position)
+			if armed_t >= GAS_FUSE:
+				return d < gas_blast_r() - 8.0
+			# Kabarcığa doğrudan değmek onu hemen patlatır
+			return d < GAS_R + 12.0
+		Kind.CRYSTAL:
+			var d := p.distance_to(position)
+			if d < CRY_BODY + 8.0:
+				return true
+			var r := crystal_ring()
+			return r > 0.0 and d <= r + 6.0 and d >= r - 70.0
+		Kind.SAW:
+			return _t >= SAW_WARN and p.distance_to(saw_pos()) < SAW_R + 8.0
+		Kind.MAGMA:
+			var r := magma_rel(_t)
+			return r.y <= 0.0 and p.distance_to(position + r) < MAG_R + 12.0
+	return false
+
+
+func _behind_new(fx: float) -> bool:
+	match kind:
+		Kind.VINES:
+			return position.x + VINE_W * 0.5 < fx - 30.0
+		Kind.TUMBLE:
+			return position.x + TUMBLE_R < fx - 40.0
+		Kind.MIRROR:
+			return _t >= MIRROR_WARN + MIRROR_ON
+		Kind.GAS:
+			return gas_done() or position.x + GAS_BLAST < fx - 30.0
+		Kind.CRYSTAL:
+			return position.x + CRY_R < fx - 30.0
+		Kind.SAW:
+			return position.x + SAW_R < fx - 30.0
+		Kind.MAGMA:
+			var mp := magma_pos()
+			return maxf(position.x, mp.x) + MAG_R < fx - 30.0 or (_t > erupt_at + magma_flight() and position.x < fx)
+	return true
+
+
+func _edges_new() -> Array:
+	match kind:
+		Kind.VINES:
+			return [position.x - VINE_W * 0.5, position.x + VINE_W * 0.5]
+		Kind.TUMBLE:
+			return [position.x - TUMBLE_R, position.x + TUMBLE_R]
+		Kind.MIRROR:
+			return [0.0, view_w]
+		Kind.GAS:
+			return [position.x - GAS_BLAST, position.x + GAS_BLAST]
+		Kind.CRYSTAL:
+			return [position.x - CRY_R, position.x + CRY_R]
+		Kind.SAW:
+			return [position.x - SAW_R, position.x + SAW_R]
+		Kind.MAGMA:
+			return [position.x + MAG_VX * magma_flight() - MAG_R, position.x + 60.0]
+	return [position.x, position.x]
+
+
+# ------------------------------------------------------------ çizim
+
+func _draw_new() -> void:
+	match kind:
+		Kind.VINES:
+			_draw_vines()
+		Kind.TUMBLE:
+			_draw_tumble()
+		Kind.MIRROR:
+			_draw_mirror()
+		Kind.GAS:
+			_draw_gas()
+		Kind.CRYSTAL:
+			_draw_crystal()
+		Kind.SAW:
+			_draw_saw()
+		Kind.MAGMA:
+			_draw_magma()
+
+
+func _dashed_circle(c: Vector2, r: float, col: Color, w: float) -> void:
+	var n := 28 if _q > 0 else 16
+	for i in n:
+		if i % 2 == 0:
+			var a0 := TAU * i / n + _t * 0.4
+			draw_arc(c, r, a0, a0 + TAU / n, 4, col, w, true)
+
+
+func _draw_vines() -> void:
+	var ink := Color(0.06, 0.09, 0.05)
+	var green := Color(0.2, 0.42, 0.18).lerp(Color(0.12, 0.1, 0.08), burnt)
+	var lit := Color(0.42, 0.66, 0.3).lerp(Color(0.3, 0.2, 0.12), burnt)
+	var wk := new_warn_k()
+	var top := play_top - 46.0
+	var bot := vine_bottom()
+	var hw := VINE_W * 0.5
+	var e := PackedVector2Array()
+	# Tepedeki dal
+	draw_rect(Rect2(-hw - 26.0, top - 18.0, VINE_W + 52.0, 26.0), Color(0.24, 0.16, 0.1))
+	draw_rect(Rect2(-hw - 26.0, top - 18.0, VINE_W + 52.0, 6.0), Color(0.42, 0.3, 0.18))
+	draw_rect(Rect2(-hw - 26.0, top - 18.0, VINE_W + 52.0, 26.0), ink, false, 2.5)
+	# Sarmaşıklar: 5 sarkan dal, açılırken çok sallanır
+	var strands := 6 if _q > 0 else 4
+	for i in strands:
+		var u := float(i) / float(strands - 1)
+		var sx := lerpf(-hw + 8.0, hw - 8.0, u)
+		var end := bot - (_seeds[i] * 26.0 if i % 2 == 1 else 0.0)
+		var pts := PackedVector2Array()
+		var n := 10
+		for k in n + 1:
+			var y := lerpf(top, end, float(k) / n)
+			var depth := (y - top) / maxf(1.0, end - top)
+			var sway := sin(_t * 1.7 + i * 1.3 + y * 0.012) * (5.0 + 12.0 * (1.0 - wk)) * depth
+			pts.append(Vector2(sx + sway, y))
+		draw_polyline(pts, ink, 8.0, true)
+		draw_polyline(pts, green, 5.0, true)
+		# Yapraklar
+		for k in range(1, n + 1, 1 if _q > 0 else 2):
+			var p: Vector2 = pts[k]
+			var sd := -1.0 if (k + i) % 2 == 0 else 1.0
+			var tip := p + Vector2(sd * 20.0, 8.0)
+			draw_primitive(PackedVector2Array([p + Vector2(0, -7), tip, p + Vector2(0, 8)]), PackedColorArray([lit]), e)
+			draw_line(p, tip, green.darkened(0.3), 1.2, true)
+		# Uç kıvrımı
+		var tp: Vector2 = pts[n]
+		draw_circle(tp, 5.5, ink)
+		draw_circle(tp, 3.5, lit)
+		if burnt > 0.0:
+			FxTex.glow(self, tp, 26.0, Color(1.0, 0.5, 0.15, 0.6 * (1.0 - burnt * 0.5)))
+	# Alttaki dikenli çalı
+	var bt := band_bot
+	if bt < ground - 4.0:
+		var body := Color(0.13, 0.24, 0.12).lerp(Color(0.1, 0.08, 0.06), burnt)
+		# Çalı: aşağı doğru genişleyen, sıra sıra yaprak topakları (koyudan açığa)
+		draw_colored_polygon(PackedVector2Array([Vector2(-hw + 4.0, bt + 24.0), Vector2(hw - 4.0, bt + 24.0), Vector2(hw + 22.0, ground + 10.0), Vector2(-hw - 22.0, ground + 10.0)]), ink)
+		var rows := int((ground - bt) / 46.0) + 1
+		for r in range(rows - 1, -1, -1):
+			var ry := bt + 30.0 + r * 46.0
+			if ry > ground + 10.0:
+				continue
+			var spread := lerpf(1.0, 1.35, float(r) / maxf(1.0, rows - 1))
+			var dk := clampf(float(r) / 6.0, 0.0, 0.6)
+			for k in 4:
+				var cx := lerpf(-hw + 6.0, hw - 6.0, k / 3.0) * spread + (8.0 if r % 2 == 1 else 0.0)
+				var cy := ry + (8.0 if k % 2 == 1 else 0.0)
+				draw_circle(Vector2(cx, cy), 31.0, ink)
+				draw_circle(Vector2(cx, cy), 28.0, body.lerp(green, 0.45).darkened(dk))
+				if _q > 0 or r == 0:
+					draw_circle(Vector2(cx - 8.0, cy - 9.0), 11.0, lit.darkened(0.15 + dk))
+		# Dikenler (üçgen)
+		for k in 6:
+			var tx := lerpf(-hw - 4.0, hw + 4.0, k / 5.0)
+			var ty := bt + 6.0 + absf(k - 2.5) * 5.0
+			draw_primitive(PackedVector2Array([Vector2(tx - 5, ty + 8), Vector2(tx, ty - 9), Vector2(tx + 5, ty + 8)]), PackedColorArray([Color(0.75, 0.68, 0.5)]), e)
+	if _hit_fx > 0.0 or burnt > 0.0:
+		var a := maxf(_hit_fx, 1.0 - burnt) * 0.5
+		for i in 4:
+			var k := fposmod(_t * 1.6 + _seeds[i + 6], 1.0)
+			FxTex.puff(self, Vector2((_seeds[i + 10] - 0.5) * VINE_W, lerpf(top, bot, _seeds[i + 14]) + 60.0 * k), 22.0, Color(1.0, 0.55, 0.2, a * (1.0 - k)))
+
+
+func _draw_tumble() -> void:
+	var e := PackedVector2Array()
+	var wk := new_warn_k()
+	var lp := Vector2.ZERO
+	# Gölge (yerde, yükseldikçe küçülür)
+	var hgt := ground - TUMBLE_R - position.y
+	var sk := clampf(1.0 - hgt / 700.0, 0.35, 1.0)
+	draw_set_transform(Vector2(0, ground - position.y - 4.0), 0.0, Vector2(1.0, 0.25))
+	draw_circle(Vector2.ZERO, TUMBLE_R * 1.1 * sk, Color(0.1, 0.07, 0.04, 0.35 * sk))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if _t < TUMBLE_WARN:
+		# Uyarı: titrer, toz kaldırır, yukarı bakan ok
+		lp = Vector2(sin(_t * 60.0) * 3.0 * wk, 0.0)
+		for i in 3:
+			var k := fposmod(_t * 2.0 + i / 3.0, 1.0)
+			FxTex.puff(self, Vector2(-30.0 + i * 30.0, TUMBLE_R - 6.0 - 26.0 * k), 18.0 + 16.0 * k, Color(0.85, 0.72, 0.5, 0.45 * (1.0 - k)))
+		var ac := Color(1.0, 0.85, 0.45, 0.5 + 0.5 * sin(_t * 18.0))
+		draw_primitive(PackedVector2Array([Vector2(-10, -TUMBLE_R - 16), Vector2(0, -TUMBLE_R - 32), Vector2(10, -TUMBLE_R - 16)]), PackedColorArray([ac]), e)
+	var rot := -position.x * 0.03 - _t * 4.0
+	# Sıcak öz: yakıt olduğunu gösterir
+	FxTex.glow(self, lp, TUMBLE_R * 2.2, Color(1.0, 0.62, 0.25, 0.35 + 0.1 * sin(_t * 5.0)))
+	var straw := Color(0.93, 0.76, 0.45)
+	var dark := Color(0.3, 0.19, 0.09)
+	draw_circle(lp, TUMBLE_R + 3.0, Color(0.12, 0.07, 0.03))
+	draw_circle(lp, TUMBLE_R, Color(0.55, 0.38, 0.18))
+	draw_circle(lp + Vector2(-6, -7), TUMBLE_R * 0.55, Color(0.68, 0.5, 0.26))
+	var n := 11 if _q > 0 else 6
+	for i in n:
+		var s := _seeds[i]
+		var r := TUMBLE_R * lerpf(0.35, 0.95, s)
+		var a0 := rot + i * 2.1 + s * 3.0
+		draw_arc(lp, r, a0, a0 + 2.2 + s, 10, dark, 4.0, true)
+		draw_arc(lp, r - 1.0, a0, a0 + 2.0 + s, 10, straw, 2.4, true)
+	# Kor parıltısı: yakıt olduğunu söyler
+	draw_circle(lp + Vector2(4, 3), 5.0, Color(1.0, 0.6, 0.2, 0.7 + 0.3 * sin(_t * 7.0)))
+	# Dışa taşan çöpler
+	for i in 6:
+		var a := rot + i * TAU / 6.0
+		draw_line(lp + Vector2(cos(a), sin(a)) * (TUMBLE_R - 6.0), lp + Vector2(cos(a + 0.3), sin(a + 0.3)) * (TUMBLE_R + 7.0), straw.darkened(0.15), 2.0, true)
+
+
+func _draw_mirror() -> void:
+	# Yerel: (0,0) aynanın merkezi; ışın sola, ekranın soluna dek
+	var e := PackedVector2Array()
+	var left := -position.x - 20.0
+	var hh := MIRROR_H * 0.5
+	var t_on := _t - MIRROR_WARN
+	var gold := Color(1.0, 0.82, 0.4)
+	if _t < MIRROR_WARN:
+		var wk := new_warn_k()
+		var blink := 0.5 + 0.5 * sin(_t * (16.0 + 22.0 * wk))
+		draw_rect(Rect2(left, -hh, -left, MIRROR_H), Color(1.0, 0.85, 0.45, 0.04 + 0.1 * wk))
+		draw_line(Vector2(left, 0), Vector2(0, 0), Color(1.0, 0.92, 0.6, 0.35 + 0.55 * blink), 2.0 + 2.0 * wk)
+		# Şerit kenarları: kesik çizgi
+		var x := left
+		while x < 0.0:
+			for sy: float in [-hh, hh]:
+				draw_line(Vector2(x, sy), Vector2(minf(x + 18.0, 0.0), sy), Color(gold, 0.35 + 0.45 * blink), 2.5)
+			x += 34.0
+	elif t_on < MIRROR_ON + 0.35:
+		var a := 1.0 if t_on < MIRROR_ON else 1.0 - (t_on - MIRROR_ON) / 0.35
+		var wob := sin(_t * 50.0) * 4.0
+		draw_rect(Rect2(left, -hh - 22.0, -left, MIRROR_H + 44.0), Color(1.0, 0.6, 0.2, 0.16 * a))
+		draw_rect(Rect2(left, -hh, -left, MIRROR_H), Color(1.0, 0.75, 0.3, 0.55 * a))
+		draw_rect(Rect2(left, -hh * 0.45 + wob * 0.3, -left, MIRROR_H * 0.45), Color(1.0, 0.97, 0.85, 0.85 * a))
+		if _q > 0:
+			for i in 6:
+				var k := fposmod(_t * 1.8 + _seeds[i], 1.0)
+				var px := lerpf(0.0, left, k)
+				FxTex.glow(self, Vector2(px, (_seeds[i + 6] - 0.5) * MIRROR_H * 0.7), 30.0, Color(1.0, 0.95, 0.7, 0.4 * a))
+	# Ayna: kumdan yükselen ayak + bronz disk
+	draw_line(Vector2(10, 30), Vector2(18, ground - position.y), Color(0.15, 0.1, 0.06), 9.0)
+	draw_line(Vector2(10, 30), Vector2(18, ground - position.y), Color(0.55, 0.4, 0.22), 5.0)
+	draw_circle(Vector2.ZERO, 38.0, Color(0.15, 0.1, 0.06))
+	draw_circle(Vector2.ZERO, 35.0, Color(0.72, 0.5, 0.22))
+	draw_circle(Vector2(-3, 0), 27.0, Color(0.95, 0.85, 0.6))
+	draw_primitive(PackedVector2Array([Vector2(-18, -14), Vector2(-6, -22), Vector2(-14, 4)]), PackedColorArray([Color(1, 1, 0.95, 0.85)]), e)
+	var gl := new_warn_k() if _t < MIRROR_WARN else (1.0 if t_on < MIRROR_ON else 0.3)
+	FxTex.glow(self, Vector2(-4, 0), 60.0 + 40.0 * gl, Color(1.0, 0.85, 0.45, 0.25 + 0.5 * gl))
+
+
+func _draw_gas() -> void:
+	if gas_done():
+		var k := clampf((armed_t - GAS_FUSE - GAS_BOOM) / 0.6, 0.0, 1.0)
+		if k < 1.0 and _q > 0:
+			for i in 4:
+				FxTex.puff(self, Vector2((_seeds[i] - 0.5) * 120.0, -40.0 * k - _seeds[i + 4] * 40.0), 40.0, Color(0.45, 0.55, 0.3, 0.35 * (1.0 - k)))
+		return
+	if armed_t >= GAS_FUSE:
+		# Patlama: turuncu ateş topu, yeşil duman
+		var r := gas_blast_r()
+		var k := (armed_t - GAS_FUSE) / GAS_BOOM
+		FxTex.glow(self, Vector2.ZERO, r * 1.6, Color(1.0, 0.55, 0.2, 0.6 * (1.0 - k)))
+		draw_circle(Vector2.ZERO, r, Color(1.0, 0.5, 0.15, 0.55 * (1.0 - k)))
+		draw_circle(Vector2.ZERO, r * 0.65, Color(1.0, 0.85, 0.4, 0.75 * (1.0 - k)))
+		for i in (6 if _q > 0 else 3):
+			var a := i * TAU / 6.0 + _seeds[i]
+			FxTex.puff(self, Vector2(cos(a), sin(a)) * r * 0.8, 34.0, Color(0.5, 0.62, 0.3, 0.5 * (1.0 - k)))
+		return
+	var fk := new_warn_k()
+	var sw := 1.0 + 0.3 * fk + (0.06 * sin(_t * 30.0) * fk)
+	var r := GAS_R * sw
+	var base := Color(0.45, 0.65, 0.28).lerp(Color(1.0, 0.55, 0.2), fk * (0.5 + 0.5 * sin(_t * 26.0)))
+	if armed_t >= 0.0:
+		# Fitil: patlama alanı kesik çemberle görünür
+		_dashed_circle(Vector2.ZERO, GAS_BLAST, Color(1.0, 0.6, 0.3, 0.35 + 0.55 * fk), 3.0)
+		draw_circle(Vector2.ZERO, GAS_BLAST, Color(1.0, 0.5, 0.2, 0.05 + 0.08 * fk))
+	FxTex.glow(self, Vector2.ZERO, r * 2.0, Color(base, 0.3))
+	draw_circle(Vector2.ZERO, r + 2.5, Color(0.1, 0.14, 0.06, 0.8))
+	draw_circle(Vector2.ZERO, r, Color(base.r, base.g, base.b, 0.7))
+	draw_circle(Vector2(-r * 0.3, -r * 0.35), r * 0.3, Color(0.92, 1.0, 0.8, 0.55))
+	draw_arc(Vector2.ZERO, r * 0.78, 0.3, 1.4, 8, Color(0.9, 1.0, 0.8, 0.35), 2.0, true)
+	# Yükselirken arkada küçük kabarcıklar
+	if _q > 0:
+		for i in 3:
+			var k := fposmod(_t * 0.9 + _seeds[i], 1.0)
+			draw_circle(Vector2((_seeds[i + 3] - 0.5) * 30.0, r + 10.0 + 50.0 * k), 4.0 * (1.0 - k) + 1.5, Color(0.6, 0.8, 0.4, 0.5 * (1.0 - k)))
+
+
+func _draw_crystal() -> void:
+	var e := PackedVector2Array()
+	var st := crystal_state()
+	var ph: int = st[0]
+	var wk := new_warn_k() if ph == 1 else 0.0
+	var ice := Color(0.62, 0.85, 1.0)
+	var ink := Color(0.12, 0.2, 0.32)
+	if ph == 1:
+		_dashed_circle(Vector2.ZERO, CRY_R, Color(0.75, 0.92, 1.0, 0.3 + 0.6 * wk), 3.0)
+		draw_circle(Vector2.ZERO, CRY_R, Color(0.6, 0.85, 1.0, 0.04 + 0.08 * wk))
+	elif ph == 2:
+		var r := crystal_ring()
+		var k := float(st[1]) / CRY_PULSE
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 48 if _q > 0 else 24, Color(0.8, 0.95, 1.0, 0.85 * (1.0 - k * 0.6)), 18.0, true)
+		draw_arc(Vector2.ZERO, r - 22.0, 0.0, TAU, 40 if _q > 0 else 20, Color(0.55, 0.8, 1.0, 0.4 * (1.0 - k)), 26.0, true)
+	else:
+		# Sakin: çok soluk menzil izi
+		_dashed_circle(Vector2.ZERO, CRY_R, Color(0.7, 0.9, 1.0, 0.1), 2.0)
+	var bob := sin(_t * 2.0) * 5.0
+	var shake := sin(_t * 60.0) * 2.0 * wk
+	var c := Vector2(shake, bob)
+	FxTex.glow(self, c, 70.0 + 50.0 * wk, Color(0.6, 0.85, 1.0, 0.3 + 0.45 * wk))
+	# Altıgen uzun kristal (dışbükey) ve iki yan parçacık
+	var pts := PackedVector2Array([c + Vector2(0, -46), c + Vector2(20, -18), c + Vector2(20, 18), c + Vector2(0, 46), c + Vector2(-20, 18), c + Vector2(-20, -18)])
+	draw_colored_polygon(pts, ice)
+	draw_primitive(PackedVector2Array([c + Vector2(0, -46), c + Vector2(20, -18), c + Vector2(0, 0)]), PackedColorArray([Color(0.92, 0.98, 1.0)]), e)
+	draw_primitive(PackedVector2Array([c + Vector2(0, 46), c + Vector2(-20, 18), c + Vector2(0, 0)]), PackedColorArray([Color(0.4, 0.62, 0.85)]), e)
+	var closed := pts.duplicate()
+	closed.append(pts[0])
+	draw_polyline(closed, ink, 3.0, true)
+	for sx: float in [-1.0, 1.0]:
+		var o := c + Vector2(sx * 34.0, 14.0)
+		draw_colored_polygon(PackedVector2Array([o + Vector2(0, -18), o + Vector2(8, 0), o + Vector2(0, 14), o + Vector2(-8, 0)]), ice.darkened(0.1))
+		draw_polyline(PackedVector2Array([o + Vector2(0, -18), o + Vector2(8, 0), o + Vector2(0, 14), o + Vector2(-8, 0), o + Vector2(0, -18)]), ink, 2.0, true)
+	draw_circle(c + Vector2(-6, -16), 4.0, Color(1, 1, 1, 0.7 + 0.3 * wk))
+
+
+func _draw_saw() -> void:
+	var e := PackedVector2Array()
+	var ink := Color(0.08, 0.07, 0.07)
+	var iron := Color(0.3, 0.27, 0.25)
+	var a := band_top - SAW_R - 14.0
+	var b := band_bot + SAW_R + 14.0
+	# Ray: koyu demir oluk ve perçinler; yolu noktalarla görünür
+	draw_rect(Rect2(-9, a, 18, b - a), ink)
+	draw_rect(Rect2(-6, a, 12, b - a), iron)
+	draw_rect(Rect2(-6, a, 3, b - a), Color(0.55, 0.48, 0.42))
+	var y := a + 30.0
+	while y < b - 10.0:
+		draw_circle(Vector2(0, y), 3.0, Color(0.6, 0.52, 0.42))
+		y += 60.0
+	for yy: float in [a, b]:
+		draw_rect(Rect2(-24, yy - 14, 48, 28), Color(0.36, 0.29, 0.24))
+		draw_rect(Rect2(-24, yy - 14, 48, 28), ink, false, 3.0)
+	var bp := saw_pos() - position
+	var wk := new_warn_k()
+	var rot := _t * (14.0 if _t >= SAW_WARN else 4.0 + 10.0 * wk)
+	var r := SAW_R * (lerpf(0.55, 1.0, wk) if _t < SAW_WARN else 1.0)
+	if _t < SAW_WARN:
+		# Kılıftan çıkış: kıvılcımlar ve kırmızı uyarı
+		FxTex.glow(self, bp, 70.0, Color(1.0, 0.35, 0.2, 0.25 + 0.4 * wk * (0.5 + 0.5 * sin(_t * 24.0))))
+	if _q > 0 and _t >= SAW_WARN:
+		draw_arc(bp, r + 6.0, rot, rot + 1.6, 10, Color(0.85, 0.85, 0.85, 0.25), 6.0, true)
+	draw_circle(bp, r + 2.5, ink)
+	draw_circle(bp, r, Color(0.62, 0.62, 0.64))
+	var teeth := 12 if _q > 0 else 8
+	var tc := Color(0.82, 0.82, 0.85)
+	for i in teeth:
+		var t0 := rot + TAU * i / teeth
+		var p0 := bp + Vector2(cos(t0), sin(t0)) * (r - 2.0)
+		var p1 := bp + Vector2(cos(t0 + 0.22), sin(t0 + 0.22)) * (r + 11.0)
+		var p2 := bp + Vector2(cos(t0 + 0.4), sin(t0 + 0.4)) * (r - 2.0)
+		draw_primitive(PackedVector2Array([p0, p1, p2]), PackedColorArray([tc]), e)
+	draw_circle(bp, r * 0.42, Color(0.38, 0.36, 0.36))
+	draw_circle(bp, r * 0.16, ink)
+	for i in 3:
+		var t0 := rot * 0.5 + TAU * i / 3.0
+		draw_line(bp + Vector2(cos(t0), sin(t0)) * r * 0.2, bp + Vector2(cos(t0), sin(t0)) * r * 0.4, ink, 2.0)
+	if _hit_fx > 0.0:
+		draw_circle(bp, r + 10.0, Color(1, 0.8, 0.6, 0.4 * _hit_fx))
+
+
+func _draw_magma() -> void:
+	var e := PackedVector2Array()
+	var wk := new_warn_k()
+	var glow_a := 0.25
+	var launched := _t >= erupt_at
+	if not launched:
+		glow_a = 0.25 + 0.6 * wk * (0.6 + 0.4 * sin(_t * (12.0 + 16.0 * wk)))
+		# Yayın önizlemesi: noktalar
+		if wk > 0.0:
+			var fl := magma_flight()
+			var n := 14
+			var da := 0.35 + 0.65 * wk
+			for i in n:
+				var tt := fl * (i + 0.5) / n
+				var py := -mag_vy * tt + 0.5 * MAG_G * tt * tt
+				var dp := Vector2(MAG_VX * tt, py)
+				draw_circle(dp, 7.0, Color(0.15, 0.06, 0.03, 0.6 * da))
+				draw_circle(dp, 5.0, Color(1.0, 0.72, 0.3, da))
+			# Tepe çizgisi: yayın en yüksek noktası
+			var ty := top_y - position.y
+			draw_line(Vector2(-56, ty), Vector2(56, ty), Color(0.15, 0.06, 0.03, 0.6 * da), 7.0)
+			draw_line(Vector2(-56, ty), Vector2(56, ty), Color(1.0, 0.8, 0.4, da), 3.5)
+			# Çatlaktan yükselen sıcak hava
+			for i in (4 if _q > 0 else 2):
+				var k := fposmod(_t * 1.8 + i * 0.25, 1.0)
+				FxTex.puff(self, Vector2((_seeds[i] - 0.5) * 30.0, -20.0 - 140.0 * k * wk), 26.0, Color(1.0, 0.5, 0.2, 0.45 * wk * (1.0 - k)))
+	# Çatlak: yerde kızaran yarıklar
+	FxTex.glow(self, Vector2(0, -6), 70.0 + 50.0 * wk, Color(1.0, 0.45, 0.15, glow_a))
+	draw_colored_polygon(PackedVector2Array([Vector2(-50, 6), Vector2(-34, -12), Vector2(34, -12), Vector2(50, 6)]), Color(0.13, 0.08, 0.06))
+	var cc := Color(1.0, 0.55 + 0.3 * wk, 0.2)
+	draw_polyline(PackedVector2Array([Vector2(-40, -2), Vector2(-20, -6), Vector2(-6, 0), Vector2(10, -7), Vector2(26, -1), Vector2(40, -5)]), cc, 3.0, true)
+	draw_line(Vector2(-6, 0), Vector2(-12, 10), cc, 2.0, true)
+	draw_line(Vector2(26, -1), Vector2(32, 9), cc, 2.0, true)
+	if launched:
+		var r := magma_rel(_t)
+		if r.y <= 0.0:
+			# Top: koyu kabuk, kızgın çatlaklar, arkasında kıvılcım izi
+			if _q > 0:
+				for i in 4:
+					var tt := _t - 0.05 * (i + 1)
+					var rr := magma_rel(tt)
+					if rr.y <= 0.0:
+						FxTex.puff(self, rr, MAG_R * (1.0 - i * 0.18), Color(1.0, 0.5, 0.2, 0.4 - i * 0.08))
+			FxTex.glow(self, r, MAG_R * 2.6, Color(1.0, 0.45, 0.15, 0.45))
+			draw_circle(r, MAG_R + 2.5, Color(0.08, 0.05, 0.04))
+			draw_circle(r, MAG_R, Color(0.28, 0.15, 0.1))
+			var rot := _t * 5.0
+			for i in 4:
+				var a := rot + i * TAU / 4.0
+				draw_line(r + Vector2(cos(a), sin(a)) * 6.0, r + Vector2(cos(a + 0.4), sin(a + 0.4)) * (MAG_R - 3.0), Color(1.0, 0.6, 0.2), 3.0, true)
+			draw_circle(r, 7.0, Color(1.0, 0.8, 0.4))
+		elif _t < erupt_at + magma_flight() + 0.5:
+			# İniş: sıçrayan kor
+			var k := (_t - erupt_at - magma_flight()) / 0.5
+			for i in 5:
+				var a := PI + PI * (i + 0.5) / 5.0
+				draw_circle(Vector2(MAG_VX * magma_flight(), 0) + Vector2(cos(a), sin(a)) * 50.0 * k, 5.0 * (1.0 - k), Color(1.0, 0.6, 0.25, 1.0 - k))
+	if _hit_fx > 0.0:
+		draw_circle(magma_rel(_t), MAG_R + 10.0, Color(1, 0.8, 0.6, 0.4 * _hit_fx))
+
+
+## Evre numarası (main ses ve sarsıntı için evre değişimini yakalar)
+func new_phase() -> int:
+	match kind:
+		Kind.TUMBLE:
+			return 0 if _t < TUMBLE_WARN else 1
+		Kind.MIRROR:
+			return 0 if _t < MIRROR_WARN else (1 if _t < MIRROR_WARN + MIRROR_ON else 2)
+		Kind.GAS:
+			if armed_t < 0.0:
+				return 0
+			return 1 if armed_t < GAS_FUSE else (2 if not gas_done() else 3)
+		Kind.CRYSTAL:
+			return int(crystal_state()[0])
+		Kind.SAW:
+			return 0 if _t < SAW_WARN else 1
+		Kind.MAGMA:
+			if _t < erupt_at - MAG_WARN:
+				return 0
+			if _t < erupt_at:
+				return 1
+			return 2 if magma_rel(_t).y <= 0.0 else 3
+	return 0

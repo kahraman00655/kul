@@ -3,6 +3,7 @@ extends Node2D
 
 var view := Vector2(720, 1280)
 var _flakes: Array = []
+var count := 70   # grafik kalitesine göre (main._apply_settings)
 
 
 func _ready() -> void:
@@ -17,6 +18,10 @@ func _new_flake(anywhere: bool) -> Dictionary:
 
 
 func _process(delta: float) -> void:
+	while _flakes.size() < count:
+		_flakes.append(_new_flake(true))
+	if _flakes.size() > count:
+		_flakes.resize(count)
 	for f: Dictionary in _flakes:
 		f["ph"] = float(f["ph"]) + delta * 1.5
 		var p: Vector2 = f["p"]
@@ -30,6 +35,32 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## Tüm taneler tek üçgen dizisinde (eskiden tane başına bir çizim çağrısı): görünüm aynı
+const SEG := 12
+var _unit := PackedVector2Array()
+var _idx := PackedInt32Array()
+var _cols := PackedColorArray()
+
+
+func _build_mesh() -> void:
+	_unit = PackedVector2Array([Vector2.ZERO])
+	for i in SEG:
+		_unit.append(Vector2.from_angle(TAU * i / SEG))
+	var n := _flakes.size()
+	_idx.resize(0)
+	for k in n:
+		var b := k * (SEG + 1)
+		for i in SEG:
+			_idx.append_array([b, b + 1 + i, b + 1 + (i + 1) % SEG])
+	_cols.resize(n * (SEG + 1))
+	_cols.fill(Color(1, 1, 1, 0.55))
+
+
 func _draw() -> void:
+	if _cols.size() != _flakes.size() * (SEG + 1):
+		_build_mesh()
+	var pts := PackedVector2Array()
 	for f: Dictionary in _flakes:
-		draw_circle(f["p"], float(f["r"]), Color(1, 1, 1, 0.55))
+		var r := float(f["r"])
+		pts.append_array(Transform2D(0.0, Vector2(r, r), 0.0, f["p"]) * _unit)
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _idx, pts, _cols)

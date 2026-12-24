@@ -8,6 +8,7 @@ const RING_RX := 34.0
 const RING_RY := 66.0
 const PILLAR_W := 74.0
 const FxTex := preload("res://scripts/fx_tex.gd")
+const Tris := preload("res://scripts/tris2d.gd")
 
 var rings: Array = []    # {pos: Vector2, done: bool, hit: bool, t: float}
 var pillars: Array = []  # {x: float, gap_y: float, gap: float, done: bool, hit: bool}
@@ -92,8 +93,12 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	# Ekranın sağında henüz görünmeyen geçitler çizilmez (şekilleri de o zaman üretilir):
+	# bölüm başında art arda gelen geçitlerin hepsi aynı karede üretilip takılma yapmasın.
+	var vw := get_viewport_rect().size.x + 220.0
 	for p in pillars:
-		_draw_pillar(p)
+		if float(p["x"]) < vw:
+			_draw_pillar(p)
 	for r in rings:
 		_draw_ring(r)
 	for sh in shards:
@@ -268,18 +273,14 @@ func _draw_pillar(p: Dictionary) -> void:
 		var ey := top if half == 0 else bot
 		var c: Dictionary = gfx[half]
 		draw_set_transform(Vector2(x, ey))
-		# Görünen uzunluk: üst kaya ekranın üstüne, alt kaya ekranın altına kadar
-		var vis := (ey + 80.0) if half == 0 else (ground_y + 260.0 - ey)
-		for it: Array in c["items"]:
-			if int(it[1]) > q or float(it[2]) > vis:
-				continue
-			match int(it[0]):
-				0:
-					draw_colored_polygon(it[3], it[4])
-				1:
-					draw_polyline(it[3], it[4], it[5], q >= 1)
-				2:
-					draw_circle(it[3], it[4], it[5])
+		# Durağan şekiller bir kez tek üçgen dizisine yazılır (kalite başına): her karede
+		# yüzlerce ayrı çizim çağrısı yerine bir çağrı. Ekran dışındaki parçalar zaten görünmez.
+		var bk = c.get("bake%d" % q)
+		if bk == null:
+			bk = _bake_items(c["items"], q)
+			c["bake%d" % q] = bk
+		if not (bk as Tris).is_empty():
+			RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), bk.idx, bk.pts, bk.cols)
 		if p["hit"]:
 			draw_colored_polygon(c["body"], Color(0.8, 0.2, 0.1, 0.28))
 		_gate_dyn(w, c, s, q, g, sd + half * 7)
@@ -300,6 +301,22 @@ func _draw_pillar(p: Dictionary) -> void:
 		var ac := Color(1.0, 0.85, 0.5, 0.75)
 		draw_colored_polygon(PackedVector2Array([Vector2(x - 14.0, ay - dir * 8.0), Vector2(x, ay + dir * 10.0), Vector2(x + 14.0, ay - dir * 8.0)]), ac)
 		draw_line(Vector2(x, -40.0), Vector2(x, top - 22.0), Color(0.75, 0.7, 0.65, 0.35), 3.0)
+
+
+## Geçidin durağan öğeleri -> tek üçgen dizisi (çizim sırası korunur)
+func _bake_items(items: Array, q: int) -> Tris:
+	var tr := Tris.new()
+	for it: Array in items:
+		if int(it[1]) > q:
+			continue
+		match int(it[0]):
+			0:
+				tr.colored_polygon(it[3], it[4])
+			1:
+				tr.polyline(it[3], it[4], it[5], q >= 1)
+			2:
+				tr.circle(it[3], it[4], it[5])
+	return tr
 
 
 ## Deterministik küçük sapma (kaya kenarları her karede titremesin)

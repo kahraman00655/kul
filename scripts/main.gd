@@ -529,6 +529,16 @@ const FOG_HURT := 4.0      # bir sisten bu kadar ısı kaybı darbe sayılır (d
 const AV_HIT := 16.0
 const DOOR_HIT := 14.0
 const BAT_HIT := 12.0
+## 2.02 dünya imzaları (obstacle.gd VINES..MAGMA)
+const VINE_HIT := 5.0        # Orman: hafif (1. dünya zorlaşmasın)
+const MIRROR_HIT := 12.0
+const GAS_HIT := 12.0
+const CRYSTAL_HIT := 10.0
+const SAW_HIT := 13.0
+const MAGMA_HIT := 12.0
+const TUMBLE_HEAT := 14.0    # ot yumağı yakıttır
+const VINE_BURN_HEAT := 4.0  # atılımla yakarak geçince
+const NEW_OBS := ["vines", "tumble", "mirror", "gas", "crystal", "saw", "magma"]
 var heart_row: Control = null
 var hearts_label: Label = null
 var hearts_ad_btn: Button = null
@@ -559,6 +569,13 @@ const SEG_BANNERS := {
 	"avalanche": "Çığ!\nGürültüyü duyunca parlayan şeride geç",
 	"doors": "Taş kapılar!\nRünler dolunca açıklık değişir, açık olana geç",
 	"bat": "Kül yarasası!\nÇığlık atınca peşine düşer, son anda yer değiştir",
+	"vines": "Sarmaşık perdesi!\nSarkan dalların arasındaki boşluktan geç",
+	"tumble": "Kuru ot yumakları!\nSekerek gelir, yakala: tutuşur ve ısıtır",
+	"mirror": "Güneş aynası!\nParlayan şeritten çık, ışın boydan boya yakar",
+	"gas": "Bataklık gazı!\nYaklaşınca kabarır ve patlar, hizasından uzak geç",
+	"crystal": "Buz kristali!\nParlayınca buz dalgası yayar, çemberin dışından geç",
+	"saw": "Döner bıçak!\nRayda inip çıkar, bıçağın olmadığı yerden geç",
+	"magma": "Cüruf topları!\nÇatlak kızarınca top fırlar, yayın tepesinden uzak dur",
 }
 var seg_last := ""
 var seg_spawn := 0.0
@@ -1296,6 +1313,8 @@ func _enter_ready() -> void:
 		shard.queue_free()
 		shard = null
 	backdrop.reset()
+	# Sıradaki bölümün dünyası menüdeyken görünmez çizilir: bölüm başlarken takılma olmasın
+	backdrop.prewarm(Levels.world_of(progress.level_next()) if progress.level_next() >= 0 else 0)
 	picker.owned = progress.skins_owned
 	picker.hide()  # alev seçimi artık Koleksiyon panelinde
 	menu.show_buttons(true, _first_runs_simple())
@@ -2157,6 +2176,18 @@ func _cause_text() -> String:
 			return tr("Taş kapı seni ezdi. İpucu: altın rünler dolan açıklığa geç; kırmızı rünlü olan kapanır.")
 		"bat":
 			return tr("Kül yarasası ısını çaldı. İpucu: yarasa gecikmeyle izler, yaklaşınca birden yükseklik değiştir.")
+		"vines":
+			return tr("Sarmaşıklar ısını aldı. İpucu: sarkan dallarla çalının arasındaki boşluğu hedefle.")
+		"mirror":
+			return tr("Güneş ışını alevini dağıttı. İpucu: parıltı düşen şeritten hemen çık.")
+		"gas":
+			return tr("Bataklık gazı patladı. İpucu: kabarcıkların hizasından uzak geç, kabaran gazdan kaç.")
+		"crystal":
+			return tr("Buz dalgası seni dondurdu. İpucu: kristal parlayınca kesik çemberin dışında kal.")
+		"saw":
+			return tr("Döner bıçak ısını kesti. İpucu: bıçağın gideceği yeri değil, boş kalan ucu hedefle.")
+		"magma":
+			return tr("Cüruf topu seni ezdi. İpucu: noktalı yayın tepesinin altından ya da üstünden geç.")
 		"rock":
 			return tr("Kaya sütununa çarptın. İpucu: parlayan boşluğu hedefle, aşağı hızlı kaydırırsan dalarsın.")
 		"rain":
@@ -3027,7 +3058,8 @@ func _update_atmosphere(delta: float) -> void:
 func _apply_settings() -> void:
 	sfx.apply_settings(bool(progress.settings["sound"]), bool(progress.settings["music"]))
 	Engine.max_fps = 30 if bool(progress.settings["battery"]) else 0
-	fg.low_power = bool(progress.settings["battery"])
+	# Orta ve düşük kalitede ön plandaki odak dışı kor bokehleri çizilmez
+	fg.low_power = bool(progress.settings["battery"]) or progress.gfx_quality < 2
 	juice.soft = not bool(progress.settings["shake"])
 	WoodScript.contrast = bool(progress.settings["contrast"])
 	low_fx = bool(progress.settings.get("lowfx", false))
@@ -3039,6 +3071,63 @@ func _apply_settings() -> void:
 		snow = SnowScript.new()
 		snow.view = get_viewport_rect().size
 		add_child(snow)
+	if snow != null:
+		snow.count = [30, 45, 70][clampi(progress.gfx_quality, 0, 2)]
+	_apply_render_scale()
+
+
+## Düşük grafik kalitesi: sahne mantıksal çözünürlükte (720 genişlik) çizilip ekrana büyütülür.
+## Yüksek çözünürlüklü telefonda doldurulan piksel sayısı ~2 kat azalır (görüntü biraz yumuşar).
+func _apply_render_scale() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var w := get_tree().root
+	var want := Window.CONTENT_SCALE_MODE_VIEWPORT if progress.gfx_quality == 0 else Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	if w.content_scale_mode != want:
+		w.content_scale_mode = want
+
+
+## Otomatik grafik: oyun sırasında kare hızı birkaç saniye boyunca belirgin düşükse kalite
+## Yüksek'ten Orta'ya bir kez iner (Düşük'e kendiliğinden inmez). Ayarlardan kapatılabilir.
+## Hedef: bu oturumda görülen en iyi 1 sn'lik kare hızı (ekran 60'a kilitliyse 60 alınır).
+var _af_t := 0.0
+var _af_frames := 0
+var _af_peak := 0.0
+var _af_slow := 0
+var _af_last := 0
+
+
+func _auto_gfx_tick() -> void:
+	var now := Time.get_ticks_msec()
+	if _af_last == 0:
+		_af_last = now
+		return
+	var dt := (now - _af_last) / 1000.0
+	_af_last = now
+	if dt > 0.5 or get_tree().paused:
+		_af_t = 0.0
+		_af_frames = 0
+		return
+	_af_t += dt
+	_af_frames += 1
+	if _af_t < 1.0:
+		return
+	var fps := _af_frames / _af_t
+	_af_t = 0.0
+	_af_frames = 0
+	_af_peak = maxf(_af_peak, minf(fps, 144.0))
+	if autoplay or DisplayServer.get_name() == "headless" or not bool(progress.settings.get("autogfx", true)):
+		return
+	if state != State.PLAYING or progress.gfx_quality < 2 or _af_peak < 30.0:
+		_af_slow = 0
+		return
+	_af_slow = _af_slow + 1 if fps < _af_peak * 0.72 else 0
+	if _af_slow >= 6:
+		_af_slow = 0
+		progress.set_gfx_quality(1)
+		progress.save()
+		_apply_settings()
+		crashlog.note("otomatik grafik: orta (%d/%d fps)" % [int(fps), int(_af_peak)])
 
 
 ## Sol el modunda duraklat düğmesi sağ üste geçer
@@ -3824,6 +3913,7 @@ func _notification(what: int) -> void:
 # ---------------------------------------------------------------- döngü
 
 func _process(delta: float) -> void:
+	_auto_gfx_tick()
 	delta = minf(delta, MAX_FRAME_DT)
 	if state != State.PLAYING and thrill_label != null and thrill_label.text != "":
 		thrill_label.text = ""
@@ -4829,6 +4919,11 @@ func _wood_spot_ok(p: Vector2) -> bool:
 		if (h.kind == HazardScript.Kind.MOTH or h.kind == HazardScript.Kind.COLD) and h.position.distance_to(p) < 130.0:
 			return false
 	for ob in obstacles:
+		# Güneş aynası yalnız kendi şeridini kapatır: şeridin dışına odun gelebilir (yoksa yakıt kesilir)
+		if ob.kind == ObstacleScript.Kind.MIRROR:
+			if absf(p.y - ob.gap_y) < ObstacleScript.MIRROR_H * 0.5 + 70.0:
+				return false
+			continue
 		if ob.right_edge() > p.x - 140.0 and ob.left_edge() < p.x + 140.0:
 			return false
 	for pl in segments.pillars:
@@ -5011,6 +5106,12 @@ func _obstacle_skim_r(ob: Node2D) -> float:
 			return ObstacleScript.BLADE_HW + 8.0
 		ObstacleScript.Kind.BAT:
 			return ObstacleScript.BAT_R + 18.0
+		ObstacleScript.Kind.SAW:
+			return ObstacleScript.SAW_R + 8.0
+		ObstacleScript.Kind.MAGMA:
+			return ObstacleScript.MAG_R + 12.0
+		ObstacleScript.Kind.GAS, ObstacleScript.Kind.CRYSTAL:
+			return 40.0
 	return 30.0   # çığ sığınağı kenarı, kapı açıklığı kenarı
 
 
@@ -5388,28 +5489,51 @@ func _update_memory() -> void:
 		shard = null
 
 
+## Mıknatıs / alev seli çekim yarıçapı; Kıvılcım'ın getirdiği odun bu kadar uzaktaysa bırakılır
+const PULL_R := 300.0
+const BUDDY_PULL_R := 520.0
+
+
 func _collide() -> void:
 	var reach := HIT_DIST * progress.reach_mult() * (2.2 if pw_time["magnet"] > 0.0 else 1.0) * RunCards.mult(cards, "reach")
+	# 2.02 odun takılması: çekim saniye başına ve dünya kaymasını telafi eder (düşük FPS'te de yetişir);
+	# çekilen yakıt PULL_FORCE_T içinde mutlaka alınır, çekim biterse bırakılır ve geride kayar.
+	var dt := get_process_delta_time()
+	var scroll_px := speed * (1.0 + rush) * _boost_k()
+	var tier3 := power_tier() == 3
+	var pull_on: bool = float(pw_time["magnet"]) > 0.0 or fever_t > 0.0
 	for i in range(woods.size() - 1, -1, -1):
 		var w := woods[i]
 		var d := w.position.distance_to(fire.position)
-		if (pw_time["magnet"] > 0.0 or fever_t > 0.0) and d < 300.0:
-			w.pull_toward(fire.position, 0.08)
+		w.pulled = false
+		if pull_on and d < PULL_R:
+			w.pull_toward(fire.position, 4.8, dt, scroll_px)
 		elif w.has_meta("buddy"):
-			w.pull_toward(fire.position, 0.12)
-		elif d < 130.0 and power_tier() == 3:
+			if d < BUDDY_PULL_R:
+				w.pull_toward(fire.position, 7.2, dt, scroll_px)
+			else:
+				w.remove_meta("buddy")   # alev çok uzaklaştı: bırak, kayıp gitsin
+		elif d < 130.0 and tier3:
 			# ALEV kademesi: küçük mıknatıs
-			w.pull_toward(fire.position, 0.05)
-			d = w.position.distance_to(fire.position)
+			w.pull_toward(fire.position, 3.0, dt, scroll_px)
 			# çekilen odun alevin yanında asılı kalmasın: çekim alanına girdiyse alınır
-			if d < reach * 1.6:
+			if w.position.distance_to(fire.position) < reach * 1.6:
 				d = 0.0
+		var forced := false
+		if w.pulled:
+			d = w.position.distance_to(fire.position) if d > 0.0 else 0.0
+			if w.pull_t >= WoodScript.PULL_FORCE_T:
+				forced = true
+				d = 0.0
+		else:
+			w.pull_t = 0.0
 		if d >= reach:
 			continue
 		if w.fuel == WoodScript.Fuel.FLINT and w.hits == 0:
 			_flint_crack(w)
-			continue
-		if w.fuel == WoodScript.Fuel.FLINT and w.hit_cd > 0.0:
+			if not forced:
+				continue
+		if w.fuel == WoodScript.Fuel.FLINT and w.hit_cd > 0.0 and not forced:
 			continue
 		var heat_gain := w.heat() * ProgressScript.wk("heat") * (1.3 if night_event == "frost" else 1.0) * (GOLDEN_HEAT if level_mode and level_twist == "golden" else 1.0) * (1.08 if skin == 7 else 1.0) * RunCards.mult(cards, "heat")
 		if w.fuel == WoodScript.Fuel.DRY or w.fuel == WoodScript.Fuel.NORMAL:
@@ -6058,7 +6182,7 @@ func _bot_path_clear() -> bool:
 		if not pl["done"] and float(pl["x"]) > fx - 60.0 and float(pl["x"]) < reach:
 			return false
 	for ob in obstacles:
-		if ob.passed or ob.kind == ObstacleScript.Kind.FOG or ob.kind == ObstacleScript.Kind.BAT:
+		if ob.passed or ob.kind == ObstacleScript.Kind.FOG or ob.kind == ObstacleScript.Kind.BAT or ob.kind == ObstacleScript.Kind.TUMBLE:
 			continue
 		if ob.screen_space() or (ob.position.x > fx - 120.0 and ob.position.x < reach):
 			return false
@@ -6444,7 +6568,8 @@ func _end_segment() -> void:
 	match kind:
 		"storm":
 			bonus += 40
-		"icefall", "moths", "rainband", "wind", "vortex", "blooms", "geyser", "pendulum", "mill", "fog", "avalanche", "doors", "bat":
+		"icefall", "moths", "rainband", "wind", "vortex", "blooms", "geyser", "pendulum", "mill", "fog", "avalanche", "doors", "bat", \
+		"vines", "tumble", "mirror", "gas", "crystal", "saw", "magma":
 			bonus += 30
 	# Kovalamaca kendi sonucunu verir; sönmüşken ya da final sahnesinde derece yok
 	if kind == "chase" or state != State.PLAYING:
@@ -6714,7 +6839,7 @@ func _update_segment(delta: float) -> void:
 		return
 	_update_grade_wait(delta)
 	# Halka ve geçitte kor tozu dizisi yok: ekran sade, hedef net
-	if seg_kind in ["rings", "gates", "moving", "zigzag", "blooms", "vortex", "geyser", "pendulum", "mill", "fog", "avalanche", "doors", "bat"]:
+	if seg_kind in ["rings", "gates", "moving", "zigzag", "blooms", "vortex", "geyser", "pendulum", "mill", "fog", "avalanche", "doors", "bat"] or NEW_OBS.has(seg_kind):
 		ember_timer = maxf(ember_timer, 0.5)
 	# Üretim: bölüm sürerken (son 1.5 sn hariç, ekran temiz kapansın)
 	if pace_phase == 1 and _seg_open() and state == State.PLAYING:
@@ -8119,7 +8244,7 @@ func _spawn_new_segment() -> float:
 			var side := -1.0 if vy > view.y * 0.5 else 1.0
 			embers.add_line(Vector2(view.x + FieldScript.VORTEX_PULL_R - 120.0, vy + side * (FieldScript.VORTEX_PULL_R - 30.0)), 6, 48.0, 0, 0.0, false)
 			return lerpf(2.4, 1.9, d)
-		"geyser", "pendulum", "mill", "fog", "avalanche", "doors", "bat":
+		"geyser", "pendulum", "mill", "fog", "avalanche", "doors", "bat", "vines", "tumble", "mirror", "gas", "crystal", "saw", "magma":
 			return _spawn_obstacle(seg_kind, spd, d)
 	return 99.0
 
@@ -8212,8 +8337,194 @@ func _spawn_obstacle(k: String, spd: float, d: float) -> float:
 			sfx.play("swish", -4.0, 0.0)
 			sfx.play_pitch("crack", -10.0, 1.8)
 			return lerpf(4.6, 4.0, d)
+		_:
+			if NEW_OBS.has(k):
+				return _spawn_signature(ob, k, spd, d, play_h)
 	ob.free()
 	return 99.0
+
+
+## 2.02 dünya imzaları: tek tek gelir, güvenli yol her zaman açık. Sonraki üretime kalan süre.
+func _spawn_signature(ob: Node2D, k: String, spd: float, d: float, play_h: float) -> float:
+	var top := 170.0
+	var next := 2.0
+	match k:
+		"vines":
+			# Orman (1. dünya): geniş boşluk, perde ile çalı arası; boşluk alevin hizası çevresinde
+			var gap := lerpf(440.0, 380.0, d) * _assist_gap()
+			seg_gap_y = clampf(seg_gap_y + randf_range(-120.0, 120.0), top + 90.0 + gap * 0.5, ground_y - 110.0 - gap * 0.5)
+			var x := view.x + 80.0
+			ob.setup_vines(x, seg_gap_y - gap * 0.5, seg_gap_y + gap * 0.5, ground_y, top)
+			if randf() < 0.5:
+				_add_wood(x + 220.0, seg_gap_y, _pick_fuel(x + 300.0))
+			sfx.play("swish", -10.0, 0.15)
+			next = (ObstacleScript.VINE_W + lerpf(560.0, 460.0, d)) / spd
+		"tumble":
+			# Seken yay: tepe noktası oynanan alanın orta bandında
+			var apex := randf_range(top + 220.0, ground_y - 330.0)
+			ob.setup_tumble(view.x + 40.0, ground_y, apex, top)
+			sfx.play("creak", -12.0, 0.2)
+			next = lerpf(2.5, 2.0, d)
+		"mirror":
+			var hh := ObstacleScript.MIRROR_H * 0.5
+			var cy := clampf(fire.position.y + randf_range(-70.0, 70.0), top + hh + 70.0, ground_y - hh - 90.0)
+			ob.setup_mirror(view.x, cy, ground_y, top)
+			sfx.play_pitch("chime", -8.0, 1.6)
+			next = ObstacleScript.MIRROR_WARN + ObstacleScript.MIRROR_ON + lerpf(1.7, 1.25, d)
+		"gas":
+			# Üst ve alt bant sırayla: kabarcıklar üst üste binmez
+			seg_flip = not seg_flip
+			var mid := (top + ground_y) * 0.5
+			var y := randf_range(top + 200.0, mid - 60.0) if seg_flip else randf_range(mid + 60.0, ground_y - 200.0)
+			ob.setup_gas(view.x + 60.0, y, ground_y, top)
+			sfx.play("glug", -10.0, 0.15)
+			next = lerpf(1.9, 1.5, d)
+		"crystal":
+			seg_flip = not seg_flip
+			var y := randf_range(top + 110.0, top + 200.0) if seg_flip else randf_range(ground_y - 220.0, ground_y - 130.0)
+			var x := view.x + ObstacleScript.CRY_R * 0.5 + 40.0
+			var reach := (x - fire_home_x) / spd
+			ob.setup_crystal(x, y, reach - 0.2 + randf_range(-0.35, 0.3), ground_y, top)
+			sfx.play_pitch("chime", -12.0, 0.7)
+			next = (ObstacleScript.CRY_R * 2.0 + lerpf(440.0, 360.0, d)) / spd
+		"saw":
+			# Ray oynanan alanın yarısından biraz fazlası: üst ya da alt uçta hep geniş bir boş şerit kalır
+			seg_flip = not seg_flip
+			var span := play_h * lerpf(0.42, 0.5, d)
+			var a := top + randf_range(40.0, 110.0) if seg_flip else ground_y - 90.0 - span - randf_range(0.0, 60.0)
+			var x := view.x + ObstacleScript.SAW_R + 60.0
+			ob.setup_saw(x, a, a + span, TAU / lerpf(3.4, 2.8, d), randf() * TAU, ground_y, top)
+			sfx.play("creak", -9.0, 0.1)
+			next = (ObstacleScript.SAW_R * 2.0 + lerpf(560.0, 460.0, d)) / spd
+		"magma":
+			var apex := ground_y - play_h * randf_range(0.42, 0.66)
+			var x := view.x + 100.0
+			var reach := (x - fire_home_x) / spd
+			var vy0 := sqrt(2.0 * ObstacleScript.MAG_G * (ground_y - apex))
+			# Top alevin hizasına geldiğinde yayın tepesine yakın olsun
+			ob.setup_magma(x, ground_y, apex, reach - vy0 / ObstacleScript.MAG_G + randf_range(-0.3, 0.3), top)
+			next = lerpf(660.0, 540.0, d) / spd
+	hazard_layer.add_child(ob)
+	obstacles.append(ob)
+	return next
+
+
+## Dünya imzalarının sesi ve küçük tepkileri (evre değişince bir kez)
+func _new_obs_tick(ob: Node2D, fp: Vector2) -> void:
+	if ob.kind == ObstacleScript.Kind.GAS:
+		ob.target = fp
+	var ph: int = ob.new_phase()
+	var last: int = ob.get_meta("ph", 0)
+	if ph == last:
+		return
+	ob.set_meta("ph", ph)
+	if not ob.screen_space() and ob.position.x > view.x + 60.0:
+		return
+	match ob.kind:
+		ObstacleScript.Kind.TUMBLE:
+			sfx.play("swish", -12.0, 0.2)
+		ObstacleScript.Kind.MIRROR:
+			if ph == 1:
+				sfx.play("flare", -4.0, 0.05)
+				sfx.play("hiss", -10.0)
+				shake = maxf(shake, 0.15)
+		ObstacleScript.Kind.GAS:
+			if ph == 1:
+				sfx.play("glug", -6.0, 0.1)
+				sfx.play("hiss", -14.0)
+			elif ph == 2:
+				sfx.play("rumble", -6.0, 0.1)
+				sfx.play("flare", -6.0, 0.1)
+				if ob.position.distance_to(fp) < 400.0:
+					shake = maxf(shake, 0.2)
+		ObstacleScript.Kind.CRYSTAL:
+			if ph == 1:
+				sfx.play("cold", -14.0, 0.1)
+			elif ph == 2:
+				sfx.play_pitch("crack", -10.0, 1.5)
+		ObstacleScript.Kind.SAW:
+			sfx.play("swish", -8.0, 0.1)
+		ObstacleScript.Kind.MAGMA:
+			if ph == 1:
+				sfx.play("rumble", -10.0, 0.1)
+			elif ph == 2:
+				sfx.play_pitch("gush", -6.0, 0.7)
+				sfx.play("flare", -10.0, 0.1)
+
+
+## Ot yumağını yakaladı: tutuşur, yakıt gibi ısıtır ve temiz geçiş sayılır
+func _tumble_catch(ob: Node2D, fp: Vector2) -> void:
+	ob.used = true
+	ob.passed = true
+	ob.hide()
+	temp = minf(temp_max, temp + TUMBLE_HEAT)
+	seg_seen += 1
+	seg_good += 1
+	level_pseen += 1
+	_obj_clean_pass()
+	seg_chain += 1
+	bonus += GATE_SCORE * mini(seg_chain, 5) * combo_mult()
+	fire.swell(0.4)
+	fire.pulse_ring(Color(1.0, 0.75, 0.35))
+	_burst(ob.position, Color(1.0, 0.65, 0.25, 0.95), 14 if low_fx else 26, 280.0)
+	_popup(ob.position + Vector2(-70, -90), tr("Tutuştu! +ısı"), Color(1.0, 0.82, 0.4))
+	sfx.play("wood", -2.0, 0.08)
+	sfx.play("flare", -8.0, 0.1)
+	_add_thrill(Vector2.ZERO)
+
+
+## Dünya imzasına çarpma: ısı kaybı ve alevi güvenli yöne iten tepki
+func _new_obs_hit(ob: Node2D, fp: Vector2) -> void:
+	match ob.kind:
+		ObstacleScript.Kind.VINES:
+			# Orman: hafif ceza, itme yok; sarmaşık tutuşur
+			temp -= VINE_HIT * _cold_mult()
+			_hurt("vines")
+			shake = 0.2
+			_popup(fp, "-%d°" % int(VINE_HIT), Color(0.75, 1.0, 0.55))
+			_burst(fp, Color(1.0, 0.55, 0.2, 0.9), 16, 200.0)
+			sfx.play("flint", -4.0, 0.08)
+		ObstacleScript.Kind.MIRROR:
+			temp -= MIRROR_HIT * _cold_mult()
+			_hurt("mirror")
+			vel.y = signf(fp.y - ob.gap_y + 0.01) * 460.0
+			juice.flash(Color(1.0, 0.95, 0.8), 0.35, 0.25)
+			_popup(fp, "-%d°" % int(MIRROR_HIT), Color(1.0, 0.92, 0.6))
+			_burst(fp, Color(1.0, 0.95, 0.75, 0.95), 22, 260.0)
+			sfx.play("hiss", -2.0)
+		ObstacleScript.Kind.GAS:
+			temp -= GAS_HIT * _cold_mult()
+			_hurt("gas")
+			if ob.armed_t < ObstacleScript.GAS_FUSE:
+				ob.armed_t = ObstacleScript.GAS_FUSE   # doğrudan değince hemen patlar
+			vel = ((fp - ob.position).normalized() * 480.0).limit_length(600.0)
+			_popup(fp, "-%d°" % int(GAS_HIT), Color(0.75, 1.0, 0.45))
+			_burst(fp, Color(0.55, 0.75, 0.3, 0.9), 24, 260.0)
+			sfx.play("rumble", -2.0, 0.05)
+		ObstacleScript.Kind.CRYSTAL:
+			var dmg := CRYSTAL_HIT * _cold_mult() * _ice_mult()
+			temp -= dmg
+			_hurt("crystal")
+			vel = ((fp - ob.position).normalized() * 420.0).limit_length(560.0)
+			fire.chill()
+			juice.flash(Color(0.75, 0.9, 1.0), 0.3, 0.25)
+			_popup(fp, "-%d°" % int(dmg), Color(0.75, 0.9, 1.0))
+			_burst(fp, Color(0.85, 0.95, 1.0, 0.95), 24, 260.0)
+			sfx.play("cold", 0.0)
+		ObstacleScript.Kind.SAW:
+			temp -= SAW_HIT * _cold_mult()
+			_hurt("saw")
+			vel = Vector2(-160.0, signf(fp.y - ob.saw_pos().y + 0.01) * 460.0)
+			_popup(fp, "-%d°" % int(SAW_HIT), Color(1.0, 0.75, 0.6))
+			_burst(fp, Color(1.0, 0.85, 0.5, 0.95), 24, 300.0)
+			sfx.play("crack", -3.0, 0.05)
+		ObstacleScript.Kind.MAGMA:
+			temp -= MAGMA_HIT * _cold_mult()
+			_hurt("magma")
+			vel = ((fp - ob.magma_pos()).normalized() * 440.0).limit_length(560.0)
+			_popup(fp, "-%d°" % int(MAGMA_HIT), Color(1.0, 0.6, 0.35))
+			_burst(fp, Color(0.35, 0.2, 0.15, 0.95), 24, 260.0)
+			sfx.play("hiss", -2.0)
 
 
 ## Yeni engellerle etkileşim: değince ısı kaybı, geçince bölüm derecesi
@@ -8224,6 +8535,8 @@ func _update_obstacles() -> void:
 		# 1.93 dünya engelleri: yarasa alevi izler, sis yavaşça ısı eritir
 		if ob.kind == ObstacleScript.Kind.BAT:
 			ob.target = fp
+		elif ob.kind >= ObstacleScript.Kind.VINES:
+			_new_obs_tick(ob, fp)
 		elif ob.kind == ObstacleScript.Kind.AVALANCHE and ob._t >= ObstacleScript.AV_WARN and not ob.get_meta("roar", false):
 			ob.set_meta("roar", true)
 			sfx.play("rumble", 0.0, 0.05)
@@ -8270,6 +8583,13 @@ func _update_obstacles() -> void:
 			ob.set_meta("side", side)
 		if ob.kind == ObstacleScript.Kind.MILL and not ob.used and fp.distance_to(ob.position) < ob.length:
 			ob.near = true
+		if ob.kind == ObstacleScript.Kind.TUMBLE:
+			# Ot yumağı tehlike değil, yakıttır: değince tutuşur
+			if not ob.used and not ob.passed and state == State.PLAYING and ob.hits(fp):
+				_tumble_catch(ob, fp)
+			elif not ob.passed and ob.behind(fp.x):
+				ob.passed = true
+			continue
 		if KINDLING and not ob.passed and ob.kind != ObstacleScript.Kind.FOG:
 			_skim_obstacle(ob)
 		if not ob.passed and ob.behind(fp.x):
@@ -8297,6 +8617,15 @@ func _update_obstacles() -> void:
 			continue
 		# Dünya engelleri tek darbe verir (itiş alevi güvenli yere taşırken tekrar vurmaz)
 		if ob.kind >= ObstacleScript.Kind.AVALANCHE and ob.get_meta("hurt", false):
+			continue
+		if ob.kind == ObstacleScript.Kind.VINES and (dash_t > 0.0 or boost_t > 0.0 or blaze_on):
+			# Atılımla sarmaşığı yakarak geçersin: ısı kazanırsın
+			ob.used = true
+			ob.set_meta("smashed", true)
+			temp = minf(temp_max, temp + VINE_BURN_HEAT)
+			_burst(fp, Color(1.0, 0.6, 0.2, 0.95), 20, 240.0)
+			_popup(fp + Vector2(-60, -90), tr("Yaktın! +ısı"), Color(1.0, 0.8, 0.4))
+			sfx.play("flint", -4.0, 0.08)
 			continue
 		if dash_t > 0.0:
 			continue
@@ -8372,6 +8701,8 @@ func _update_obstacles() -> void:
 				_popup(fp, "-%d°" % int(BAT_HIT), Color(0.85, 0.7, 0.7))
 				_burst(fp, Color(0.4, 0.36, 0.36, 0.9), 22, 240.0)
 				sfx.play("hiss", -2.0)
+			_:
+				_new_obs_hit(ob, fp)
 		_vibrate(60)
 
 
@@ -8414,6 +8745,8 @@ func _obstacle_target_y() -> float:
 		if ob.kind == ObstacleScript.Kind.DOORS:
 			var spd := maxf(speed, 1.0)
 			y = ob.door_center(ob.door_best(maxf(0.0, dx) / spd, (ObstacleScript.DOOR_W + 60.0) / spd))
+		elif ob.kind >= ObstacleScript.Kind.VINES:
+			y = ob.bot_y(fire.position, maxf(speed, 1.0))
 	return y
 
 

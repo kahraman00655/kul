@@ -1,4 +1,7 @@
 extends Node2D
+
+const Tris := preload("res://scripts/tris2d.gd")
+var _tr := Tris.new()
 ## Nadir kor (mor-mavi kristal) ve efsanevi kor (altın kristal): çizim, kayma, alınınca patlama.
 ## main.gd konum verir ve çarpışmayı take() ile sorar; bu düğüm yalnızca çizer.
 
@@ -72,16 +75,22 @@ func _gem(p: Vector2, s: float, rot: float, body: Color, core: Color) -> void:
 	var pts := PackedVector2Array()
 	for v: Vector2 in [Vector2(0, -1.6), Vector2(0.95, -0.2), Vector2(0, 1.5), Vector2(-0.95, -0.2)]:
 		pts.append(p + (v * s).rotated(rot))
-	draw_colored_polygon(pts, body)
+	_tr.colored_polygon(pts, body)
 	var inner := PackedVector2Array()
 	for v: Vector2 in [Vector2(0, -1.0), Vector2(0.45, -0.2), Vector2(0, 0.7), Vector2(-0.45, -0.2)]:
 		inner.append(p + (v * s).rotated(rot))
-	draw_colored_polygon(inner, core)
+	_tr.colored_polygon(inner, core)
 	pts.append(pts[0])
-	draw_polyline(pts, Color(1, 1, 1, 0.85), 2.0, true)
+	_tr.polyline(pts, Color(1, 1, 1, 0.85), 2.0, true)
 
 
+## Hepsi tek üçgen dizisinde (dokusuz şekiller; çizim sırası aynı)
 func _draw() -> void:
+	_draw_shapes()
+	_tr.emit(self)
+
+
+func _draw_shapes() -> void:
 	for it in items:
 		var p: Vector2 = it["pos"]
 		var leg := int(it["kind"]) == Rewards.LEGEND
@@ -91,34 +100,34 @@ func _draw() -> void:
 		var core := COL_LEGEND_CORE if leg else COL_RARE_CORE
 		var s := (19.0 if leg else 15.0)
 		p.y += sin(_t * 2.6 + ph) * 6.0
-		draw_circle(p, (62.0 if leg else 50.0) * tw, Color(body, 0.12))
-		draw_circle(p, (36.0 if leg else 30.0) * tw, Color(body, 0.22))
+		_tr.circle(p, (62.0 if leg else 50.0) * tw, Color(body, 0.12))
+		_tr.circle(p, (36.0 if leg else 30.0) * tw, Color(body, 0.22))
 		if leg:
 			for j in 8:
 				var a := _t * 0.8 + TAU * j / 8.0
-				draw_line(p + Vector2.from_angle(a) * 30.0, p + Vector2.from_angle(a) * (52.0 + 10.0 * tw), Color(1.0, 0.9, 0.5, 0.55), 3.0, true)
+				_tr.line(p + Vector2.from_angle(a) * 30.0, p + Vector2.from_angle(a) * (52.0 + 10.0 * tw), Color(1.0, 0.9, 0.5, 0.55), 3.0, true)
 		_gem(p, s, sin(_t * 1.8 + ph) * 0.25, body, core)
 		# Çevresinde dönen küçük parıltılar
 		for j in 4:
 			var a := _t * 2.2 + TAU * j / 4.0 + ph
 			var q := p + Vector2(cos(a) * 34.0, sin(a) * 18.0)
 			var r := 3.0 + 1.5 * sin(_t * 9.0 + j)
-			draw_line(q + Vector2(-r * 1.6, 0), q + Vector2(r * 1.6, 0), Color(core, 0.9), 1.5)
-			draw_line(q + Vector2(0, -r * 1.6), q + Vector2(0, r * 1.6), Color(core, 0.9), 1.5)
+			_tr.line(q + Vector2(-r * 1.6, 0), q + Vector2(r * 1.6, 0), Color(core, 0.9), 1.5)
+			_tr.line(q + Vector2(0, -r * 1.6), q + Vector2(0, r * 1.6), Color(core, 0.9), 1.5)
 	for b in bursts:
 		var k: float = b["t"] / 0.8
 		var leg2 := int(b["kind"]) == Rewards.LEGEND
 		var col := COL_LEGEND if leg2 else COL_RARE
 		var p2: Vector2 = b["pos"]
-		draw_circle(p2, 40.0 + k * 150.0, Color(col, 0.22 * (1.0 - k)))
-		draw_arc(p2, 24.0 + k * 190.0, 0.0, TAU, 40, Color(col.lightened(0.4), 1.0 - k), 5.0, true)
+		_tr.circle(p2, 40.0 + k * 150.0, Color(col, 0.22 * (1.0 - k)))
+		_tr.arc(p2, 24.0 + k * 190.0, 0.0, TAU, 40, Color(col.lightened(0.4), 1.0 - k), 5.0, true)
 		for s2 in b["sparks"]:
 			var d: Vector2 = s2[0]
 			var dist: float = float(s2[1]) * (1.0 - pow(1.0 - minf(k * 1.6, 1.0), 2.0)) * 0.6
 			var q2 := p2 + d * dist
 			var r2 := 6.0 * (1.0 - k)
-			draw_line(q2 - d * r2 * 2.0, q2 + d * r2 * 2.0, Color(col.lightened(0.5), 1.0 - k), 3.0, true)
-			draw_circle(q2, r2 * 0.6, Color(1, 1, 1, 1.0 - k))
+			_tr.line(q2 - d * r2 * 2.0, q2 + d * r2 * 2.0, Color(col.lightened(0.5), 1.0 - k), 3.0, true)
+			_tr.circle(q2, r2 * 0.6, Color(1, 1, 1, 1.0 - k))
 
 
 ## Üstte kayarak gelen ödül kartı (oyunu kapatmaz, dokunmayı engellemez), 1,2 sn

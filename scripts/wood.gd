@@ -89,21 +89,32 @@ func glow_color() -> Color:
 	return INFO[fuel]["glow"]
 
 
-## Mıknatıs gücü: yakıtı hedefe doğru çeker
-const PULL_MIN_STEP := 14.0
+## Mıknatıs gücü: yakıtı hedefe doğru çeker.
+## 2.02: çekim kare başına değil saniye başına; dünyanın kayma hızı (scroll) eklenir ki
+## alevin arkasında kalan odun düşük FPS'te ya da hızlanmada asılı kalmasın.
+const PULL_MIN_SPEED := 900.0   # px/sn: en az bu hızla aleve yaklaşır (kaymaya ek olarak)
+## Bu kadar süre çekilen yakıt mutlaka alınır (takılı kalıp peşinden gelmesin)
+const PULL_FORCE_T := 0.45
+## Bu karede çekildi mi, toplam kaç sn çekiliyor (main._collide okur/sıfırlar)
+var pull_t := 0.0
+var pulled := false
 
 
-func pull_toward(target: Vector2, amount: float) -> void:
-	# Oransal çekim tek başına dünyanın kayma hızıyla dengelenip odunu alevin yanında asılı bırakıyordu
-	# ("odun takılı kalıp peşimden geliyor"): en az PULL_MIN_STEP px yaklaşsın ki mutlaka ulaşsın.
+func pull_toward(target: Vector2, rate: float, delta: float = 1.0 / 60.0, scroll: float = 0.0) -> void:
+	# Eski sürüm kare başına oransal + 14 px adım atıyordu: kayma kare başına 14 px'i geçince
+	# (30 FPS'te 420 px/sn, hızlanmada 60 FPS'te de) odun alevin arkasında dengede asılı kalıyordu.
 	var d := target - Vector2(position.x, _base_y)
 	var dist := d.length()
+	pulled = true
+	pull_t += delta
 	if dist < 0.001:
 		return
-	var step := minf(dist, maxf(dist * amount, PULL_MIN_STEP))
+	var step := minf(dist, (maxf(dist * rate, PULL_MIN_SPEED) + maxf(scroll, 0.0)) * delta)
 	var mv := d / dist * step
 	position.x += mv.x
 	_base_y += mv.y
+	# Çekilen yakıt kendi hareketiyle (sıçrama, yuvarlanma) kaçmasın
+	kick = Vector2.ZERO
 
 
 func _ready() -> void:

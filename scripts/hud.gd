@@ -53,6 +53,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	_sb_i = 0
 	# Ateş enerjisi: solda alev rozeti, yanında parlak kapsül çubuk, değeri içinde
 	var top := 38.0 + top_inset
 	var badge_c := Vector2(66.0, top + 19.0)
@@ -189,8 +190,22 @@ func _grad_capsule(rr: Rect2, a: Color, b: Color) -> void:
 	draw_polygon(pts, cols)
 
 
+## Her karede yeni StyleBox üretmek yerine havuzdan alınır (çizim anında kopyalanır, güvenli)
+var _sb_pool: Array[StyleBoxFlat] = []
+var _sb_i := 0
+
+
+func _sb() -> StyleBoxFlat:
+	if _sb_i >= _sb_pool.size():
+		_sb_pool.append(StyleBoxFlat.new())
+	var sb := _sb_pool[_sb_i]
+	_sb_i += 1
+	return sb
+
+
 func _frame(rr: Rect2, c: Color, radius: int, wdt: float) -> void:
-	var sb := StyleBoxFlat.new()
+	var sb := _sb()
+	sb.bg_color = Color(0, 0, 0, 0)
 	sb.draw_center = false
 	sb.border_color = c
 	sb.set_border_width_all(int(wdt))
@@ -221,8 +236,12 @@ func _diamond_frame(c: Vector2, r: float, col: Color) -> void:
 
 
 func _box(r: Rect2, c: Color, radius: int) -> void:
-	var sb := StyleBoxFlat.new()
+	var sb := _sb()
 	sb.bg_color = c
+	sb.draw_center = true
+	sb.border_color = Color(0.8, 0.8, 0.8)
+	sb.set_border_width_all(0)
+	sb.anti_aliasing = true
 	sb.set_corner_radius_all(radius)
 	draw_style_box(sb, r)
 
