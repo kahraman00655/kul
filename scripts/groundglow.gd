@@ -1,4 +1,5 @@
 extends Node2D
+const FxTex := preload("res://scripts/fx_tex.gd")
 ## Zeminde ateşin ışığı: alev alçaldıkça zemindeki turuncu leke büyür ve parlar,
 ## zemine çok yaklaşınca kızıla döner. Hem atmosfer hem de "çok alçaldın" uyarısı.
 
@@ -26,11 +27,7 @@ func _draw() -> void:
 	var flick := 0.9 + 0.1 * sin(_t * 13.0) * sin(_t * 7.3)
 	var w := lerpf(60.0, 190.0, near) * (0.6 + 0.4 * heat)
 	var c := Vector2(fire_pos.x, ground_y + 4.0)
-	for i in 5:
-		var k := float(i) / 5.0
-		var rw := w * (1.0 - k * 0.7)
-		var pts := PackedVector2Array()
-		for j in 24:
-			var a := TAU * j / 24.0
-			pts.append(c + Vector2(cos(a) * rw, sin(a) * rw * 0.16))
-		draw_colored_polygon(pts, Color(col, 0.07 * near * flick * (0.6 + 0.4 * heat) * (1.0 + danger)))
+	var a := near * flick * (0.6 + 0.4 * heat) * (1.0 + danger)
+	# Yumuşak kenarlı tek ışık lekesi (eskiden 5 sert halka): dış hale + sıcak çekirdek
+	draw_texture_rect(FxTex.halo(), Rect2(c.x - w * 1.2, c.y - w * 0.22, w * 2.4, w * 0.44), false, Color(col, 0.22 * a))
+	draw_texture_rect(FxTex.halo(), Rect2(c.x - w * 0.5, c.y - w * 0.08, w, w * 0.16), false, Color(col.lerp(Color(1.0, 0.85, 0.5), 0.4), 0.3 * a))

@@ -4,7 +4,10 @@
 extends RefCounted
 
 
-## Gökyüzü olayları: ay ışını, kayan yıldız, sıcak dalgası, kuzey ışıkları, şimşek, yanardağ
+const FxTex := preload("res://scripts/fx_tex.gd")
+
+
+## Gökyüzü olayları: ay ışını, batan güneş, kayan yıldız, kuzey ışıkları, şimşek, yanardağ
 static func draw_sky(ci: CanvasItem, theme: String, view: Vector2, gy: float, t: float, scroll: float, a: float) -> void:
 	if a <= 0.01:
 		return
@@ -12,10 +15,11 @@ static func draw_sky(ci: CanvasItem, theme: String, view: Vector2, gy: float, t:
 		"Orman":
 			_moon_rays(ci, view, gy, t, a)
 		"Bozkır":
+			_setting_sun(ci, view, gy, t, a)
 			_shooting_star(ci, view, gy, t, a)
 		"Çöl":
-			_low_moon(ci, view, gy, Color(1.0, 0.78, 0.5), a)
-			_heat_shimmer(ci, view, gy, t, a)
+			_low_moon(ci, view, gy, Color(1.0, 0.8, 0.55), a)
+			_shooting_star(ci, view, gy, t + 2.0, a * 0.8)
 		"Bataklık":
 			_wisps(ci, view, gy, t, scroll, a)
 		"Karlı Dağ":
@@ -26,71 +30,63 @@ static func draw_sky(ci: CanvasItem, theme: String, view: Vector2, gy: float, t:
 			_volcano(ci, view, gy, t, scroll, a)
 
 
-## Zemin süsleri: ateşin üstünde koştuğu şerit dünyaya göre görünsün
+## Ağaçların önünden geçen ay huzmeleri (orta katmanın üstünde, daha soluk)
+static func god_rays(ci: CanvasItem, view: Vector2, gy: float, t: float, a: float) -> void:
+	_moon_rays(ci, view, gy, t, a)
+
+
+## Sıcak hava titreşimi: ufkun üstünde dalgalanan ince, soluk şeritler
+static func heat_haze(ci: CanvasItem, view: Vector2, y0: float, t: float, a: float) -> void:
+	for i in 6:
+		var y := y0 - i * 26.0
+		var pts := PackedVector2Array()
+		var x := 0.0
+		while x <= view.x:
+			pts.append(Vector2(x, y + sin(x * 0.028 + t * 2.6 + i * 1.3) * 3.5))
+			x += 24.0
+		ci.draw_polyline(pts, Color(1.0, 0.82, 0.6, 0.035 * a), 5.0, true)
+
+
+## Zemin hareketi: su parıltısı, kum akıntısı, kar ışıltısı (statik zemin süslerinin üstüne)
 static func draw_ground(ci: CanvasItem, theme: String, view: Vector2, gy: float, t: float, scroll: float, a: float, light_x: float) -> void:
 	if a <= 0.01:
 		return
 	var h := view.y - gy
 	match theme:
-		"Orman", "Bozkır":
-			var col := Color(0.12, 0.16, 0.1, 0.8 * a) if theme == "Orman" else Color(0.22, 0.14, 0.08, 0.8 * a)
-			_tufts(ci, view, gy, scroll, 46.0, col, t)
 		"Çöl":
-			for r in 4:
-				var y := gy + 14.0 + r * h * 0.2
-				var off := fposmod(scroll * (1.0 + r * 0.15), 120.0)
-				var x := -off
-				while x < view.x:
-					ci.draw_arc(Vector2(x + 60.0, y + 30.0), 44.0, PI * 1.25, PI * 1.75, 8, Color(0.75, 0.5, 0.32, 0.16 * a), 2.0)
-					x += 120.0
+			# zemine yakın savrulan ince kum telleri
+			for i in 7:
+				var x := fposmod(i * 131.0 - scroll * 1.6 - t * 90.0, view.x + 200.0) - 100.0
+				var y := gy + 6.0 + fposmod(i * 37.0, h - 20.0)
+				ci.draw_line(Vector2(x, y), Vector2(x + 60.0 + i * 6.0, y - 2.0), Color(1.0, 0.8, 0.6, 0.1 * a), 1.5, true)
 		"Bataklık":
-			# Durgun su: ışığı yansıtan dalgacıklar
-			ci.draw_rect(Rect2(0, gy + 4.0, view.x, h), Color(0.05, 0.12, 0.1, 0.45 * a))
+			# ayın sudaki titrek yansıması
+			var mx := view.x * 0.76
+			for r in 9:
+				var y := gy + 8.0 + r * 11.0
+				var wob := sin(t * 2.2 + r * 1.7) * 6.0
+				var w := (46.0 - r * 3.0) * (0.75 + 0.25 * sin(t * 3.1 + r))
+				ci.draw_line(Vector2(mx - w + wob, y), Vector2(mx + w + wob, y), Color(0.8, 1.0, 0.85, (0.22 - r * 0.02) * a), 2.0, true)
+			# ateşin yansıması
+			FxTex.glow(ci, Vector2(light_x, gy + 30.0), 120.0, Color(1.0, 0.55, 0.2, 0.08 * a))
+			# dalgacıklar
 			for r in 6:
-				var y := gy + 18.0 + r * 16.0
+				var y := gy + 14.0 + r * 16.0
 				var off := fposmod(scroll * 0.9 + r * 37.0 + t * 8.0, 160.0)
 				var x := -off
 				while x < view.x:
-					var d := clampf(1.0 - absf(x + 40.0 - light_x) / 420.0, 0.15, 1.0)
-					ci.draw_line(Vector2(x, y), Vector2(x + 50.0 - r * 4.0, y), Color(0.5, 0.75, 0.6, 0.12 * d * a), 2.0)
+					var d := clampf(1.0 - absf(x + 40.0 - light_x) / 380.0, 0.12, 1.0)
+					var c := Color(1.0, 0.7, 0.4) if d > 0.4 else Color(0.55, 0.8, 0.65)
+					ci.draw_line(Vector2(x, y), Vector2(x + 46.0 - r * 4.0, y), Color(c, 0.12 * d * a), 1.5, true)
 					x += 160.0
-			_tufts(ci, view, gy, scroll, 70.0, Color(0.08, 0.14, 0.1, 0.85 * a), t, 1.8)
 		"Karlı Dağ":
-			ci.draw_rect(Rect2(0, gy, view.x, 10.0), Color(0.82, 0.88, 1.0, 0.35 * a))
-			var off := fposmod(scroll, 210.0)
-			var x := -off
-			while x < view.x + 210.0:
-				ci.draw_set_transform(Vector2(x, gy + 6.0), 0.0, Vector2(2.4, 0.5))
-				ci.draw_circle(Vector2.ZERO, 30.0, Color(0.85, 0.9, 1.0, 0.25 * a))
-				x += 210.0
-			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		"Harabe":
-			# Kırık taş levhalar
-			var off := fposmod(scroll, 96.0)
-			var x := -off
-			var k := int(floor(scroll / 96.0))
-			while x < view.x:
-				var w := 80.0 + float((k * 37) % 13)
-				ci.draw_rect(Rect2(x + 4.0, gy + 6.0, w, 24.0), Color(0.16, 0.09, 0.07, 0.5 * a), false, 2.0)
-				x += 96.0
-				k += 1
-		"Güneş Ocağı":
-			# Çatlaklarda nefes alan lav
-			var off := fposmod(scroll, 150.0)
-			var x := -off
-			var k := int(floor(scroll / 150.0))
-			while x < view.x + 150.0:
-				var pulse := 0.55 + 0.45 * sin(t * 2.0 + k * 1.7)
-				var c := Color(1.0, 0.35 + 0.2 * pulse, 0.08, 0.55 * pulse * a)
-				var p0 := Vector2(x, gy + 10.0)
-				var p1 := p0 + Vector2(28.0, 18.0)
-				var p2 := p1 + Vector2(-10.0, 24.0)
-				var p3 := p1 + Vector2(34.0, 8.0)
-				ci.draw_polyline(PackedVector2Array([p0, p1, p2]), c, 3.0)
-				ci.draw_line(p1, p3, c, 2.0)
-				ci.draw_circle(p1, 10.0, Color(1.0, 0.4, 0.1, 0.12 * pulse * a))
-				x += 150.0
-				k += 1
+			# kar yüzeyinde ışıltılar
+			for i in 12:
+				var x := fposmod(i * 97.0 - scroll, view.x + 40.0) - 20.0
+				var y := gy + 6.0 + fposmod(i * 53.0, h - 16.0)
+				var b := maxf(0.0, sin(t * 3.0 + i * 2.3))
+				if b > 0.6:
+					ci.draw_rect(Rect2(x, y, 2, 2), Color(1, 1, 1, (b - 0.6) * 1.6 * a))
 
 
 ## Dünya geçişi: yeni dünyanın rengiyle gökyüzünden geçen ışık perdesi (0..1 ilerleme)
@@ -108,17 +104,17 @@ static func draw_transition(ci: CanvasItem, view: Vector2, gy: float, k: float, 
 # ------------------------------------------------------------ parçalar
 
 static func _moon_rays(ci: CanvasItem, view: Vector2, gy: float, t: float, a: float) -> void:
-	var mp := Vector2(view.x * 0.78, gy * 0.16)
+	var mp := Vector2(view.x * 0.76, gy * 0.15)
 	for i in 5:
-		var ang := 1.75 + i * 0.16 + sin(t * 0.15 + i) * 0.03
+		var ang := 1.8 + i * 0.15 + sin(t * 0.15 + i) * 0.03
 		var dir := Vector2(cos(ang), sin(ang))
 		var side := Vector2(-dir.y, dir.x)
-		var len := gy * 0.9
-		var w0 := 10.0
-		var w1 := 70.0 + i * 14.0
-		var al := (0.022 + 0.012 * sin(t * 0.4 + i * 2.0)) * a
-		var c0 := Color(0.8, 0.9, 1.0, al)
-		var c1 := Color(0.8, 0.9, 1.0, 0.0)
+		var len := gy * 0.95
+		var w0 := 14.0
+		var w1 := 60.0 + i * 16.0
+		var al := (0.03 + 0.016 * sin(t * 0.4 + i * 2.0)) * a
+		var c0 := Color(0.75, 0.9, 1.0, al)
+		var c1 := Color(0.75, 0.9, 1.0, 0.0)
 		ci.draw_polygon(PackedVector2Array([mp + side * w0, mp - side * w0, mp + dir * len - side * w1, mp + dir * len + side * w1]),
 			PackedColorArray([c0, c0, c1, c1]))
 
@@ -139,21 +135,30 @@ static func _shooting_star(ci: CanvasItem, view: Vector2, gy: float, t: float, a
 
 
 static func _low_moon(ci: CanvasItem, view: Vector2, gy: float, col: Color, a: float) -> void:
-	var mp := Vector2(view.x * 0.3, gy * 0.58)
-	for i in 6:
-		ci.draw_circle(mp, 120.0 + i * 40.0, Color(col.r, col.g, col.b, 0.025 * a))
-	ci.draw_circle(mp, 110.0, Color(col.r, col.g, col.b, 0.18 * a))
+	# ufka yakın, iri ve puslu ay: alt kısmı uzak masaların ardında kalır
+	var mp := Vector2(view.x * 0.3, gy * 0.6)
+	FxTex.glow(ci, mp, 420.0, Color(col.r, col.g, col.b, 0.16 * a))
+	FxTex.glow(ci, mp, 190.0, Color(col.r, col.g, col.b, 0.22 * a))
+	ci.draw_circle(mp, 96.0, Color(col.r, col.g, col.b, 0.5 * a))
+	ci.draw_circle(mp + Vector2(-20, -18), 22.0, Color(col.darkened(0.12), 0.18 * a))
+	ci.draw_circle(mp + Vector2(30, 14), 30.0, Color(col.darkened(0.12), 0.14 * a))
+	# ayın önünden geçen ince bulut şeritleri
+	for k in 3:
+		var y := mp.y - 30.0 + k * 34.0
+		ci.draw_texture_rect(FxTex.soft(), Rect2(mp.x - 220.0 + k * 40.0, y - 6.0, 380.0, 12.0), false, Color(0.25, 0.12, 0.2, 0.35 * a))
 
 
-static func _heat_shimmer(ci: CanvasItem, view: Vector2, gy: float, t: float, a: float) -> void:
-	for i in 7:
-		var y := gy - 240.0 + i * 30.0
-		var pts := PackedVector2Array()
-		var x := 0.0
-		while x <= view.x:
-			pts.append(Vector2(x, y + sin(x * 0.03 + t * 3.0 + i) * 4.0))
-			x += 24.0
-		ci.draw_polyline(pts, Color(1.0, 0.8, 0.55, 0.04 * a), 3.0)
+## Bozkır: ufukta batan iri güneş, yatay ışık bantları
+static func _setting_sun(ci: CanvasItem, view: Vector2, gy: float, t: float, a: float) -> void:
+	var sp := Vector2(view.x * 0.3, gy - 500.0)
+	var col := Color(1.0, 0.62, 0.3)
+	FxTex.glow(ci, sp, 520.0, Color(1.0, 0.45, 0.2, 0.22 * a))
+	FxTex.glow(ci, sp, 200.0, Color(1.0, 0.7, 0.4, 0.3 * a))
+	ci.draw_circle(sp, 74.0, Color(col, 0.85 * a))
+	ci.draw_circle(sp, 60.0, Color(1.0, 0.82, 0.55, 0.5 * a))
+	for k in 4:
+		var y := sp.y - 26.0 + k * 20.0 + sin(t * 0.3 + k) * 2.0
+		ci.draw_rect(Rect2(sp.x - 90.0, y, 180.0, 3.0 + k), Color(0.55, 0.2, 0.22, 0.4 * a))
 
 
 static func _wisps(ci: CanvasItem, view: Vector2, gy: float, t: float, scroll: float, a: float) -> void:
@@ -161,9 +166,8 @@ static func _wisps(ci: CanvasItem, view: Vector2, gy: float, t: float, scroll: f
 		var x := fposmod(i * 173.0 - scroll * 0.25 + sin(t * 0.5 + i) * 40.0, view.x + 100.0) - 50.0
 		var y := gy - 120.0 - i * 38.0 + sin(t * 1.3 + i * 2.0) * 22.0
 		var b := 0.5 + 0.5 * sin(t * 2.0 + i * 1.3)
-		ci.draw_circle(Vector2(x, y), 26.0, Color(0.45, 1.0, 0.75, 0.05 * b * a))
-		ci.draw_circle(Vector2(x, y), 7.0, Color(0.6, 1.0, 0.85, 0.35 * b * a))
-		ci.draw_circle(Vector2(x, y), 3.0, Color(0.9, 1.0, 0.95, 0.8 * b * a))
+		FxTex.glow(ci, Vector2(x, y), 34.0, Color(0.45, 1.0, 0.75, 0.22 * b * a))
+		ci.draw_circle(Vector2(x, y), 2.5, Color(0.9, 1.0, 0.95, 0.8 * b * a))
 
 
 static func _aurora(ci: CanvasItem, view: Vector2, gy: float, t: float, a: float) -> void:
@@ -216,30 +220,23 @@ static func _volcano(ci: CanvasItem, view: Vector2, gy: float, t: float, scroll:
 	var base := gy - 520.0
 	var top := base - 240.0
 	var pulse := 0.7 + 0.3 * sin(t * 1.4)
-	for i in 7:
-		ci.draw_circle(Vector2(x, top), 80.0 + i * 46.0, Color(1.0, 0.3, 0.08, 0.03 * pulse * a))
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(x - 420.0, base + 200.0), Vector2(x - 52.0, top),
-		Vector2(x + 52.0, top), Vector2(x + 420.0, base + 200.0)]), Color(0.15, 0.04, 0.03, a))
-	ci.draw_rect(Rect2(x - 52.0, top - 4.0, 104.0, 8.0), Color(1.0, 0.45, 0.12, 0.75 * pulse * a))
-	# yamaçtan süzülen lav damarları
+	FxTex.glow(ci, Vector2(x, top), 380.0, Color(1.0, 0.3, 0.08, 0.3 * pulse * a))
+	ci.draw_polygon(PackedVector2Array([Vector2(x - 420.0, base + 200.0), Vector2(x - 52.0, top),
+		Vector2(x + 52.0, top), Vector2(x + 420.0, base + 200.0)]),
+		PackedColorArray([Color(0.1, 0.025, 0.02, a), Color(0.24, 0.07, 0.04, a), Color(0.2, 0.05, 0.035, a), Color(0.1, 0.025, 0.02, a)]))
+	# krater ağzı ve yamaçtan kıvrılarak inen lav dereleri
+	FxTex.glow(ci, Vector2(x, top + 6.0), 90.0, Color(1.0, 0.55, 0.15, 0.5 * pulse * a))
+	ci.draw_line(Vector2(x - 46.0, top + 1.0), Vector2(x + 46.0, top + 1.0), Color(1.0, 0.6, 0.2, 0.8 * pulse * a), 3.0, true)
 	for side in [-1.0, 1.0]:
-		ci.draw_line(Vector2(x + side * 20.0, top + 2.0), Vector2(x + side * 120.0, top + 200.0), Color(1.0, 0.35, 0.08, 0.35 * pulse * a), 4.0)
+		var pts := PackedVector2Array()
+		var cols := PackedColorArray()
+		for k in 12:
+			var f := k / 11.0
+			pts.append(Vector2(x + side * (14.0 + f * 120.0) + sin(f * 7.0 + side) * 10.0, top + 4.0 + f * 210.0))
+			cols.append(Color(1.0, 0.45 + 0.25 * (1.0 - f), 0.1, (0.8 - f * 0.7) * pulse * a))
+		ci.draw_polyline_colors(pts, cols, 3.0, true)
 	# duman sütunu
 	for i in 6:
 		var k := fposmod(t * 0.12 + i / 6.0, 1.0)
 		var p := Vector2(x + sin(k * 5.0 + i) * 30.0 + k * 90.0, top - 10.0 - k * 360.0)
-		ci.draw_circle(p, 30.0 + k * 70.0, Color(0.15, 0.06, 0.05, 0.35 * (1.0 - k) * a))
-
-
-static func _tufts(ci: CanvasItem, view: Vector2, gy: float, scroll: float, gap: float, col: Color, t: float, s: float = 1.0) -> void:
-	var off := fposmod(scroll, gap * 3.0)
-	var x := -off
-	var k := int(floor(scroll / (gap * 3.0))) * 3
-	while x < view.x + gap:
-		var sway := sin(t * 1.5 + k * 0.7) * 2.0
-		var hh := (10.0 + float((k * 53) % 9)) * s
-		for j in 3:
-			var bx := x + j * 4.0
-			ci.draw_line(Vector2(bx, gy + 2.0), Vector2(bx + (j - 1) * 4.0 + sway, gy - hh + j % 2 * 4.0), col, 2.0)
-		x += gap
-		k += 1
+		ci.draw_texture_rect(FxTex.soft(), Rect2(p - Vector2.ONE * (40.0 + k * 90.0), Vector2.ONE * (80.0 + k * 180.0)), false, Color(0.14, 0.05, 0.04, 0.6 * (1.0 - k) * a))

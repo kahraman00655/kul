@@ -7,6 +7,10 @@ extends Node2D
 
 const TILE := 1440.0
 const PARALLAX := 1.35
+## Dünyaya göre ön plan bitkileri / taşları: her satır, 4 tohum türünün o dünyadaki karşılığı
+## 0-1 sivri ot, 2 eğrelti, 3 çalı, 4 başaklı ot, 5 kaya, 6 kuru çalı, 7 saz/kamış, 8 kar tümseği, 9 moloz, 10 sivri kaya
+const KINDS := [[0, 1, 2, 3], [4, 0, 4, 6], [5, 6, 0, 5], [7, 7, 2, 0], [8, 6, 8, 5], [9, 0, 2, 9], [10, 10, 6, 10]]
+static var world := 0   # backdrop her kare yazar
 
 var view := Vector2(720, 1280)
 var ground_y := 1170.0
@@ -74,7 +78,8 @@ func _draw() -> void:
 			var d := absf(x - light_x)
 			var lit := clampf(1.0 - d / 420.0, 0.0, 1.0) * h
 			var sway := sin(_t * 1.6 + float(b["ph"]) + x * 0.01) * 0.12
-			_blade(Vector2(x, base), float(b["h"]) * (base - ground_y + 20.0), float(b["w"]), float(b["lean"]) + sway, int(b["kind"]), dark, lit)
+			var kind: int = KINDS[clampi(world, 0, KINDS.size() - 1)][int(b["kind"])]
+			_blade(Vector2(x, base), float(b["h"]) * (base - ground_y + 20.0), float(b["w"]), float(b["lean"]) + sway, kind, dark, lit)
 	# 3) odak dışı kor bokehleri
 	if low_power:
 		return
@@ -121,6 +126,53 @@ func _blade(p: Vector2, ht: float, w: float, lean: float, kind: int, col: Color,
 				prev = q
 			if lit > 0.02:
 				draw_line(p, prev, rim, 1.5, true)
+		4:
+			# başaklı uzun ot: rüzgârla eğilen ince saplar
+			for k in 4:
+				var kk := float(k) - 1.5
+				var tip := p + Vector2((lean * 1.3 + kk * 0.18) * ht, -ht * (1.05 - absf(kk) * 0.12))
+				draw_line(p + Vector2(kk * 3.0, 0), tip, col, 2.0, true)
+				var d := (tip - p).normalized()
+				draw_line(tip, tip - d * 12.0, col, 4.0, true)
+				if lit > 0.02:
+					draw_line(tip, tip - d * 12.0, rim, 1.2, true)
+		5, 9, 10:
+			# kaya / moloz / sivri volkan kayası
+			var s := ht * (0.45 if kind == 5 else (0.35 if kind == 9 else 0.42))
+			var pts: PackedVector2Array
+			if kind == 10:
+				pts = PackedVector2Array([p + Vector2(-s, 0), p + Vector2(-s * 0.7, -s * 0.6), p + Vector2(-s * 0.1, -s * 0.95), p + Vector2(s * 0.6, -s * 0.55), p + Vector2(s, 0)])
+			elif kind == 9:
+				pts = PackedVector2Array([p + Vector2(-s, 0), p + Vector2(-s * 0.9, -s * 0.8), p + Vector2(s * 0.7, -s * 0.9), p + Vector2(s, 0)])
+			else:
+				pts = PackedVector2Array([p + Vector2(-s, 0), p + Vector2(-s * 0.8, -s * 0.55), p + Vector2(-s * 0.2, -s * 0.85), p + Vector2(s * 0.6, -s * 0.7), p + Vector2(s, 0)])
+			draw_polygon(pts, PackedColorArray([col, col, col, col, col].slice(0, pts.size())))
+			var edge := Color(1.0, 0.4, 0.12, 0.35) if kind == 10 else rim
+			if lit > 0.02 or kind == 10:
+				draw_polyline(pts.slice(1, pts.size() - 1), Color(edge, maxf(edge.a, rim.a)), 1.6, true)
+		6:
+			# kuru çalı: dikenli ince dallar
+			for k in 7:
+				var a := -PI * 0.5 + (k - 3) * 0.3 + lean * 0.5
+				var l := ht * (0.45 + float((k * 5) % 4) * 0.1)
+				draw_line(p, p + Vector2(cos(a), sin(a)) * l, col, 2.0, true)
+		7:
+			# saz ve su kamışı (kahverengi başlı)
+			for k in 4:
+				var kk := float(k) - 1.5
+				var tip := p + Vector2((lean + kk * 0.12) * ht, -ht * (1.15 - absf(kk) * 0.15))
+				draw_line(p + Vector2(kk * 4.0, 0), tip, col, 2.5, true)
+				if k == 1 or k == 3:
+					var d := (tip - p).normalized()
+					draw_line(tip - d * 6.0, tip - d * 24.0, col, 7.0, true)
+				if lit > 0.02:
+					draw_line(p + Vector2(kk * 4.0, -2.0), tip, rim, 1.2, true)
+		8:
+			# kar tümseği: açık mavi-beyaz, sırtı parlak
+			var sc := Color(0.32, 0.38, 0.52)
+			draw_circle(p + Vector2(0, ht * 0.15), ht * 0.55, sc)
+			draw_circle(p + Vector2(-ht * 0.45, ht * 0.25), ht * 0.4, sc)
+			draw_arc(p + Vector2(0, ht * 0.15), ht * 0.55, PI * 1.15, PI * 1.85, 12, Color(0.8, 0.88, 1.0, 0.35), 2.0, true)
 		_:
 			# yuvarlak çalı
 			draw_circle(p + Vector2(0, -ht * 0.25), ht * 0.42, col)

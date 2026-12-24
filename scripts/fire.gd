@@ -292,6 +292,41 @@ var _look := Vector2(1.0, 0.0)
 var _blink := 0.0
 var _blink_in := 2.5
 
+# --- Yüz ifadeleri: main her kare verir (0..1). Tek baskın ifade seçilir, ağırlıklar yumuşak geçer.
+var face_dust := 0.0     # kum fırtınası / sıcak dalga / bozkır tozu: gözler kısılır
+var face_fog := 0.0      # zehirli sis içinde: sersemler
+var face_cold := 0.0     # kar / ayaz: titrer
+const EXPRS := ["fear", "dizzy", "squint", "boost", "wet", "cold", "fierce"]
+var expr := "normal"
+var _ew := {"fear": 0.0, "dizzy": 0.0, "squint": 0.0, "boost": 0.0, "wet": 0.0, "cold": 0.0, "fierce": 0.0}
+
+
+## Baskın ifade; öncelik: darbe/korku > sis sersemliği > kısık göz > diğerleri
+func pick_expr() -> String:
+	if dead:
+		return "normal"
+	var scared := maxf(clampf((0.32 - heat) / 0.22, 0.0, 1.0), clampf(fear * 1.4, 0.0, 1.0))
+	if _hurt > 0.05 or scared > 0.5:
+		return "fear"
+	if face_fog > 0.15:
+		return "dizzy"
+	if face_dust > 0.2:
+		return "squint"
+	if boost > 0.3:
+		return "boost"
+	if wet:
+		return "wet"
+	if face_cold > 0.3:
+		return "cold"
+	if tier >= 3:
+		return "fierce"
+	return "normal"
+
+
+## İfadenin şu anki ağırlığı 0..1 (test ve çizim için)
+func expr_w(k: String) -> float:
+	return float(_ew.get(k, 0.0))
+
 
 func kick(amount: float) -> void:
 	_sv += amount
@@ -422,6 +457,10 @@ func _update_states(delta: float) -> void:
 	_w_boost = lerpf(_w_boost, boost if not dead else 0.0, minf(1.0, delta * 12.0))
 	_w_edge_t = lerpf(_w_edge_t, 0.0 if dead else edge_top, k)
 	_w_edge_b = lerpf(_w_edge_b, 0.0 if dead else edge_bot, k)
+	expr = pick_expr()
+	var ek := minf(1.0, delta * 9.0)
+	for key: String in EXPRS:
+		_ew[key] = lerpf(float(_ew[key]), 1.0 if key == expr else 0.0, ek)
 	for f in _fx:
 		f[2] += delta
 		f[1] *= maxf(0.0, 1.0 - delta * 3.0)
@@ -565,44 +604,168 @@ func _draw_powers(s: float) -> void:
 
 
 func _draw_face(s: float, base_h: float, sway: float) -> void:
+	var wf := expr_w("fear")
+	var wd := expr_w("dizzy")
+	var wsq := expr_w("squint")
+	var wb := expr_w("boost")
+	var ww := expr_w("wet")
+	var wc := expr_w("cold")
+	var wfi := expr_w("fierce")
 	var c := Vector2(sway * 3.0 * s + _look.x * 2.0 * s, base_h * 0.42)
+	# Sersemlik: yüz yavaşça yalpalar; soğuk: hızlı titreme
+	c += Vector2(sin(_t * 4.2) * 2.6, cos(_t * 3.1) * 1.4) * s * wd
+	c.x += sin(_t * 47.0) * 0.9 * s * wc
 	var gap := 7.5 * s
 	var ink := Color(0.16, 0.05, 0.03, 0.92)
-	var happy := 1.0 if _cheer > 0.0 else clampf(_swell * 1.6, 0.0, 1.0)
-	var scared := maxf(clampf((0.32 - heat) / 0.22, 0.0, 1.0), clampf(fear * 1.4, 0.0, 1.0))
+	var happy := (1.0 if _cheer > 0.0 else clampf(_swell * 1.6, 0.0, 1.0)) * (1.0 - maxf(wf, maxf(wd, wsq)))
+	var raw_sc := maxf(clampf((0.32 - heat) / 0.22, 0.0, 1.0), clampf(fear * 1.4, 0.0, 1.0))
+	var scared := maxf(raw_sc, wf * 0.8) * (1.0 - wd)
 	var sq := clampf(_chill, 0.0, 1.0)
 	if dead:
 		# Sönerken gözler hüzünle kapanır
 		for side: float in [-1.0, 1.0]:
 			draw_arc(c + Vector2(side * gap, -1.0 * s), 3.8 * s, PI * 0.15, PI * 0.85, 8, ink, 2.0 * s)
 		return
+	# Soğuk: mavi yanaklar
+	if wc > 0.02:
+		for side: float in [-1.0, 1.0]:
+			draw_circle(c + Vector2(side * (gap + 3.5 * s), 5.5 * s), 3.4 * s, Color(0.45, 0.72, 1.0, 0.6 * wc))
 	for side: float in [-1.0, 1.0]:
 		var e := c + Vector2(side * gap, 0.0)
 		if happy > 0.45:
 			# Mutlu: ^ ^ biçiminde kapalı gözler
 			draw_arc(e + Vector2(0, 2.0 * s), 4.2 * s, PI * 1.15, PI * 1.85, 8, ink, 2.2 * s)
 			continue
-		var rx := 4.6 * s * (1.0 + scared * 0.2)
-		var ry := 5.8 * s * (1.0 + scared * 0.25) * (1.0 - sq * 0.55)
+		var rx := 4.6 * s * (1.0 + scared * 0.2) * (1.0 + wb * 0.18)
+		var ry := 5.8 * s * (1.0 + scared * 0.25) * (1.0 - sq * 0.55) * (1.0 + wb * 0.25) * (1.0 - wsq * 0.72)
 		var open := absf(_blink * 2.0 - 1.0) if _blink > 0.0 else 1.0
+		if ww > 0.01:
+			# Yağmur: gözler sık sık sıkıca kırpılır
+			var hb := pow(maxf(0.0, sin(_t * 5.5)), 6.0)
+			open = minf(open, 1.0 - hb * ww * 0.92)
 		ry *= maxf(0.12, open)
 		var pts := PackedVector2Array()
 		for i in 14:
 			var a := TAU * float(i) / 14.0
 			pts.append(e + Vector2(cos(a) * rx, sin(a) * ry))
 		draw_colored_polygon(pts, Color(1.0, 0.98, 0.92, 0.97))
-		if open > 0.35:
-			var pr := 2.7 * s * (1.0 - scared * 0.35)
-			var po := Vector2(_look.x * (rx - pr) * 0.55, clampf(_look.y, -1.0, 1.0) * (ry - pr) * 0.5)
-			draw_circle(e + po, pr, ink)
-			draw_circle(e + po + Vector2(-0.9, -1.1) * s, 0.9 * s, Color(1, 1, 1, 0.9))
-	# Isınınca küçük gülümseme
+		if wd > 0.02:
+			# Sis: dönen sarmal gözler
+			var sp := PackedVector2Array()
+			for i in 18:
+				var u := float(i) / 17.0
+				var an := (u * TAU * 1.7 + _t * 7.0) * side
+				sp.append(e + Vector2(cos(an) * rx, sin(an) * ry) * u * 0.9)
+			draw_polyline(sp, Color(ink, ink.a * wd), 1.3 * s, true)
+		if open > 0.35 and wd < 0.97:
+			var pr := 2.7 * s * (1.0 - scared * 0.35) * (1.0 - wb * 0.3) * (1.0 - wsq * 0.25)
+			var po := Vector2(_look.x * (rx - pr) * 0.55, clampf(_look.y, -1.0, 1.0) * maxf(ry - pr, 0.0) * 0.5)
+			draw_circle(e + po, minf(pr, maxf(ry, 1.0 * s)), Color(ink, ink.a * (1.0 - wd)))
+			draw_circle(e + po + Vector2(-0.9, -1.1) * s, 0.9 * s, Color(1, 1, 1, 0.9 * (1.0 - wd) * (1.0 - wsq)))
+		if wsq > 0.02:
+			# Kısık göz: üstten eğik inen kalın kapak ve alt kapak çizgisi
+			var lid := Color(ink, ink.a * wsq)
+			draw_line(e + Vector2(side * rx * 1.35, -ry - 2.4 * s), e + Vector2(-side * rx * 1.25, -ry - 0.3 * s), lid, 2.4 * s, true)
+			draw_line(e + Vector2(-rx * 0.9, ry + 0.8 * s), e + Vector2(rx * 0.9, ry + 0.8 * s), Color(lid, lid.a * 0.6), 1.4 * s, true)
+		if wfi > 0.02:
+			# ALEV: kararlı, çatık kaşlar
+			draw_line(e + Vector2(side * rx * 1.3, -ry - 5.2 * s), e + Vector2(-side * rx * 0.9, -ry - 1.6 * s), Color(ink, ink.a * wfi), 2.6 * s, true)
+		if wf > 0.3:
+			# Korku: yukarı kalkık, endişeli kaşlar
+			draw_line(e + Vector2(side * rx * 1.1, -ry - 2.0 * s), e + Vector2(-side * rx * 0.8, -ry - 4.6 * s), Color(ink, ink.a * (wf - 0.3) * 1.4), 1.8 * s, true)
+	_draw_mouth(c, s, ink, happy, scared, wd, wsq, wc, wfi, wb)
+	_draw_face_fx(c, s, gap, wd, wsq, ww, wb)
+
+
+## Ağız: baskın ifadeye göre biçim değişir (ağırlık 0,4'ü geçince)
+func _draw_mouth(c: Vector2, s: float, ink: Color, happy: float, scared: float, wd: float, wsq: float, wc: float, wfi: float, wb: float) -> void:
+	var m := c + Vector2(0.0, 8.5 * s)
+	var best := maxf(maxf(wd, wsq), maxf(maxf(wc, wfi), wb))
+	if best > 0.4 and scared < 0.5 and happy < 0.45:
+		var col := Color(ink, ink.a * best)
+		if best == wd:
+			# Dalgalı, sersem ağız
+			var wv := PackedVector2Array()
+			for i in 7:
+				var x := (float(i) / 6.0 - 0.5) * 9.0 * s
+				wv.append(m + Vector2(x, sin(float(i) * 1.6 + _t * 6.0) * 1.3 * s))
+			draw_polyline(wv, col, 1.5 * s, true)
+		elif best == wsq:
+			# Sıkılmış dudak: kısa, düz, kenarı aşağı
+			draw_polyline(PackedVector2Array([m + Vector2(-4.0 * s, 1.2 * s), m + Vector2(-1.5 * s, 0.0), m + Vector2(2.0 * s, 0.3 * s), m + Vector2(4.0 * s, 1.4 * s)]), col, 1.6 * s, true)
+		elif best == wc:
+			# Takırdayan dişler
+			var ch := absf(sin(_t * 38.0)) * 1.0 * s
+			var r := Rect2(m + Vector2(-4.5 * s, -1.8 * s - ch * 0.5), Vector2(9.0 * s, 3.6 * s + ch))
+			draw_rect(r, Color(1.0, 1.0, 1.0, 0.95 * best))
+			draw_rect(r, col, false, 1.1 * s)
+			draw_line(r.position + Vector2(0, r.size.y * 0.5), r.position + Vector2(r.size.x, r.size.y * 0.5), Color(col, col.a * 0.7), 0.8 * s)
+			for k in 3:
+				var x2 := r.position.x + r.size.x * float(k + 1) / 4.0
+				draw_line(Vector2(x2, r.position.y), Vector2(x2, r.end.y), Color(col, col.a * 0.7), 0.8 * s)
+		elif best == wfi:
+			# Kararlı: yanları hafif kalkık, gergin çizgi
+			draw_polyline(PackedVector2Array([m + Vector2(-4.5 * s, -0.6 * s), m + Vector2(0.0, 0.8 * s), m + Vector2(4.5 * s, -1.2 * s)]), col, 1.8 * s, true)
+		else:
+			# Atılım: rüzgârda açık kalan oval ağız
+			var op := PackedVector2Array()
+			for i in 12:
+				var a := TAU * float(i) / 12.0
+				op.append(m + Vector2(cos(a) * 2.6 * s, sin(a) * 3.4 * s))
+			draw_colored_polygon(op, Color(0.35, 0.08, 0.05, 0.9 * best))
+		return
 	if scared > 0.5 and happy < 0.45:
 		# Korku: küçük "o" ağız
-		draw_arc(c + Vector2(0.0, 9.0 * s), 2.0 * s, 0.0, TAU, 10, Color(ink, 0.85), 1.4 * s)
+		draw_arc(m + Vector2(0.0, 0.5 * s), 2.0 * s, 0.0, TAU, 10, Color(ink, 0.85), 1.4 * s)
 	elif happy > 0.2 or heat > 0.7:
-		var m := c + Vector2(0.0, 8.5 * s)
 		draw_arc(m, 3.2 * s, PI * 0.15, PI * 0.85, 8, Color(ink, ink.a * maxf(happy, 0.6)), 1.6 * s)
+
+
+## İfadenin çevre parçaları: sis yıldızları ve "?", kum taneleri ve öksürük, yağmur damlası, hız çizgileri
+func _draw_face_fx(c: Vector2, s: float, gap: float, wd: float, wsq: float, ww: float, wb: float) -> void:
+	if wd > 0.02:
+		for i in 3:
+			var an := _t * 3.2 + TAU * float(i) / 3.0
+			var p := c + Vector2(cos(an) * 17.0 * s, -15.0 * s + sin(an) * 5.0 * s)
+			var front := 0.55 + 0.45 * sin(an)
+			var col := Color(1.0, 0.95, 0.55, wd * (0.5 + 0.5 * front))
+			var r := (2.2 + 1.2 * front) * s
+			draw_line(p + Vector2(-r, 0), p + Vector2(r, 0), col, 1.4 * s, true)
+			draw_line(p + Vector2(0, -r), p + Vector2(0, r), col, 1.4 * s, true)
+			draw_circle(p, r * 0.4, col)
+		var q := c + Vector2(14.0 * s + sin(_t * 2.6) * 4.0 * s, -26.0 * s + sin(_t * 3.7) * 2.0 * s)
+		var fs := maxi(8, int(15.0 * s))
+		draw_string(ThemeDB.fallback_font, q + Vector2(1, 1), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.1, 0.2, 0.05, 0.6 * wd))
+		draw_string(ThemeDB.fallback_font, q, "?", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.8, 1.0, 0.5, 0.95 * wd))
+	if wsq > 0.02:
+		# Yüze çarpan kum taneleri (sağdan sola, rüzgâr yönünde)
+		for i in 7:
+			var k := fposmod(_t * 1.7 + float(i) * 0.37, 1.0)
+			var y := c.y + sin(float(i) * 2.3) * 9.0 * s
+			var x := c.x + lerpf(34.0, -2.0, k) * s
+			draw_circle(Vector2(x, y), (0.9 + 0.5 * float(i % 3)) * s, Color(0.93, 0.78, 0.5, wsq * (1.0 - k) * 0.95))
+		# Ara sıra küçük öksürük bulutu
+		var ck := fposmod(_t, 1.7) / 1.7
+		if ck < 0.4:
+			var u := ck / 0.4
+			var cp := c + Vector2(-(3.0 + u * 12.0) * s, (9.0 - u * 5.0) * s)
+			draw_circle(cp, (2.0 + u * 5.0) * s, Color(0.85, 0.8, 0.72, wsq * 0.45 * (1.0 - u)))
+			draw_circle(cp + Vector2(-3.0, -2.0) * s, (1.4 + u * 3.0) * s, Color(0.9, 0.86, 0.78, wsq * 0.35 * (1.0 - u)))
+	if ww > 0.02:
+		# Alından süzülen damla
+		var dk := fposmod(_t * 0.9, 1.0)
+		var dp := c + Vector2(gap + 5.5 * s, lerpf(-9.0, 11.0, dk) * s)
+		var dcol := Color(0.55, 0.8, 1.0, ww * (1.0 - dk * 0.6))
+		draw_colored_polygon(PackedVector2Array([dp + Vector2(0, -4.5 * s), dp + Vector2(1.8 * s, -0.4 * s), dp + Vector2(-1.8 * s, -0.4 * s)]), dcol)
+		draw_circle(dp, 1.9 * s, dcol)
+		draw_circle(dp + Vector2(-0.6, -0.6) * s, 0.6 * s, Color(1, 1, 1, ww * 0.8))
+	if wb > 0.02:
+		# Atılım: yüzün arkasında akan hız çizgileri
+		for i in 3:
+			var k2 := fposmod(_t * 3.0 + float(i) * 0.33, 1.0)
+			var y2 := c.y + (float(i) - 1.0) * 7.0 * s
+			var x0 := c.x - (16.0 + k2 * 22.0) * s
+			draw_line(Vector2(x0, y2), Vector2(x0 - (10.0 + 6.0 * float(i % 2)) * s, y2), Color(1.0, 0.97, 0.85, wb * 0.75 * (1.0 - k2)), 1.6 * s, true)
 
 
 func _flame_at(off: Vector2, w: float, h: float, sway: float, col: Color) -> void:

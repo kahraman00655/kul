@@ -508,7 +508,12 @@ const BLOOM_HEAT := 12.0
 const BLOOM_LAUNCH := 560.0
 const VORTEX_HIT := 14.0
 ## 1.88 yeni engeller: değince ısı kaybı (koruma ve atılma korur)
-const GEYSER_HIT := 15.0
+const GEYSER_HIT := 6.0            # fıskiye artık fırlatır: su ateşe az ısı kaybettirir (eski 15)
+const GEYSER_LAUNCH := 1050.0      # fıskiyenin alevi yukarı fırlatma hızı
+const GEYSER_LOCK := 0.15          # fırlatma anında kısa kontrol kilidi
+const GEYSER_CEIL_PAD := 80.0      # fırlatmanın tepe noktası tavanın bu kadar altında kalır
+var geyser_lock_t := 0.0
+var geyser_rise := 0.0             # fırlatma sürerken MAX_RISE yerine geçen yükseliş sınırı
 const PENDULUM_HIT := 16.0
 const MILL_HIT := 13.0
 ## 1.93 dünya engelleri
@@ -1294,6 +1299,8 @@ func _enter_ready() -> void:
 	spawn_timer = 0.8
 	vel = Vector2.ZERO
 	pressing = false
+	geyser_lock_t = 0.0
+	geyser_rise = 0.0
 	fire.position = Vector2(fire_home_x, view.y * 0.5)
 	fire.reset()
 	center_label.text = ""
@@ -3643,6 +3650,9 @@ func _tap() -> void:
 			sfx.play("chime", -8.0, 0.05)
 	pressing = true
 	press_time = 0.0
+	# Fıskiye fırlatması: kısa kontrol kilidi (dokunuş ne frenler ne iter)
+	if geyser_lock_t > 0.0 and state == State.PLAYING:
+		return
 	# Zaten daha hızlı yükseliyorsa dokunuş frenlemez
 	vel.y = minf(vel.y, -TAP_IMPULSE * tap_mult)
 	vel.x += TAP_PUSH_X
@@ -4133,6 +4143,8 @@ func _update_play(delta: float) -> void:
 			press_time += dt
 			if press_time > HOLD_DELAY:
 				hold = minf(1.0, (press_time - HOLD_DELAY) * 2.5)
+		if geyser_lock_t > 0.0:
+			hold = 0.0
 		if hold > 0.0:
 			vel.y -= HOLD_THRUST * hold * dt
 			# Basılı tutunca yana savrulma: rastgele değil, öngörülebilir yumuşak salınım
@@ -4144,7 +4156,9 @@ func _update_play(delta: float) -> void:
 		else:
 			var g := GRAVITY * (APEX_HANG if (hold <= 0.0 and absf(vel.y) < 150.0) else 1.0)
 			vel.y += g * dt
-		vel.y = clampf(vel.y, -MAX_RISE, MAX_FALL)
+		vel.y = clampf(vel.y, -maxf(MAX_RISE, geyser_rise), MAX_FALL)
+		if vel.y > -MAX_RISE:
+			geyser_rise = 0.0
 		vel.x += ((fire_home_x - fire.position.x) * CENTER_PULL - vel.x * X_DAMP) * dt
 		fire.position += vel * dt
 		fire.position.x = clampf(fire.position.x, 50.0, view.x - 50.0)
@@ -4159,6 +4173,7 @@ func _update_play(delta: float) -> void:
 			vel.y = minf(vel.y, 0.0)
 
 	ground_iframe = maxf(0.0, ground_iframe - delta)
+	geyser_lock_t = maxf(0.0, geyser_lock_t - delta)
 	last_hit_t += delta
 	if touched_ground:
 		if pw_time["shield"] > 0.0:
@@ -6150,6 +6165,42 @@ func _update_face() -> void:
 				look = d / maxf(dl, 1.0)
 	fire.look = look
 	fire.fear = fear
+	_update_face_moods()
+
+
+## Yüz ifadesi girdileri: kum/toz (kısık göz), zehirli sis (sersem), soğuk (titreme)
+func _update_face_moods() -> void:
+	var dust := 0.0
+	var fogk := 0.0
+	var coldk := 0.0
+	if bev_name != "" and BEV_LEN.has(bev_name):
+		var bk := 1.0 - bev_t / float(BEV_LEN[bev_name])
+		var bf := clampf(minf(bk * 5.0, (1.0 - bk) * 5.0), 0.0, 1.0)
+		match bev_name:
+			"sand":
+				dust = bf
+			"fog":
+				fogk = bf * 0.8
+			"avalanche":
+				coldk = bf
+	var th := biome_rules.theme_name
+	if th == "Çöl" and biome_rules.heatwave_t > 0.0:
+		var hw: float = biome_rules.heatwave_t
+		dust = maxf(dust, clampf(minf((BiomeRulesScript.HEATWAVE_LEN - hw) * 2.0, hw * 2.0), 0.0, 1.0))
+	if (th == "Çöl" or th == "Bozkır") and gust != null:
+		dust = maxf(dust, gust.strength * 0.9)
+	if th == "Çöl" and boss_t > 0.0:
+		dust = maxf(dust, 0.6)   # Kum duvarı
+	if th == "Karlı Dağ":
+		coldk = maxf(coldk, 0.6)
+	if night_event == "frost":
+		coldk = maxf(coldk, 0.5)
+	for ob in obstacles:
+		if ob.kind == ObstacleScript.Kind.FOG:
+			fogk = maxf(fogk, ob.inside_k)
+	fire.face_dust = dust
+	fire.face_fog = fogk
+	fire.face_cold = coldk
 
 
 func _popup(pos: Vector2, text: String, col: Color) -> void:
@@ -8063,13 +8114,7 @@ func _update_obstacles() -> void:
 			ObstacleScript.Kind.GEYSER:
 				temp -= GEYSER_HIT * _cold_mult()
 				_hurt("geyser")
-				# Su alevi yukarı fırlatır: kendiliğinden sütunun dışına çıkar
-				vel.y = -560.0
-				fire.chill()
-				juice.flash(Color(0.55, 0.78, 1.0), 0.3, 0.25)
-				_popup(fp, "-%d°" % int(GEYSER_HIT), Color(0.65, 0.85, 1.0))
-				_burst(fp, Color(0.8, 0.9, 1.0, 0.9), 28, 260.0)
-				sfx.play("hiss", 0.0)
+				_geyser_launch(fp)
 			ObstacleScript.Kind.PENDULUM:
 				var pend_dmg := PENDULUM_HIT * _cold_mult() * (1.0 if ob.stone else _ice_mult())
 				temp -= pend_dmg
@@ -8122,6 +8167,28 @@ func _update_obstacles() -> void:
 				_burst(fp, Color(0.4, 0.36, 0.36, 0.9), 22, 240.0)
 				sfx.play("hiss", -2.0)
 		_vibrate(60)
+
+
+## Fıskiye fırlatması: su sütunu alevi güçlü biçimde yukarı atar.
+## Tepe noktası tavanın GEYSER_CEIL_PAD altında kalır (v² = 2·g·yol); kısa kontrol kilidi, buhar ve vınlama.
+func _geyser_launch(fp: Vector2) -> void:
+	var room := maxf(0.0, fp.y - (170.0 + GEYSER_CEIL_PAD))
+	var v := clampf(sqrt(2.0 * GRAVITY * room), 260.0, GEYSER_LAUNCH)
+	vel.y = -v
+	vel.x = minf(vel.x, 40.0)
+	geyser_rise = v
+	geyser_lock_t = GEYSER_LOCK
+	fire.chill()
+	fire.kick(0.35)
+	shake = 0.3
+	juice.flash(Color(0.55, 0.78, 1.0), 0.25, 0.2)
+	_popup(fp, "-%d°" % int(GEYSER_HIT), Color(0.65, 0.85, 1.0))
+	# Buhar patlaması: alevin altından yukarı fışkıran bulut ve damlalar
+	_burst(fp + Vector2(0, 26), Color(0.92, 0.96, 1.0, 0.85), 34, 320.0)
+	_burst(fp + Vector2(0, 40), Color(0.55, 0.8, 1.0, 0.9), 18, 420.0)
+	sfx.play("gush", -2.0, 0.08)
+	sfx.play("swish", -3.0, 0.05)
+	sfx.play("hiss", -6.0)
 
 
 ## Test oyuncusu için: önündeki yeni engelin güvenli yüksekliği
