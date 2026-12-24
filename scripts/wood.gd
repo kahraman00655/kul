@@ -81,10 +81,20 @@ func glow_color() -> Color:
 
 
 ## Mıknatıs gücü: yakıtı hedefe doğru çeker
+const PULL_MIN_STEP := 14.0
+
+
 func pull_toward(target: Vector2, amount: float) -> void:
-	var d := target - position
-	position.x += d.x * amount
-	_base_y += d.y * amount
+	# Oransal çekim tek başına dünyanın kayma hızıyla dengelenip odunu alevin yanında asılı bırakıyordu
+	# ("odun takılı kalıp peşimden geliyor"): en az PULL_MIN_STEP px yaklaşsın ki mutlaka ulaşsın.
+	var d := target - Vector2(position.x, _base_y)
+	var dist := d.length()
+	if dist < 0.001:
+		return
+	var step := minf(dist, maxf(dist * amount, PULL_MIN_STEP))
+	var mv := d / dist * step
+	position.x += mv.x
+	_base_y += mv.y
 
 
 func _ready() -> void:

@@ -5306,6 +5306,10 @@ func _collide() -> void:
 		elif d < 130.0 and power_tier() == 3:
 			# ALEV kademesi: küçük mıknatıs
 			w.pull_toward(fire.position, 0.05)
+			d = w.position.distance_to(fire.position)
+			# çekilen odun alevin yanında asılı kalmasın: çekim alanına girdiyse alınır
+			if d < reach * 1.6:
+				d = 0.0
 		if d >= reach:
 			continue
 		if w.fuel == WoodScript.Fuel.FLINT and w.hits == 0:
