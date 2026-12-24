@@ -182,6 +182,9 @@ jobs:
           timeout 200 godot --headless --fixed-fps 60 -s res://tests/kivilcim_test.gd 2>&1 | tee kivilcim.log
           if grep -q "SCRIPT ERROR\|Parse Error" kivilcim.log; then echo "kivilcim script error"; exit 1; fi
           grep -q "KIVILCIM PASS" kivilcim.log || { echo "kivilcim test failed"; exit 1; }
+          timeout 200 godot --headless --fixed-fps 60 -s res://tests/hedef_test.gd 2>&1 | tee hedef.log
+          if grep -q "SCRIPT ERROR\|Parse Error" hedef.log; then echo "hedef script error"; exit 1; fi
+          grep -q "HEDEF PASS" hedef.log || { echo "hedef test failed"; exit 1; }
           # İçerik testi: kor çiçeği ve kül girdabı (çarpışma, ödül, hasar, bağışıklık)
           timeout 120 godot --headless --fixed-fps 60 -s res://tests/icerik_test.gd 2>&1 | tee icerik.log
           if grep -E "SCRIPT ERROR|Parse Error" icerik.log; then echo "İçerik testinde betik hatası"; exit 1; fi

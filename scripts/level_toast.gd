@@ -19,6 +19,9 @@ var obj_line := ""  # bölüm hedef türünün sonucu (ör. "Hayatta kaldın 45 
 var obj_ok := false # hedef tuttu: başında onay işareti
 ## Tek kısa istatistik satırı (mükemmel geçiş · en uzun seri); boşsa çizilmez
 var stat_line := ""
+## Yıldız hedefleri: [{"text", "on"}]; doluysa istatistik satırının yerine tek satırda çizilir
+var goal_items: Array = []
+const GoalRows := preload("res://scripts/goal_rows.gd")
 const STAT_STEP := 32.0
 ## Beceri ödülleri (hasarsız, boss ustası, seri ustası): şeridin altında küçük satırlar, yalnız kazanıldıysa
 var skills: PackedStringArray = PackedStringArray()
@@ -45,7 +48,7 @@ func rect() -> Rect2:
 	var bottom := top_y + H + 10.0
 	if _sub != "":
 		bottom = top_y + H + SUB_STEP + 12.0
-	if stat_line != "":
+	if stat_line != "" or not goal_items.is_empty():
 		bottom = _stat_y() + 10.0
 	if not skills.is_empty():
 		bottom = _skill_base() + SKILL_STEP * (skills.size() - 1) + 10.0
@@ -55,7 +58,7 @@ func rect() -> Rect2:
 func _skill_base() -> float:
 	# Hedef satırı varsa beceri satırları onun altından başlar
 	return top_y + H + (SUB_STEP + 36.0 if _sub != "" else 36.0) + (34.0 if obj_line != "" else 0.0) \
-		+ (STAT_STEP if stat_line != "" else 0.0)
+		+ (STAT_STEP if (stat_line != "" or not goal_items.is_empty()) else 0.0)
 
 
 ## İstatistik satırının taban çizgisi: hedef satırının altında (yoksa onun yerinde)
@@ -134,7 +137,9 @@ func _draw() -> void:
 		draw_string_outline(FontBold, op, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs, 7, Color(0.05, 0.03, 0.03, 0.85 * oa))
 		draw_string(FontBold, op, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs, oc)
 	# İstatistik satırı: küçük, sönük; hedef satırından hemen sonra belirir
-	if stat_line != "":
+	if not goal_items.is_empty():
+		_draw_goals(a, slide)
+	elif stat_line != "":
 		var qa := a * clampf((_t - 0.45) / 0.25, 0.0, 1.0)
 		var qfs := 22
 		var qw := Font600.get_string_size(stat_line, HORIZONTAL_ALIGNMENT_LEFT, -1, qfs).x
@@ -155,3 +160,27 @@ func _draw() -> void:
 	# Otomatik geçiş çizgisi (şeridin altında, ince)
 	var k2 := clampf(_t / dur, 0.0, 1.0)
 	draw_rect(Rect2(x0 + 37.0, y0 + h - 6.0, (w - 74.0) * k2, 3.0), Color(1.0, 0.8, 0.45, 0.55 * a))
+
+
+## Üç hedef yan yana: yıldız simgesi (bu turda kazanıldıysa dolu) ve kısa yazı
+func _draw_goals(a: float, slide: float) -> void:
+	var qa := a * clampf((_t - 0.45) / 0.25, 0.0, 1.0)
+	var qfs := 21
+	var gap := 26.0
+	var widths: Array = []
+	var total := 0.0
+	for it: Dictionary in goal_items:
+		var w := 24.0 + Font600.get_string_size(str(it["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, qfs).x
+		widths.append(w)
+		total += w
+	total += gap * float(goal_items.size() - 1)
+	var x := (view.x - total) * 0.5
+	var by := _stat_y() + slide
+	for i in goal_items.size():
+		var it: Dictionary = goal_items[i]
+		var on := bool(it["on"])
+		GoalRows.draw_goal_star(self, Vector2(x + 9.0, by - 7.0), 9.0, on, qa)
+		var tp := Vector2(x + 24.0, by)
+		draw_string_outline(Font600, tp, str(it["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, qfs, 6, Color(0.05, 0.03, 0.03, 0.85 * qa))
+		draw_string(Font600, tp, str(it["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, qfs, (Color(0.8, 1.0, 0.65, qa) if on else Color(1.0, 0.9, 0.75, 0.6 * qa)))
+		x += float(widths[i]) + gap

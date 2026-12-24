@@ -132,7 +132,7 @@ const WORLDS := [
 	#   2-3 karışık: fener + geçit  2-4 zor: fırtına, hiç hasar alma  2-5 final: bekçi ve özel ödül
 	"segs": [["wind", "rings", "gates"], ["updraft", "lanterns", "updraft"], ["lanterns", "gates", "wind", "rings"], ["blooms", "wind", "gates", "blooms"], ["wind", "gates", "updraft", "gates"], ["blooms", "updraft", "rings", "wind"], ["updraft", "gates", "wind"]],
 	"len": [520, 560, 580, 620, 600, 610, 600],
-	"goal3": [{"kind": "hits", "n": 1}, {"kind": "collect", "n": 50}, {"kind": "flow", "n": 12}, {"kind": "nohit", "n": 0}, {"kind": "flow", "n": 12}, {"kind": "collect", "n": 55}, {"kind": "hits", "n": 1}]},
+	"goal3": [{"kind": "hits", "n": 1}, {"kind": "collect", "n": 50}, {"kind": "flow", "n": 12}, {"kind": "nohit", "n": 0}, {"kind": "skim", "n": 3}, {"kind": "collect", "n": 55}, {"kind": "hits", "n": 1}]},
 	{"intro": [
 		"Çöle girdin. Burada odun az, bulduğun her parçayı yak.",
 		"Kum taşından sütunlar yükseliyor. Aralarındaki parlayan boşluktan geç; aşağı hızlı kaydırırsan dalarsın.",
@@ -277,6 +277,10 @@ static func base_m(g: int) -> float:
 ##   collect : n kor tozu topla (her dünyanın 2. bölümü)
 ##   flow    : n'lik kor tozu zinciri yap (4. bölüm)
 ##   nohit   : hiç hasar alma (4. dünyadan sonra 3. bölüm)
+##   skim    : n kıl payı (engeli değmeden sıyır; 3. bölüm, 2-5)
+##   tier    : ALEV kademesinde (ısı %70+) toplam n sn kal (5. bölüm)
+##   blaze   : Alev Koşusunda n kor tozu topla (6. bölüm)
+## Kayıtlı yıldızların anlamı değişmez (bit 4 = üçüncü hedef); yalnız henüz kazanılmamış hedef değişebilir.
 static func goal3(g: int) -> Dictionary:
 	var w := world_of(g)
 	var i := index_in_world(g)
@@ -289,8 +293,14 @@ static func goal3(g: int) -> Dictionary:
 	if i == 1:
 		# Toplama hedefi bölüm uzunluğuyla ölçeklenir (1.88: bölümler uzadı)
 		return {"kind": "collect", "n": int(roundf(float(wd["len"][i]) * (0.08 + 0.01 * float(w)) * COLLECT_SCALE))}
+	if i == 2:
+		return {"kind": "skim", "n": 3 + (w >> 1)}   # w 2..6 -> 4..6 (bot 0-3 sıyırdı; insan için ulaşılabilir)
 	if i == 3:
 		return {"kind": "flow", "n": 12 + w * 2}
+	if i == 4:
+		return {"kind": "tier", "n": 10 + w * 2}
+	if i == 5:
+		return {"kind": "blaze", "n": 14 + w * 2}
 	return {"kind": "hits", "n": 1}
 
 

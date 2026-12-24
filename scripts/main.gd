@@ -66,6 +66,7 @@ const PACE_HAZARD := [0.45, 1.3, 0.0]     # engel sayacının akış hızı
 const SegmentsScript := preload("res://scripts/segments.gd")
 const Levels := preload("res://scripts/levels.gd")
 const LevelToastScript := preload("res://scripts/level_toast.gd")
+const GoalRowsScript := preload("res://scripts/goal_rows.gd")
 const HeartRowScript := preload("res://scripts/heart_row.gd")
 const SEG_KINDS := ["rings", "gates", "storm", "chase", "lanterns"]
 const RING_HEAT := 6.0
@@ -412,6 +413,24 @@ var level_t0 := 0.0                 # bölüm başlangıç zamanı (analitik: b�
 var level_embers := 0       # bölümde toplanan kor tozu
 var level_chain := 0        # bölümdeki en uzun kor tozu zinciri
 var level_goal3 := {}
+var level_skims := 0           # bölümde kıl payı (sıyırma) sayısı (hedef "skim")
+var level_blaze_kor := 0       # Alev Koşusunda toplanan kor tozu (hedef "blaze")
+var level_tier_t := 0.0        # ALEV kademesinde geçen süre (hedef "tier")
+## Bölüm hedefleri (3 yıldız): bölüm başında 2 sn kısa satırlar (yalnız ilk denemede), sönüş ekranında ilerleme
+var goals_hud: Control = null
+var goals_intro_t := 0.0
+const GOALS_INTRO_T := 2.0
+var res_goals: Control = null
+## "Son nefes": ısı soğumadan bitince 0,6 sn ağır çekim; bu arada yakıt ya da kıl payı turu kurtarır (denemede bir kez)
+const LAST_BREATH := true
+const LAST_BREATH_T := 0.6     # gerçek süre (ağır çekim ölçeğinden bağımsız)
+const LAST_BREATH_SCALE := 0.45
+const LAST_BREATH_HEAT := 0.12
+var last_breath_on := LAST_BREATH   # testler kapatabilsin
+var lb_used := false
+var lb_t := 0.0
+var lb_beat := 0.0
+var _temp_frame0 := 0.0        # karenin başındaki ısı: dışarıdan sıfırlanan ısı (test, turu bitir) son nefes açmaz
 var level_secret_done := false
 ## Son düzlük: bölümün son %18'inde (uzun bölümde son 90 m) hız artar, bitişte ışık kapısı görünür
 var level_final := false
@@ -895,6 +914,9 @@ func _ready() -> void:
 	obj_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.55))
 	obj_label.add_theme_constant_override("outline_size", 7)
 	obj_label.hide()
+	goals_hud = GoalRowsScript.new()
+	goals_hud.hide()
+	ui_layer.add_child(goals_hud)
 	thrill_label = _make_label(30, HORIZONTAL_ALIGNMENT_CENTER)
 	thrill_label.add_theme_font_override("font", FontBold)
 	thrill_label.add_theme_color_override("font_color", Color(1.0, 0.7, 0.28))
@@ -1055,6 +1077,8 @@ func _on_resize() -> void:
 	thrill_label.pivot_offset = Vector2(thrill_label.size.x * 0.5, 20.0)
 	obj_label.size.x = view.x - 80.0
 	obj_label.position = Vector2(40, 192.0 + top_inset)   # seri/derece yazılarının (sol üst) altında
+	goals_hud.position = Vector2(60, 292.0 + top_inset)   # hedef satırı ve güç/heyecan yazılarının altında
+	goals_hud.size = Vector2(view.x - 120.0, 120.0)
 	_place_obj_line()
 	combo_label.size.x = 300.0
 	tier_label.position = Vector2(124, 156.0 + top_inset)
@@ -1739,6 +1763,11 @@ func _start() -> void:
 	cards = {}
 	_world_card_args = []
 	breath_used = false
+	lb_used = false
+	lb_t = 0.0
+	goals_intro_t = 0.0
+	if goals_hud != null:
+		goals_hud.hide()
 	pass_xp_start = progress.pass_xp
 	boss_fx.reset()
 	trial.show_guardian = true
@@ -1976,6 +2005,9 @@ func _hurt(src: String, count := true) -> void:
 
 
 func _die() -> void:
+	lb_t = 0.0   # son nefes penceresi (açıksa) kapanır; ağır çekimi aşağısı devralır
+	if autoplay and Engine.time_scale == LAST_BREATH_SCALE:
+		Engine.time_scale = 1.0
 	# Sönüş anı ağır çekim
 	if not autoplay:
 		Engine.time_scale = 0.3
@@ -2319,6 +2351,9 @@ func _build_result_panel() -> void:
 	res_extra = _rl(24, true, Color(1.0, 0.85, 0.45))
 	res_extra.autowrap_mode = TextServer.AUTOWRAP_OFF
 	box.add_child(res_extra)
+	res_goals = GoalRowsScript.new()
+	res_goals.hide()
+	box.add_child(res_goals)
 	res_pass = PassBar.new()
 	res_pass.tier_up.connect(func(_t: int) -> void: sfx.play("chime", -4.0, 0.0))
 	box.add_child(res_pass)
@@ -2655,6 +2690,7 @@ func _show_result(score: int, kor_gain: int, rec_text: String, rec_col: Color, r
 	if not skl.is_empty():
 		res_extra.text += ("\n" if res_extra.text != "" else "") + "  ·  ".join(skl)
 	res_extra.visible = res_extra.text != ""
+	_fill_death_goals()
 	var shown := PackedStringArray()
 	for i in mini(rewards.size(), RESULT_MAX_REWARDS):
 		shown.append(rewards[i])
@@ -2726,10 +2762,12 @@ func _show_quick_death() -> void:
 	if level_mode:
 		var pct := clampi(int(_lvl_done() / maxf(level_len, 1.0) * 100.0), 0, 99)
 		res_record.text = tr("Bölüm %s") % Levels.title(level_g)
-		res_extra.text = tr("Bölüm ilerlemesi: %%%d") % pct
+		# İlerleme yüzdesi hedef satırlarında ("Sona ulaş · %40"); hedefler yoksa ayrı satır
+		res_extra.text = tr("Bölüm ilerlemesi: %%%d") % pct if LANE_RUN else ""
 	else:
 		res_record.text = tr("En iyi: %d m") % progress.best_m
 	res_extra.visible = res_extra.text != ""
+	_fill_death_goals()
 	res_rewards.hide()
 	res_rate.hide()
 	_compact_result()
@@ -3863,6 +3901,7 @@ func _process(delta: float) -> void:
 	if state != State.READY:
 		score_label.text = str(_score())
 	_update_obj_line()
+	_update_goals_hud(delta)
 	_hud_avoid_flame(delta)
 
 
@@ -3870,6 +3909,7 @@ func _update_play(delta: float) -> void:
 	if lane_mode:
 		_lane_update(delta)
 		return
+	_temp_frame0 = temp
 	# Hız ve zorluk mesafeyle artar
 	speed = (SPEED_START + (SPEED_MAX - SPEED_START) * pow(_diff(), 0.8)) * ProgressScript.wk("speed")
 	if level_mode:
@@ -4207,9 +4247,72 @@ func _update_play(delta: float) -> void:
 		_burst(fire.position, Color(0.6, 1.0, 0.6, 1.0), 36, 320.0)
 		fire.pulse_ring(Color(0.6, 1.0, 0.6))
 		sfx.play("fever", -4.0, 0.0)
+	if _last_breath_tick(delta):
+		return
 	if temp <= 0.0:
 		crashlog.note("sıcaklık bitti")
 		_die()
+
+
+## Son nefes: ısı bu karede soğuyarak bittiyse (ölümcül çarpışma değil) kısa ağır çekim; bu arada
+## yakıt ya da kıl payı ısıyı geri getirirse tur kurtulur (%12 ısı). Denemede bir kez.
+## true: pencere açık (bu kare sönme yok)
+func _last_breath_tick(delta: float) -> bool:
+	if lb_t > 0.0:
+		if state != State.PLAYING or death_cause != "":
+			_end_last_breath()
+			return false
+		if temp > 0.0:
+			_last_breath_save()
+			return true
+		temp = 0.0
+		# Gerçek süre: ağır çekim ölçeğinden bağımsız (testler ve bot için de sonlu)
+		lb_t -= delta / maxf(Engine.time_scale, 0.01)
+		lb_beat -= delta / maxf(Engine.time_scale, 0.01)
+		if lb_beat <= 0.0:
+			lb_beat = 0.3
+			sfx.play("heart", 0.0, 0.0)
+			fire.pulse_ring(Color(1.0, 0.25, 0.15))
+			_vibrate(25)
+		red_vignette.modulate.a = 0.55 + 0.35 * clampf(lb_beat / 0.3, 0.0, 1.0)
+		if lb_t > 0.0:
+			return true
+		_end_last_breath()
+		crashlog.note("son nefes geçti")
+		return false
+	if not last_breath_on or lb_used or temp > 0.0 or _temp_frame0 <= 0.0 or death_cause != "" or state != State.PLAYING:
+		return false
+	# Ölümcül çarpışmada (son ısıyı bir darbe aldıysa) yok; yağmur emmesi soğuma sayılır
+	if last_hit != "" and last_hit != "rain" and last_hit_t < 0.25:
+		return false
+	lb_used = true
+	lb_t = LAST_BREATH_T
+	lb_beat = 0.0
+	temp = 0.0
+	stats["last_breath"] = int(stats.get("last_breath", 0)) + 1
+	crashlog.note("son nefes")
+	if not autoplay and Engine.time_scale >= 0.99:
+		Engine.time_scale = LAST_BREATH_SCALE
+	return true
+
+
+func _end_last_breath() -> void:
+	lb_t = 0.0
+	if Engine.time_scale == LAST_BREATH_SCALE:
+		Engine.time_scale = 1.0
+
+
+func _last_breath_save() -> void:
+	_end_last_breath()
+	temp = maxf(temp, temp_max * LAST_BREATH_HEAT)
+	stats["last_breath_save"] = int(stats.get("last_breath_save", 0)) + 1
+	crashlog.note("son nefes kurtardı")
+	_popup(fire.position + Vector2(-90, -170), tr("Son nefes!"), Color(1.0, 0.95, 0.6))
+	fire.pulse_ring(Color(1.0, 0.85, 0.4))
+	fire.do_flare()
+	_burst(fire.position, Color(1.0, 0.8, 0.35, 1.0), 16 if low_fx else 30, 300.0)
+	sfx.play("fever", -4.0, 0.0)
+	_vibrate(40)
 
 
 ## Yükseltme hissi: son turdan beri seviye atlayan yükseltmeleri tur başında göster
@@ -4367,7 +4470,7 @@ func _update_embers(delta: float) -> void:
 			fire.pulse_ring(Color(1.0, 0.8, 0.4))
 			sfx.play("star", -4.0, 0.0)
 			_popup(op + Vector2(-70, -90), tr("Patlama! +%d") % ORB_EMBERS, Color(1.0, 0.85, 0.45))
-	var reach := HIT_DIST * 0.85 * progress.reach_mult() * (1.8 if (pw_time["magnet"] > 0.0 or fever_t > 0.0) else (1.35 if power_tier() == 3 else 1.0))
+	var reach := HIT_DIST * 0.85 * progress.reach_mult() * (1.8 if (pw_time["magnet"] > 0.0 or fever_t > 0.0 or lb_t > 0.0) else (1.35 if power_tier() == 3 else 1.0))
 	var got := 0
 	for i in range(embers.dots.size() - 1, -1, -1):
 		var p: Vector2 = embers.dots[i][0]
@@ -4393,6 +4496,8 @@ func _update_embers(delta: float) -> void:
 		if level_mode:
 			level_embers += got
 			level_chain = maxi(level_chain, ember_chain)
+			if blaze_on:
+				level_blaze_kor += got
 		ember_chain_t = 1.1
 		fire.energy_burst()
 		temp = minf(temp_max, temp + EMBER_HEAT * got)
@@ -4890,6 +4995,8 @@ func _kindle(src: Vector2, razor: bool) -> void:
 	bonus += NEAR_MISS_SCORE * (2 if razor else 1) * combo_mult() * int(_blaze_mult())
 	stats["near"] = int(stats.get("near", 0)) + 1
 	stats["skim"] = int(stats.get("skim", 0)) + 1
+	if level_mode:
+		level_skims += 1
 	if razor:
 		stats["razor"] = int(stats.get("razor", 0)) + 1
 	_popup(fire.position + Vector2(-70, -120), tr("Jilet gibi!") if razor else tr("Kıl payı! +ısı"), Color(1.0, 0.9, 0.45) if razor else Color(0.85, 0.95, 1.0))
@@ -6007,7 +6114,7 @@ func _update_fire_pose() -> void:
 
 ## Son anda: ısı neredeyse bitmişken yakıt kurtarırsa kısa övgü, küçük Kor ödülü, seriye sayılır
 func _last_second_check(pre_temp: float) -> void:
-	if last_save_cd > 0.0 or state != State.PLAYING or pre_temp >= temp_max * LAST_SAVE_FRAC or temp <= pre_temp:
+	if last_save_cd > 0.0 or state != State.PLAYING or pre_temp >= temp_max * LAST_SAVE_FRAC or temp <= pre_temp or lb_t > 0.0:
 		return
 	last_save_cd = LAST_SAVE_CD
 	stats["last_save"] = int(stats.get("last_save", 0)) + 1
@@ -6669,6 +6776,9 @@ func _setup_level(g: int) -> void:
 	level_embers = 0
 	level_chain = 0
 	level_goal3 = Levels.goal3(g)
+	level_skims = 0
+	level_blaze_kor = 0
+	level_tier_t = 0.0
 	level_secret_done = false
 	level_final = false
 	rescue_used = false
@@ -6738,6 +6848,10 @@ func _setup_level(g: int) -> void:
 	var intro := tr(str(level_info["intro"]))
 	if LANE_RUN:
 		intro = tr("Yukarı ya da aşağı kaydır: şerit değiştir. Sağa kaydır: atıl, kütükleri yakıp geç.") if g < 3 else ""
+	# Hedefler: ilk denemede, kart kapanınca 2 sn (yeniden denemede ve yarıdan devamda yok)
+	goals_intro_t = GOALS_INTRO_T if (not lvl_retry and not resume and not LANE_RUN) else 0.0
+	if goals_hud != null:
+		goals_hud.hide()
 	if lvl_retry:
 		# Yeniden deneme: kart yok, hedef satırı (obj_label) hemen görünür
 		world_card.hide()
@@ -6800,6 +6914,9 @@ func _resume_checkpoint() -> void:
 	level_time = float(sn.get("t", 0.0))
 	level_pseen = int(sn.get("ps", 0))
 	level_pgood = int(sn.get("pg", 0))
+	level_skims = int(sn.get("skims", 0))
+	level_blaze_kor = int(sn.get("bk", 0))
+	level_tier_t = float(sn.get("tier", 0.0))
 	level_legend = int(sn.get("legend", 0))
 	level_secret_done = bool(sn.get("secret", false))
 	rescue_used = bool(sn.get("rescue", false))
@@ -6814,7 +6931,8 @@ func _check_halfway(done: float) -> void:
 	level_cp_hit = true
 	level_cp_snap = {"m": done, "shards": level_shards, "shard_next": level_shard_next, "embers": level_embers,
 		"chain": level_chain, "hits": level_hits, "legend": level_legend, "secret": level_secret_done, "rescue": rescue_used,
-		"t": level_time, "ps": level_pseen, "pg": level_pgood}
+		"t": level_time, "ps": level_pseen, "pg": level_pgood,
+		"skims": level_skims, "bk": level_blaze_kor, "tier": level_tier_t}
 	crashlog.note("yarı yol %d" % int(done))
 	# Ortadaki yazı doluysa (olay duyurusu, sürpriz) kayıt kaybolmasın: alevin üstünde kısa yazı
 	var now := Time.get_ticks_msec() / 1000.0
@@ -6840,6 +6958,12 @@ func _goal3_text() -> String:
 			return tr("Hiç hasar alma")
 		"perfect":
 			return tr("%d kusursuz geçiş yap") % n
+		"skim":
+			return tr("%d kıl payı yap") % n
+		"blaze":
+			return tr("Alev Koşusunda %d kor tozu topla") % n
+		"tier":
+			return tr("ALEV kademesinde %d sn kal") % n
 	return tr("En fazla 1 hasar al")
 
 
@@ -6854,7 +6978,27 @@ func _goal3_done() -> bool:
 			return level_hits == 0
 		"perfect":
 			return level_pgood >= n
+		"skim", "blaze", "tier":
+			return _goal3_value() >= n
 	return level_hits <= 1
+
+
+## Sayılan üçüncü hedeflerin bu denemedeki değeri (hasar hedeflerinde -1)
+func _goal3_value() -> int:
+	match str(level_goal3.get("kind", "hits")):
+		"collect":
+			return level_embers
+		"flow":
+			return level_chain
+		"perfect":
+			return level_pgood
+		"skim":
+			return level_skims
+		"blaze":
+			return level_blaze_kor
+		"tier":
+			return int(level_tier_t)
+	return -1
 
 
 func _goal3_result() -> String:
@@ -6868,7 +7012,123 @@ func _goal3_result() -> String:
 			return tr("Hiç hasar alma") if level_hits == 0 else tr("Hasar: %d") % level_hits
 		"perfect":
 			return tr("Kusursuz geçiş %d/%d") % [mini(level_pgood, n), n]
+		"skim":
+			return tr("Kıl payı %d/%d") % [mini(level_skims, n), n]
+		"blaze":
+			return tr("Alev Koşusu koru %d/%d") % [mini(level_blaze_kor, n), n]
+		"tier":
+			return tr("ALEV kademesi %d/%d sn") % [mini(int(level_tier_t), n), n]
 	return tr("En fazla 1 hasar al") if level_hits <= 1 else tr("Hasar: %d (en fazla 1)") % level_hits
+
+
+## ---- Bölüm hedefleri: 3 yıldızın kısa satırları ----
+
+## Bölümün 3 hedefi. live=false: bölüm başı (yalnız hedef), true: bu denemedeki ilerleme.
+## Her öğe: {"text", "on" (bu denemede tuttu), "earned" (kayıtta yıldız var), "rem" (kalan oran, 0..1; -1 aday değil), "next"}
+func level_goals(live: bool) -> Array:
+	var earned := int(progress.level_stars[level_g]) if level_g >= 0 and level_g < progress.level_stars.size() else 0
+	var out: Array = []
+	# 1) bitiş (hedef türü varsa onun koşulu)
+	var g1 := tr("Sona ulaş")
+	if level_type != "" and level_type != "perfect":
+		var ot := _obj_goal_text()
+		g1 = ot.substr(0, 1).to_upper() + ot.substr(1)
+	var pct := clampi(int(_lvl_done() / maxf(level_len, 1.0) * 100.0), 0, 100)
+	var done1 := state != State.DEAD or death_cause == "finale"
+	done1 = done1 and pct >= 100
+	out.append({"text": (tr("%s · %%%d") % [g1, pct]) if live else g1, "on": live and done1, "earned": (earned & 1) != 0,
+		"rem": 1.0 - float(pct) / 100.0, "next": tr("Bitişe %%%d kaldı") % maxi(1, 100 - pct)})
+	# 2) güneş parçaları
+	var sh := mini(level_shards, Levels.SHARDS)
+	var left := Levels.SHARDS - sh
+	out.append({"text": (tr("Güneş parçası %d/%d") % [sh, Levels.SHARDS]) if live else (tr("%d güneş parçası bul") % Levels.SHARDS),
+		"on": live and left <= 0, "earned": (earned & 2) != 0, "rem": float(left) / float(Levels.SHARDS),
+		"next": tr("1 parça daha!") if left == 1 else tr("%d parça daha") % left})
+	# 3) bölüme özgü hedef
+	var n := int(level_goal3.get("n", 1))
+	var v := _goal3_value()
+	var kind := str(level_goal3.get("kind", "hits"))
+	var g3 := {"text": _goal3_result() if live else _goal3_text(), "on": live and v >= 0 and v >= n,
+		"earned": (earned & 4) != 0, "rem": -1.0, "next": ""}
+	if v >= 0:
+		var lft := maxi(0, n - v)
+		g3["rem"] = float(lft) / maxf(float(n), 1.0)
+		match kind:
+			"collect":
+				g3["next"] = tr("%d kor tozu daha") % lft
+			"flow":
+				g3["next"] = tr("%d'lik akış zinciri: %d kor daha") % [n, lft]
+			"perfect":
+				g3["next"] = tr("%d kusursuz geçiş daha") % lft
+			"skim":
+				g3["next"] = tr("%d kıl payı daha") % lft
+			"blaze":
+				g3["next"] = tr("Alev Koşusunda %d kor tozu daha") % lft
+			"tier":
+				g3["next"] = tr("ALEV kademesinde %d sn daha") % lft
+	out.append(g3)
+	return out
+
+
+## Sönüş ekranındaki "sıradaki hedef": en az kalan, henüz tutmamış hedef (kayıtta yıldızı olmayan önce)
+func goal_next_line(goals: Array) -> String:
+	for pass_i in 2:
+		var best := -1
+		var best_rem := 2.0
+		for i in goals.size():
+			var gd: Dictionary = goals[i]
+			var rem := float(gd["rem"])
+			if bool(gd["on"]) or rem <= 0.0 or str(gd["next"]) == "":
+				continue
+			if pass_i == 0 and bool(gd["earned"]):
+				continue
+			if rem < best_rem:
+				best_rem = rem
+				best = i
+		if best >= 0:
+			return str(goals[best]["next"])
+	return ""
+
+
+## Satır listesine çevir (GoalRows): bölüm başında yıldızlar kayıttan, canlıda bu denemeden
+func _goal_rows(goals: Array, live: bool, next: String) -> Array:
+	var rows: Array = []
+	for gd: Dictionary in goals:
+		rows.append({"text": str(gd["text"]), "on": bool(gd["on"]) if live else bool(gd["earned"])})
+	if next != "":
+		rows.append({"text": next, "hi": true})
+	return rows
+
+
+## Sönüş ekranı: hedefler ve sıradaki hedef (yalnız macerada, bölüm bitmediyse)
+func _fill_death_goals() -> void:
+	if res_goals == null:
+		return
+	var on := level_mode and not LANE_RUN and death_cause != "finale" and death_cause != "quit" and level_g >= 0
+	res_goals.visible = on
+	if not on:
+		return
+	var gl := level_goals(true)
+	res_goals.call("set_rows", _goal_rows(gl, true, goal_next_line(gl)))
+
+
+## Bölüm başı hedef satırları (2 sn) ve ALEV kademesi süresi
+func _update_goals_hud(delta: float) -> void:
+	if level_mode and state == State.PLAYING and not paused and power_tier() == 3:
+		level_tier_t += delta
+	if goals_hud == null:
+		return
+	if goals_intro_t <= 0.0 or not level_mode or state != State.PLAYING or world_card.visible:
+		if goals_intro_t <= 0.0 or not level_mode or state == State.DEAD:
+			goals_hud.hide()
+		return
+	if not goals_hud.visible:
+		goals_hud.call("set_rows", _goal_rows(level_goals(false), false, ""))
+		goals_hud.show()
+	goals_intro_t -= delta
+	goals_hud.modulate.a = clampf(goals_intro_t / 0.4, 0.0, 1.0) * clampf((GOALS_INTRO_T - goals_intro_t) / 0.25, 0.0, 1.0)
+	if goals_intro_t <= 0.0:
+		goals_hud.hide()
 
 
 ## ---- 1.92: bölüm hedef türleri (Levels.TYPES) ----
@@ -7289,6 +7549,7 @@ func _complete_level() -> void:
 	ui.obj_line = str(od[0])
 	ui.obj_ok = bool(od[1])
 	ui.stat_line = level_stat_line(int(stats.get("perfect_segs", 0)), best_combo)
+	ui.goal_items = level_end_goal_items(mask)
 	ui.setup(Levels.title(level_g), int(progress.level_stars[level_g]), mask, (tr("+%d Kor") % kor_total) if kor_total > 0 else "", gift_line, "", level_adv_t)
 	ui.star_pop.connect(func(i: int) -> void:
 		sfx.play("star", -4.0 + i * 1.5, 0.0)
@@ -7316,6 +7577,14 @@ func _complete_level() -> void:
 
 
 ## Bölüm sonu şeridi için tek kısa satır: mükemmel geçiş ve en uzun seri (yalnız 0'dan büyükse)
+## Bölüm sonu şeridi: hangi yıldız hangi hedeften geldi (kısa yazı + bu turda tuttu mu)
+func level_end_goal_items(mask: int) -> Array:
+	var sh := mini(level_shards, Levels.SHARDS)
+	return [{"text": tr("Bitiş"), "on": (mask & 1) != 0},
+		{"text": tr("%d/%d parça") % [sh, Levels.SHARDS], "on": (mask & 2) != 0},
+		{"text": _goal3_result(), "on": (mask & 4) != 0}]
+
+
 func level_stat_line(perfect_segs: int, combo_best: int) -> String:
 	var parts := PackedStringArray()
 	if perfect_segs > 0:
