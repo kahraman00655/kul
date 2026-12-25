@@ -4,6 +4,8 @@ extends SceneTree
 ##    4 sn içinde kendi hizasında bir kuru odun alır
 ##  - ilk çeyrekte ısı %45'in altındayken ekranda odun yoksa 2,5 sn içinde ulaşılabilir odun gelir;
 ##    ısı yüksekken, bölümün ilk çeyreğinden sonra ve ekran kalabalıkken gelmez
+##  - 2.03 (W5-W7): bölümün her yerinde ısı %40'ın altındayken önde odun yoksa ~1,4 sn içinde odun gelir;
+##    %40'ın üstünde (ilk çeyrek dışında) gelmez
 ##  - düşük kare hızı (20 fps) ve 0,25 sn'lik kare sıçraması: alev kayanın içinden geçmez, zeminin
 ##    altına düşmez, fıskiye ve sarkıt alevin içinden "atlamaz" (çarpışma kaçmaz)
 ## Çalıştırma: godot --headless --fixed-fps 20 -s res://tests/denge_test.gd  → "DENGE PASS" / "DENGE FAIL"
@@ -322,9 +324,9 @@ func _process(delta: float) -> bool:
 				play_t = 0.0
 				phase = 5
 		5:
-			# Bölümün ilk çeyreğinden sonra güvence yok
+			# Bölümün ilk çeyreğinden sonra güvence yok (2.03: W5-W7'de ısı %40'ın üstündeyken)
 			_hold()
-			m.temp = m.temp_max * 0.3
+			m.temp = m.temp_max * (m.LATE_WOOD_HEAT + 0.03)
 			play_t += minf(delta, m.MAX_FRAME_DT)   # oyun saati (ana döngü kareyi MAX_FRAME_DT ile sınırlar)
 			if _guard_wood_ahead():
 				_fail("ilk çeyrekten sonra güvence odunu geldi")
@@ -339,7 +341,7 @@ func _process(delta: float) -> bool:
 				phase = 6
 		6:
 			_hold()
-			m.temp = m.temp_max * 0.3
+			m.temp = m.temp_max * (m.LATE_WOOD_HEAT + 0.03)   # yalnız ilk çeyrek güvencesi (W5-W7 güvencesi ayrı sınanır)
 			for w in m.woods:
 				if w.position.x < 200.0:
 					w.position.x = 60.0 + float(m.woods.find(w)) * 50.0   # yerinde kalsın
@@ -348,6 +350,23 @@ func _process(delta: float) -> bool:
 				_fail("ekran kalabalıkken güvence odunu geldi (_screen_busy=%d)" % m._screen_busy(true))
 				play_t = 99.0
 			if play_t > 3.0:
+				_clear_woods()
+				m.meters = m.start_m + m.level_len * 0.5
+				m.early_dry_t = 0.0
+				seen_at = -1.0
+				play_t = 0.0
+				phase = 8
+		8:
+			# 2.03: W5-W7'de bölümün ortasında da ısı düşükken odun kısa sürede gelir
+			_hold()
+			m.temp = m.temp_max * 0.3
+			play_t += minf(delta, m.MAX_FRAME_DT)
+			if seen_at < 0.0 and _guard_wood_ahead():
+				seen_at = play_t
+			if seen_at >= 0.0 or play_t > 4.0:
+				print("DENGE W5-W7 düşük ısı odunu %.2f sn" % seen_at)
+				if seen_at < 0.0 or seen_at > m.LATE_WOOD_WAIT + 0.6:
+					_fail("W5-W7'de ısı düşükken odun gelmedi")
 				_clear_woods()
 				phase = 7
 		7:

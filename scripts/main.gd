@@ -182,6 +182,15 @@ const OPEN_WOOD_UNTIL := 3.0       # açılış odunu en geç bu saniyede ekrana
 const EARLY_WOOD_PART := 0.25      # bölümün ilk çeyreğinde...
 const EARLY_WOOD_HEAT := 0.45      # ...ısı bu oranın altındaysa...
 const EARLY_WOOD_WAIT := 2.5       # ...ulaşılabilir odun en geç bu kadar saniyede görünür
+# 2.03: Karlı Dağ, Harabe, Güneş Ocağı (W5-W7) botlarda en çok soğuktan sönülüyordu (engel yoğun
+# arkasında odunsuz kalış). Bu dünyalarda odun biraz sık gelir ve ısı düşükken önde odun yoksa kısa sürede biri gelir.
+const LATE_WOOD_WORLD := 4         # bu dünyadan (0'dan sayılır: 4 = Karlı Dağ) itibaren
+const LATE_WOOD_MULT := 0.88       # odun aralığı çarpanı
+const LATE_WOOD_HEAT := 0.4        # ısı bu oranın altındaysa...
+const LATE_WOOD_WAIT := 1.4        # ...ve bu kadar saniyedir önde odun yoksa bir odun gelir (ekran sakinse)
+const LATE_WOOD_FORCE := 3.0       # ekran kalabalık olsa da en geç bu sürede
+const LATE_WOOD_DY := 240.0        # önde sayılan odun alevin hizasına en çok bu kadar uzak
+const LATE_BOSS_HEAT := 0.3        # Bekçi sınavında ısı bunun altındaysa odun alevin hizasına yakın gelir
 const RAIN_DRAIN := 7.5           # yağmurda saniyede ek kayıp
 const COLD_HIT := 20.0            # soğuk akıma çarpınca ani kayıp
 const ICICLE_HIT := 16.0
@@ -539,6 +548,18 @@ const MAGMA_HIT := 12.0
 const TUMBLE_HEAT := 14.0    # ot yumağı yakıttır
 const VINE_BURN_HEAT := 4.0  # atılımla yakarak geçince
 const NEW_OBS := ["vines", "tumble", "mirror", "gas", "crystal", "saw", "magma"]
+## 2.03: serbest uçuşta dünya başına gelebilen engeller (backdrop teması -> bölüm türleri)
+const FREE_OBS := {
+	"Orman": ["vines"],
+	"Bozkır": ["mill", "tumble"],
+	"Çöl": ["mirror"],
+	"Bataklık": ["geyser", "fog", "gas"],
+	"Karlı Dağ": ["pendulum", "avalanche", "crystal"],
+	"Harabe": ["doors", "bat", "saw"],
+	"Güneş Ocağı": ["magma", "mill"],
+}
+const FREE_OBS_M := 300.0       # serbest uçuşta dünya engelleri bu mesafeden önce gelmez
+const FREE_OBS_CHANCE := 0.45   # bölüm başına dünya engeli seçilme şansı
 var heart_row: Control = null
 var hearts_label: Label = null
 var hearts_ad_btn: Button = null
@@ -1136,6 +1157,8 @@ func _on_resize() -> void:
 	if title_logo != null:
 		title_logo.position = Vector2(0, view.y * 0.2 - 90.0)
 		title_logo.size = Vector2(view.x, 230)
+		# 2.03: menüde ay başlık harflerinin arkasına düşmesin: başlığın sağ üstünde durur
+		backdrop.menu_moon_at = Vector2(view.x * 0.86, title_logo.position.y - 46.0)
 	banner_label.position.y = view.y * 0.3
 	picker.position = Vector2(0, view.y - 470.0)
 	if menu:
@@ -1561,7 +1584,11 @@ func _update_boss(delta: float) -> void:
 		if boss_wood_t <= 0.0:
 			# Adil olsun: sınav boyunca düzenli yakıt gelir
 			boss_wood_t = 1.4
-			_add_wood(view.x + 60.0, randf_range(240.0, ground_y - 120.0), WoodScript.Fuel.DRY)
+			var by := randf_range(240.0, ground_y - 120.0)
+			# 2.03: W5-W7 sınavında ısı düşükken odun alevin hizasına yakın gelir (soğuktan sönme azalsın)
+			if level_mode and level_w >= LATE_WOOD_WORLD and temp < temp_max * LATE_BOSS_HEAT:
+				by = clampf(fire.position.y + randf_range(-160.0, 160.0), 240.0, ground_y - 120.0)
+			_add_wood(view.x + 60.0, by, WoodScript.Fuel.DRY)
 		if boss_t <= 0.0:
 			bonus += 100
 			progress.kor += BOSS_KOR
@@ -3914,6 +3941,7 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	_auto_gfx_tick()
+	backdrop.menu_moon = title_logo != null and title_logo.visible and title_logo.modulate.a > 0.5
 	delta = minf(delta, MAX_FRAME_DT)
 	if state != State.PLAYING and thrill_label != null and thrill_label.text != "":
 		thrill_label.text = ""
@@ -4790,8 +4818,12 @@ func _screen_busy(for_wood := false) -> int:
 			if for_wood and (h.kind == HazardScript.Kind.MOTH or h.kind == HazardScript.Kind.ICICLE):
 				continue
 			n += 1
+	var late := for_wood and level_mode and level_w >= LATE_WOOD_WORLD
 	for ob in obstacles:
 		if ob.position.x < view.x + 40.0 and not ob.passed:
+			# 2.03: W5-W7'de küçük gaz kabarcıkları / cüruf topları odunu aç bırakmasın (güve gibi)
+			if late and (ob.kind == ObstacleScript.Kind.GAS or ob.kind == ObstacleScript.Kind.MAGMA):
+				continue
 			n += 1
 	if for_wood:
 		return n + powerups.size()
@@ -4829,6 +4861,8 @@ func _spawn(delta: float) -> void:
 	spawn_timer *= lerpf(0.88, 1.0, clampf((meters - 200.0) / 100.0, 0.0, 1.0))
 	if level_mode and level_twist == "tailwind":
 		spawn_timer *= 0.88
+	if level_mode and level_w >= LATE_WOOD_WORLD:
+		spawn_timer *= LATE_WOOD_MULT
 	# Sınırlı ısı: odun yok; yolda yalnızca kömür ya da kısa kor tozu dizisi
 	if level_mode and level_type == "coldrun":
 		spawn_timer *= COLDRUN_SPAWN
@@ -4871,19 +4905,23 @@ func _early_wood(delta: float) -> void:
 			open_wood_done = _guard_wood(WoodScript.Fuel.DRY)
 		return
 	var part := (meters - start_m) / maxf(level_len, 1.0)
-	if part >= EARLY_WOOD_PART or temp >= temp_max * EARLY_WOOD_HEAT or _wood_ahead(false):
+	var early := part < EARLY_WOOD_PART and temp < temp_max * EARLY_WOOD_HEAT
+	var late := level_w >= LATE_WOOD_WORLD and temp < temp_max * LATE_WOOD_HEAT
+	# W5-W7: önde odun olsa da alevin hizasından çok uzaksa (engel arasında) sayılmaz
+	if not (early or late) or _wood_ahead(false, 420.0 if early else LATE_WOOD_DY):
 		early_dry_t = 0.0
 		return
 	early_dry_t += delta
 	# Normal odun çıkışına biraz süre tanı; 2,5 sn dolmadan ekrana bir odun girsin
-	if early_dry_t >= EARLY_WOOD_WAIT - 1.0 and calm:
+	var wait := EARLY_WOOD_WAIT - 1.0 if early else LATE_WOOD_WAIT
+	if early_dry_t >= wait and (calm or (late and early_dry_t >= LATE_WOOD_FORCE)):
 		if _guard_wood(WoodScript.Fuel.NORMAL):
 			early_dry_t = 0.0
 			spawn_timer = maxf(spawn_timer, 0.8)
 
 
 ## Önde (alevin sağında, ekranda ya da girmek üzere) alınabilir bir odun var mı?
-func _wood_ahead(dry_only: bool) -> bool:
+func _wood_ahead(dry_only: bool, max_dy := 420.0) -> bool:
 	for w in woods:
 		if w.position.x < fire.position.x + 30.0 or w.position.x > view.x + 90.0:
 			continue
@@ -4891,7 +4929,7 @@ func _wood_ahead(dry_only: bool) -> bool:
 			continue
 		if dry_only and w.heat() < WoodScript.INFO[WoodScript.Fuel.DRY]["heat"]:
 			continue
-		if absf(w.position.y - fire.position.y) < 420.0:
+		if absf(w.position.y - fire.position.y) < max_dy:
 			return true
 	return false
 
@@ -4922,6 +4960,11 @@ func _wood_spot_ok(p: Vector2) -> bool:
 		# Güneş aynası yalnız kendi şeridini kapatır: şeridin dışına odun gelebilir (yoksa yakıt kesilir)
 		if ob.kind == ObstacleScript.Kind.MIRROR:
 			if absf(p.y - ob.gap_y) < ObstacleScript.MIRROR_H * 0.5 + 70.0:
+				return false
+			continue
+		# 2.03: W5-W7'de gaz kabarcığı yalnız çevresini kapatır (dizi halinde gelince yakıt kesilmesin)
+		if ob.kind == ObstacleScript.Kind.GAS and level_mode and level_w >= LATE_WOOD_WORLD:
+			if ob.position.distance_to(p) < ObstacleScript.GAS_BLAST + 50.0:
 				return false
 			continue
 		if ob.right_edge() > p.x - 140.0 and ob.left_edge() < p.x + 140.0:
@@ -6511,6 +6554,14 @@ func _begin_segment() -> void:
 	# Henüz görmediği bölümü öne al: ilk turlarda çeşit hemen hissedilsin
 	if seg_last == "" and not first_run:
 		seg_kind = "gates" if randf() < 0.5 else "rings"
+	# 2.03: serbest uçuşta da dünyanın kendi engelleri (yalnız o dünyada, ilk 300 m'den sonra)
+	if not level_mode and seg_last != "" and not first_run and meters - start_m >= FREE_OBS_M and randf() < FREE_OBS_CHANCE:
+		var own: Array = []
+		for k in FREE_OBS.get(backdrop.current_name(), []):
+			if k != seg_last:
+				own.append(k)
+		if not own.is_empty():
+			seg_kind = str(own[randi() % own.size()])
 	# Macerada bölüm akışı sabittir
 	if level_mode:
 		var lst: Array = level_info["segs"]
@@ -6866,8 +6917,16 @@ func _update_segment(delta: float) -> void:
 					_spawn_beacons()
 					seg_spawn = 3.0
 				_:
-					seg_spawn = _spawn_new_segment()
+					# 2.03: serbest uçuşta dünya engeli ekran kalabalıkken beklesin (tek olay kuralı)
+					if not level_mode and _is_obs_kind(seg_kind) and _screen_busy() >= 3:
+						seg_spawn = 0.4
+					else:
+						seg_spawn = _spawn_new_segment()
 	_check_segment_hits()
+
+
+func _is_obs_kind(k: String) -> bool:
+	return k in ["geyser", "pendulum", "mill", "fog", "avalanche", "doors", "bat"] or NEW_OBS.has(k)
 
 
 func _check_segment_hits() -> void:

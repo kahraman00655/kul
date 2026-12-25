@@ -6,6 +6,22 @@ extends RefCounted
 
 const FxTex := preload("res://scripts/fx_tex.gd")
 
+## 2.03: ana menüde ay başlığın ("ASHBOUND") arkasına düşmesin: menüde başlığın üstüne, biraz küçülerek kayar.
+## moon_k 0 = oyun konumu, 1 = menü konumu (backdrop yumuşakça değiştirir); moon_menu main'den gelir.
+static var moon_k := 0.0
+static var moon_menu := Vector2.ZERO
+
+
+static func moon_pos(view: Vector2, gy: float) -> Vector2:
+	var p := Vector2(view.x * 0.76, gy * 0.15)
+	if moon_k <= 0.0 or moon_menu == Vector2.ZERO:
+		return p
+	return p.lerp(moon_menu, smoothstep(0.0, 1.0, moon_k))
+
+
+static func moon_scale() -> float:
+	return lerpf(1.0, 0.75, smoothstep(0.0, 1.0, moon_k))
+
 
 ## Gökyüzü olayları: ay ışını, batan güneş, kayan yıldız, kuzey ışıkları, şimşek, yanardağ
 static func draw_sky(ci: CanvasItem, theme: String, view: Vector2, gy: float, t: float, scroll: float, a: float) -> void:
@@ -104,7 +120,7 @@ static func draw_transition(ci: CanvasItem, view: Vector2, gy: float, k: float, 
 # ------------------------------------------------------------ parçalar
 
 static func _moon_rays(ci: CanvasItem, view: Vector2, gy: float, t: float, a: float) -> void:
-	var mp := Vector2(view.x * 0.76, gy * 0.15)
+	var mp := moon_pos(view, gy)
 	for i in 5:
 		var ang := 1.8 + i * 0.15 + sin(t * 0.15 + i) * 0.03
 		var dir := Vector2(cos(ang), sin(ang))

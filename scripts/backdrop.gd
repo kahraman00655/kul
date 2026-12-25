@@ -105,6 +105,8 @@ var light_pos := Vector2.ZERO
 var light_heat := 1.0
 
 var theme_index := 0
+var menu_moon := false   # 2.03: ana menü açık: ay başlığın üstüne kayar (SkyFx.moon_pos)
+var menu_moon_at := Vector2.ZERO   # menüdeki ay konumu (main başlığa göre verir)
 var _prev_index := 0
 var _blend := 1.0
 var _scroll := 0.0
@@ -231,6 +233,9 @@ func update_meters(m: float) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	SkyFx.moon_menu = menu_moon_at
+	# açılışta kaymadan yerinde başlar, sonra yumuşak geçiş
+	SkyFx.moon_k = (1.0 if menu_moon else 0.0) if _t < 0.5 else move_toward(SkyFx.moon_k, 1.0 if menu_moon else 0.0, delta * 1.25)
 	_blend = minf(1.0, _blend + delta / 2.5)
 	_q_check -= delta
 	if _q_check <= 0.0:
@@ -607,7 +612,7 @@ func _draw() -> void:
 	# Ay (Çöl'de ufukta büyük ay, Bozkır'da batan güneş: onları sky_fx çizer)
 	var ma := 1.0 - _theme_w("Çöl") - _theme_w("Bozkır")
 	if ma > 0.01:
-		_draw_moon(Vector2(w * 0.76, ground_y * 0.15), 40.0, _col("moon"), top, ma)
+		_draw_moon(SkyFx.moon_pos(Vector2(w, ground_y), ground_y), 40.0 * SkyFx.moon_scale(), _col("moon"), top, ma)
 
 	# Dünyaya özel gök olayları (geçişte eskisi söner, yenisi belirir)
 	if _blend < 1.0:
