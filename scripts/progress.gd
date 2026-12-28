@@ -1175,9 +1175,8 @@ func unlock_page(i: int) -> bool:
 ## - "Reklam izle, devam et" isteğe bağlı; 5. ölümden itibaren her turda bir kez sunulur.
 const AD_FREE_DEATHS := 4   # ilk 4 ölümde hiç reklam yok (Ahmet)
 const INTER_MIN_SEC := 30   # iki reklam arası en az 30 sn
-## Ara reklam (zorunlu) kapalı: Ahmet'in kararı, sadece isteğe bağlı ödüllü reklam var.
-## Altyapı duruyor; açmak için true yapılır.
-const INTERSTITIALS_ENABLED := false
+## Ara reklam açık (Ahmet 12-28): ilk 4 ölümden sonra 2-3 turda bir, en az 30 sn arayla.
+const INTERSTITIALS_ENABLED := true
 var inter_gap := 2          # sonraki ara reklama kaç ölüm var: 2 ya da 3, sırayla değişir
 
 

@@ -28,13 +28,21 @@ func _process(delta: float) -> bool:
 		0:
 			if t < 0.5:
 				return false
-			# Ara reklam: hiçbir durumda gösterilmez
+			# Ara reklam: ilk 4 turda yok, sonra aralık dolunca var, 30 sn kuralı
 			var p = m.progress
-			p.life["runs"] = 50
+			p.paid = false
+			p.life["runs"] = 3
 			p.runs_since_ad = 10
 			p.last_ad_unix = 0
-			p.paid = false
-			_check(not p.should_show_interstitial(120.0), "ara reklam hâlâ açık")
+			_check(not p.should_show_interstitial(120.0), "ilk turlarda ara reklam çıktı")
+			p.life["runs"] = 50
+			_check(p.should_show_interstitial(120.0), "ara reklam açılmadı")
+			p.runs_since_ad = 1
+			_check(not p.should_show_interstitial(120.0), "ara reklam aralığı çalışmıyor")
+			p.runs_since_ad = 10
+			p.last_ad_unix = int(Time.get_unix_time_from_system())
+			_check(not p.should_show_interstitial(120.0), "30 sn kuralı çalışmıyor")
+			p.last_ad_unix = 0
 			# Ses düzeyleri: ayrı otobüsler
 			m.SfxScript.apply_volumes(0.5, 0.0)
 			var mi := AudioServer.get_bus_index("Music")

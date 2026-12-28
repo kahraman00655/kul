@@ -3261,6 +3261,8 @@ func _maybe_ask_notify() -> void:
 func _maybe_interstitial(next: String) -> bool:
 	if services.is_busy() or not progress.should_show_interstitial(run_seconds):
 		return false
+	if not services.ad_ready("inter"):
+		return false   # reklam yüklenmediyse sayaç sıfırlanmaz, bir sonraki turda tekrar denenir
 	progress.ad_shown()
 	_after_inter = next
 	services.show_interstitial()
