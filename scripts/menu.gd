@@ -52,6 +52,8 @@ var _shop_btn: Button
 var _dchest_btn: Button          # 2.01 Günlük sandık (sağ üst, dil düğmesinin karşısı)
 var dchest_msg := ""             # sandık panelinde son açılışın yazısı (main reklamdan sonra yazar)
 var _buttons_on := false
+var _play_style: StyleBoxFlat
+var _top_inset := 0.0
 var _buttons_simple := false
 var _view := Vector2(720, 1280)
 ## "Daha fazla" panelinin içindeki sistemler: biri yeniyse Daha fazla düğmesinde rozet
@@ -64,6 +66,7 @@ var _picker: PickerScript = null  # Koleksiyon panelindeki alev seçici
 var _overlay: ColorRect
 var _box: VBoxContainer
 var _scroll: ScrollContainer
+var _head: VBoxContainer  # 2.05: kaydırılmayan panel başlığı (Bölümler: başlık + yıldız + açıklama)
 var _press_scroll := 0
 var _open := ""
 
@@ -97,31 +100,40 @@ func _ready() -> void:
 		dot.name = "Dot"
 		dot.visible = false
 		b.add_child(dot)
-	for b in _buttons.get_children():
-		(b as Button).add_theme_font_size_override("font_size", 24)
-		_badge(b as Button, false)
+	var kinds := ["map", "up", "gem", "list", "bag", "dots"]
+	for i in _buttons.get_child_count():
+		var b := _buttons.get_child(i) as Button
+		b.add_theme_font_size_override("font_size", 24)
+		_with_icon(b, kinds[i], 200.0, 24)
+		_badge(b, false)
 	_play_btn = _btn(tr("OYNA"), func() -> void: play_pressed.emit(), Vector2(640, 112))
-	_play_btn.add_theme_font_size_override("font_size", 48)
-	_play_btn.add_theme_color_override("font_color", Color(1.0, 0.96, 0.88))
-	_play_btn.add_theme_color_override("font_hover_color", Color(1.0, 0.96, 0.88))
-	var ps := _box_style(Color(1.0, 0.45, 0.12, 0.6), 56)
-	ps.border_color = Color(1.0, 0.78, 0.48, 0.95)
-	ps.set_border_width_all(3)
-	var pp := ps.duplicate() as StyleBoxFlat
-	pp.bg_color = Color(1.0, 0.52, 0.16, 0.85)
-	_play_btn.add_theme_stylebox_override("normal", ps)
-	_play_btn.add_theme_stylebox_override("hover", ps)
+	_play_btn.add_theme_font_size_override("font_size", 50)
+	_play_btn.add_theme_color_override("font_color", Color(1.0, 0.98, 0.92))
+	_play_btn.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.92))
+	_play_btn.add_theme_color_override("font_outline_color", Color(0.45, 0.12, 0.02, 0.7))
+	_play_btn.add_theme_constant_override("outline_size", 8)
+	# Kahraman düğme: parlak turuncu geçiş, sıcak kenar ışığı, yumuşak hale (nabız _process'te)
+	_play_style = ember_style(Color(0.88, 0.34, 0.08), Color(1.0, 0.84, 0.5), 46, Color(1.0, 0.42, 0.08, 0.42), 18, 0.0)
+	_play_style.border_width_left = 3
+	_play_style.border_width_right = 3
+	_play_style.border_width_bottom = 3
+	var ph := ember_style(Color(0.95, 0.4, 0.1), Color(1.0, 0.9, 0.6), 46, Color(1.0, 0.45, 0.1, 0.5), 20, 0.0)
+	var pp := ember_style(Color(0.78, 0.28, 0.06), Color(1.0, 0.78, 0.45), 24, Color(1.0, 0.42, 0.08, 0.3), 10, 0.0)
+	_play_btn.add_theme_stylebox_override("normal", _play_style)
+	_play_btn.add_theme_stylebox_override("hover", ph)
 	_play_btn.add_theme_stylebox_override("pressed", pp)
 	add_child(_play_btn)
 	# Ana ekranda her zaman görünen dil düğmesi: dokununca Türkçe <-> English
 	_lang_btn = _btn("Dil: Türkçe", _toggle_lang, Vector2(210, 64))
 	_lang_btn.add_theme_font_size_override("font_size", 24)
+	_with_icon(_lang_btn, "globe", 210.0, 24)
 	add_child(_lang_btn)
 	# Günlük sandık: yalnız açılabilir ya da 2 kat teklifi varken görünür (gün bitince ekranda yer kaplamaz)
 	_dchest_btn = _btn(tr("Günlük sandık"), func() -> void: open_dchest(), Vector2(210, 64))
 	_dchest_btn.add_theme_font_size_override("font_size", 24)
 	_dchest_btn.add_theme_color_override("font_color", Color(1.0, 0.82, 0.42))
 	_dchest_btn.visible = false
+	_with_icon(_dchest_btn, "chest", 210.0, 24)
 	add_child(_dchest_btn)
 	var cdot := Dot.new()
 	cdot.name = "Dot"
@@ -149,6 +161,10 @@ func _ready() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.scroll_deadzone = 14
 	_scroll = scroll
+	_head = VBoxContainer.new()
+	_head.add_theme_constant_override("separation", 6)
+	_head.visible = false
+	outer.add_child(_head)
 	outer.add_child(scroll)
 	_box = VBoxContainer.new()
 	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -170,8 +186,16 @@ func layout(view: Vector2, top_inset: float) -> void:
 	_play_btn.pivot_offset = _play_btn.size * 0.5
 	_lang_btn.size = Vector2(210, 64)
 	_lang_btn.position = Vector2(24.0, 88.0 + top_inset)
-	_dchest_btn.size = Vector2(210, 64)
-	_dchest_btn.position = Vector2(view.x - 24.0 - 210.0, 88.0 + top_inset)
+	_top_inset = top_inset
+	_place_dchest()
+
+
+## Uzun çevirilerde (ör. Rusça) sandık hapı sola doğru genişler, ekrandan taşmaz
+func _place_dchest() -> void:
+	var dw := clampf(_dchest_btn.get_combined_minimum_size().x, 210.0, _view.x * 0.5 - 60.0)
+	_dchest_btn.size = Vector2(dw, 64)
+	_dchest_btn.position = Vector2(_view.x - 24.0 - dw, 88.0 + _top_inset)
+	(_dchest_btn.get_node("Dot") as Control).position = Vector2(dw - 24.0, -6)
 
 
 ## simple: ilk turlarda sadece OYNA görünür
@@ -180,6 +204,7 @@ func show_buttons(on: bool, simple := false) -> void:
 	_play_btn.visible = on
 	_lang_btn.visible = on and not simple
 	_lang_btn.text = LangScript.NAMES[LangScript.resolve(progress.lang)]
+	_fit_text(_lang_btn)
 	_buttons_on = on
 	_buttons_simple = simple
 	update_dots()
@@ -195,6 +220,7 @@ func _layout_buttons() -> void:
 		_shop_btn.visible = progress.feature_open("shop")
 		_col_btn.visible = progress.feature_open("spirits") or progress.feature_open("collection")
 		_col_btn.text = tr("Koleksiyon") if progress.feature_open("collection") else tr("Ateş ruhları")
+		_fit_text(_col_btn)
 	var vis: Array = []
 	for b in _buttons.get_children():
 		if (b as Control).visible:
@@ -213,43 +239,72 @@ func _layout_buttons() -> void:
 	_buttons.size = Vector2(640, maxf(1.0, rows * bh + maxf(0.0, rows - 1) * gap.y))
 
 
-## Alınacak bir şey varsa düğmenin köşesinde kırmızı nokta; yeni açılan sistemde "YENİ!" rozeti
+## Alınacak bir şey varsa düğmenin köşesinde kırmızı nokta; yeni açılan sistemde "YENİ!" rozeti.
+## 2.05: ekran rozet dolmasın: aynı anda en çok MAX_BADGES rozet (önce Günlük sandık, sonra en son açılan sistem)
+const MAX_BADGES := 2
+
+
+## Düğmenin yeni sistemleri içinden en geç açılanın eşiği (yeni değilse -1)
+func _newest(ids: Array) -> int:
+	var best := -1
+	for id: String in ids:
+		if progress.feature_new(id):
+			best = maxi(best, int(ProgressScript.UNLOCK_AT.get(id, 0)))
+	return best
+
+
 func update_dots() -> void:
 	if progress == null or _upg_btn == null:
 		return
 	_layout_buttons()
-	var upg_new: bool = progress.feature_new("upgrades")
-	var more_new := false
-	for id: String in MORE_FEATS:
-		more_new = more_new or progress.feature_new(id)
-	_badge(_upg_btn, upg_new)
-	_badge(_task_btn, progress.feature_new("tasks"))
-	_badge(_shop_btn, progress.feature_new("shop"))
-	_badge(_col_btn, progress.feature_new("spirits") or progress.feature_new("collection"))
-	_badge(_more_btn, more_new)
-	(_upg_btn.get_node("Dot") as Control).visible = not upg_new and progress.feature_open("upgrades") and progress.any_upgrade_affordable()
+	# Aday düğmeler eşit eşikte bu sırayla: Koleksiyon, Daha fazla, Mağaza, Görevler, Geliştir
+	var cands := [[_col_btn, _newest(["spirits", "collection"])], [_more_btn, _newest(MORE_FEATS)],
+		[_shop_btn, _newest(["shop"])], [_task_btn, _newest(["tasks"])], [_upg_btn, _newest(["upgrades"])]]
+	var slots := MAX_BADGES - (1 if _update_dchest_btn() else 0)
+	var on := {}
+	while slots > 0:
+		var pick := -1
+		for i in cands.size():
+			if int(cands[i][1]) >= 0 and not on.has(i) and (pick < 0 or int(cands[i][1]) > int(cands[pick][1])):
+				pick = i
+		if pick < 0:
+			break
+		on[pick] = true
+		slots -= 1
+	for i in cands.size():
+		_badge(cands[i][0], on.has(i))
+	(_upg_btn.get_node("Dot") as Control).visible = not _badge_shown(_upg_btn) and progress.feature_open("upgrades") and progress.any_upgrade_affordable()
 	var more_dot: bool = (progress.feature_open("pass") and progress.pass_claimable()) \
 		or (progress.feature_open("streak") and progress.streak_pending() > 0) \
 		or (progress.feature_open("village") and village.has_something())
-	(_more_btn.get_node("Dot") as Control).visible = not more_new and more_dot
-	_update_dchest_btn()
+	(_more_btn.get_node("Dot") as Control).visible = not _badge_shown(_more_btn) and more_dot
+
+
+func _badge_shown(b: Button) -> bool:
+	var nb := b.get_node_or_null("New") as Control
+	return nb != null and nb.visible
 
 
 func _dchest_ad_ok() -> bool:
 	return services != null and services.ads_on() and services.ad_ready("dchest")
 
 
-func _update_dchest_btn() -> void:
+## true: sandık düğmesinde "YENİ!" rozeti yanıyor (update_dots rozet sayısına katar)
+func _update_dchest_btn() -> bool:
 	if _dchest_btn == null:
-		return
+		return false
 	var claim := progress.dchest_claimable()
 	var show := _buttons_on and not _buttons_simple and progress.feature_open("dchest") \
 		and (claim or (progress.dchest_can_double() and _dchest_ad_ok()))
 	_dchest_btn.visible = show
-	_dchest_btn.text = tr("Günlük sandık")
+	if _dchest_btn.text != tr("Günlük sandık"):
+		_dchest_btn.text = tr("Günlük sandık")
+		_fit_text(_dchest_btn)
+		_place_dchest()
 	var is_new := progress.feature_new("dchest")
 	_badge(_dchest_btn, show and is_new)
 	(_dchest_btn.get_node("Dot") as Control).visible = show and claim and not is_new
+	return show and is_new
 
 
 ## Düğmenin sağ üst köşesindeki "YENİ!" rozeti (yoksa oluşturur)
@@ -276,40 +331,51 @@ func _seen(ids: Array) -> void:
 
 class NewBadge extends Control:
 	const F := preload("res://fonts/Outfit_800ExtraBold.ttf")
+	const FS := 20
 	var txt := ""
 	var inset := false  # true: düğmenin içinde, sağda ortalı (kaydırılan listelerde kırpılmasın)
+	var _sb: StyleBoxFlat
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		txt = tr("YENİ!")
-		var w := F.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 18.0
+		var w := F.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x + 34.0
 		anchor_left = 1.0
 		anchor_right = 1.0
-		var r := -18.0 if inset else -4.0
+		var r := -18.0 if inset else 6.0
 		offset_left = r - w
 		offset_right = r
-		offset_top = 28.0 if inset else -12.0
+		offset_top = 26.0 if inset else -14.0
 		offset_bottom = offset_top + 28.0
+		_sb = StyleBoxFlat.new()
+		_sb.bg_color = Color(0.86, 0.14, 0.1)
+		_sb.border_color = Color(1.0, 0.55, 0.45)
+		_sb.border_blend = true
+		_sb.border_width_top = 10
+		_sb.set_border_width(SIDE_BOTTOM, 1)
+		_sb.set_corner_radius_all(14)
+		_sb.anti_aliasing = true
+		_sb.shadow_color = Color(0, 0, 0, 0.45)
+		_sb.shadow_size = 3
+		_sb.shadow_offset = Vector2(0, 2)
 
 	func _draw() -> void:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(1.0, 0.32, 0.16)
-		sb.border_color = Color(0.1, 0.05, 0.03)
-		sb.set_border_width_all(2)
-		sb.set_corner_radius_all(14)
-		draw_style_box(sb, Rect2(Vector2.ZERO, size))
-		draw_string(F, Vector2(9.0, size.y * 0.5 + 6.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1.0, 0.97, 0.9))
+		draw_style_box(_sb, Rect2(Vector2.ZERO, size))
+		# Parlak beyaz nokta + yazı
+		draw_circle(Vector2(12.0, size.y * 0.5), 4.0, Color(1.0, 0.96, 0.85), true, -1.0, true)
+		draw_string(F, Vector2(21.0, size.y * 0.5 + 7.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, FS, Color(1.0, 0.98, 0.94))
 
 
 class Dot extends Control:
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		position = Vector2(176, -6)
-		size = Vector2(24, 24)
+		position = Vector2(180, -8)
+		size = Vector2(26, 26)
 
 	func _draw() -> void:
-		draw_circle(Vector2(12, 12), 11.0, Color(0.1, 0.05, 0.03))
-		draw_circle(Vector2(12, 12), 8.5, Color(1.0, 0.25, 0.2))
+		draw_circle(Vector2(13, 13), 11.5, Color(0.12, 0.04, 0.02, 0.9), true, -1.0, true)
+		draw_circle(Vector2(13, 13), 8.5, Color(0.92, 0.18, 0.12), true, -1.0, true)
+		draw_circle(Vector2(11, 10.5), 3.2, Color(1.0, 0.6, 0.5, 0.8), true, -1.0, true)
 
 
 func is_open() -> bool:
@@ -333,6 +399,9 @@ func open_panel(which: String) -> void:
 func _rebuild() -> void:
 	for c in _box.get_children():
 		c.queue_free()
+	for c in _head.get_children():
+		c.queue_free()
+	_head.visible = _open == "levels"
 	match _open:
 		"upgrades":
 			_build_upgrades()
@@ -386,8 +455,12 @@ func _scroll_moved() -> bool:
 ## OYNA düğmesi hafifçe nefes alır: ana ekran canlı hissettirsin
 func _process(_delta: float) -> void:
 	if _play_btn and _play_btn.visible:
-		var k := 1.0 + 0.025 * sin(Time.get_ticks_msec() * 0.003)
+		var w := sin(Time.get_ticks_msec() * 0.003)
+		var k := 1.0 + 0.02 * w
 		_play_btn.scale = Vector2(k, k)
+		if _play_style != null:
+			_play_style.shadow_color.a = 0.32 + 0.16 * w
+			_play_style.shadow_size = int(16.0 + 5.0 * w)
 
 
 ## Koleksiyon: alev görünümleri (seçilebilir, kilitliyse nasıl açılacağı yazar) ve izler
@@ -1512,18 +1585,39 @@ func _box_style(col: Color, radius: int) -> StyleBoxFlat:
 	return s
 
 
+## 2.05: köz/fener düğmeleri. StyleBoxFlat border_blend: üst kenardaki sıcak ışık gövdeye
+## doğru yumuşakça söner (dikey geçiş), ince kenar ışığı ve alttaki gölge düğmeye derinlik verir.
+const BTN_RADIUS := 26
+
+
+static func ember_style(base: Color, rim: Color, top := 18, shadow := Color(0, 0, 0, 0.45), sh_size := 6, sh_off := 4.0, radius := BTN_RADIUS) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = base
+	s.border_color = rim
+	s.border_blend = true
+	s.border_width_top = top
+	s.border_width_left = 2
+	s.border_width_right = 2
+	s.border_width_bottom = 2
+	s.set_corner_radius_all(radius)
+	s.corner_detail = 10
+	s.anti_aliasing = true
+	s.shadow_color = shadow
+	s.shadow_size = sh_size
+	s.shadow_offset = Vector2(0, sh_off)
+	s.content_margin_left = 20
+	s.content_margin_right = 20
+	s.content_margin_top = 12
+	s.content_margin_bottom = 12
+	return s
+
+
 func _make_theme() -> Theme:
 	var th := Theme.new()
-	var normal := _box_style(Color(1.0, 0.5, 0.18, 0.16), 42)
-	normal.border_color = Color(1.0, 0.65, 0.35, 0.55)
-	normal.set_border_width_all(2)
-	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(1.0, 0.5, 0.18, 0.28)
-	var pressed := normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(1.0, 0.5, 0.18, 0.45)
-	var disabled := normal.duplicate() as StyleBoxFlat
-	disabled.bg_color = Color(1, 1, 1, 0.04)
-	disabled.border_color = Color(1, 1, 1, 0.12)
+	var normal := ember_style(Color(0.2, 0.09, 0.05, 0.94), Color(1.0, 0.6, 0.3, 0.62))
+	var hover := ember_style(Color(0.26, 0.12, 0.06, 0.96), Color(1.0, 0.68, 0.36, 0.75))
+	var pressed := ember_style(Color(0.34, 0.15, 0.06, 0.98), Color(1.0, 0.72, 0.4, 0.6), 8, Color(0, 0, 0, 0.4), 3, 1.0)
+	var disabled := ember_style(Color(0.1, 0.08, 0.08, 0.8), Color(1, 1, 1, 0.1), 10, Color(0, 0, 0, 0.25), 3, 2.0)
 	th.set_stylebox("normal", "Button", normal)
 	th.set_stylebox("hover", "Button", hover)
 	th.set_stylebox("pressed", "Button", pressed)
@@ -1533,70 +1627,232 @@ func _make_theme() -> Theme:
 	th.set_color("font_hover_color", "Button", INK)
 	th.set_color("font_pressed_color", "Button", Color(1, 1, 1))
 	th.set_color("font_disabled_color", "Button", Color(INK, 0.35))
+	th.set_color("font_outline_color", "Button", Color(0.1, 0.03, 0.01, 0.55))
+	th.set_constant("outline_size", "Button", 4)
 	th.set_font_size("font_size", "Button", 30)
 	th.set_font("font", "Button", FontBold)
 	return th
 
 
-## Bölümler haritası: 7 dünya x 5 bölüm, yıldızlar, kilitli bölümler soluk
+## Düğmeye soldan küçük çizilmiş simge koyar; yazı sağa kayar, sığmazsa yazı biraz küçülür
+func _with_icon(b: Button, kind: String, w: float, fs: int) -> void:
+	var ic := BtnIcon.new()
+	ic.kind = kind
+	ic.name = "Icon"
+	b.add_child(ic)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb := (theme.get_stylebox(st, "Button") as StyleBoxFlat).duplicate() as StyleBoxFlat
+		sb.content_margin_left = 50
+		sb.content_margin_right = 14
+		b.add_theme_stylebox_override(st, sb)
+	b.set_meta("icon_w", w)
+	b.set_meta("icon_fs", fs)
+	_fit_text(b)
+
+
+## Simgeli düğmenin yazısı kutuya sığsın (uzun çeviriler): yazı boyu 20'ye kadar iner
+func _fit_text(b: Button) -> void:
+	if not b.has_meta("icon_w"):
+		return
+	var avail: float = float(b.get_meta("icon_w")) - 64.0
+	var fs: int = int(b.get_meta("icon_fs"))
+	while fs > 20 and FontBold.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > avail:
+		fs -= 1
+	b.add_theme_font_size_override("font_size", fs)
+
+
+## Ana menü düğmelerinin küçük simgeleri (kodla çizilir, tek üçgen dizisi)
+class BtnIcon extends Control:
+	const Tris := preload("res://scripts/tris2d.gd")
+	var kind := ""
+	var _tr := Tris.new()
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_preset(Control.PRESET_LEFT_WIDE)
+		offset_left = 14.0
+		offset_right = 44.0
+		offset_top = 0.0
+		offset_bottom = 0.0
+
+	func _draw() -> void:
+		var c := Vector2(15.0, size.y * 0.5)
+		var dis: bool = get_parent() is Button and (get_parent() as Button).disabled
+		var gold := Color(1.0, 0.8, 0.4) if not dis else Color(1, 1, 1, 0.3)
+		var ink := Color(1.0, 0.93, 0.82) if not dis else Color(1, 1, 1, 0.3)
+		var dark := Color(0.16, 0.06, 0.03, 0.9)
+		var t := _tr
+		t.circle(c + Vector2(0, 1), 15.0, Color(0, 0, 0, 0.22))
+		match kind:
+			"map":   # bayraklı harita iğnesi
+				t.line(c + Vector2(-6, 12), c + Vector2(-6, -12), ink, 2.6, true)
+				t.colored_polygon(PackedVector2Array([c + Vector2(-5, -12), c + Vector2(10, -8), c + Vector2(-5, -3)]), Color(1.0, 0.45, 0.22))
+				t.ellipse(c + Vector2(-6, 12), 8.0, 2.6, Color(gold, 0.7))
+				t.circle(c + Vector2(6, 8), 2.2, gold)
+				t.circle(c + Vector2(11, 3), 1.6, Color(gold, 0.7))
+			"up":   # yukarı ok + kıvılcım
+				t.colored_polygon(PackedVector2Array([c + Vector2(0, -13), c + Vector2(10, -1), c + Vector2(4, -1), c + Vector2(4, 11), c + Vector2(-4, 11), c + Vector2(-4, -1), c + Vector2(-10, -1)]), gold)
+				t.colored_polygon(PackedVector2Array([c + Vector2(0, -8), c + Vector2(5, -2), c + Vector2(1.5, -2), c + Vector2(1.5, 8), c + Vector2(-1.5, 8), c + Vector2(-1.5, -2), c + Vector2(-5, -2)]), Color(1.0, 0.96, 0.8, 0.6))
+			"gem":   # mücevher
+				var top := c + Vector2(0, -11)
+				var pts := PackedVector2Array([c + Vector2(-12, -3), c + Vector2(-6, -11), c + Vector2(6, -11), c + Vector2(12, -3), c + Vector2(0, 12)])
+				t.colored_polygon(pts, Color(0.45, 0.8, 1.0))
+				t.colored_polygon(PackedVector2Array([c + Vector2(-12, -3), c + Vector2(-6, -11), c + Vector2(6, -11), c + Vector2(12, -3)]), Color(0.75, 0.93, 1.0))
+				t.colored_polygon(PackedVector2Array([c + Vector2(-5, -3), c + Vector2(5, -3), c + Vector2(0, 12)]), Color(0.3, 0.62, 0.95))
+				t.line(top + Vector2(-3, 2), top + Vector2(-6, 7), Color(1, 1, 1, 0.8), 1.6, true)
+			"list":   # görev listesi
+				t.colored_polygon(PackedVector2Array([c + Vector2(-10, -13), c + Vector2(10, -13), c + Vector2(10, 13), c + Vector2(-10, 13)]), Color(0.98, 0.9, 0.74))
+				for i in 3:
+					var y := -6.0 + i * 7.0
+					if i < 2:
+						t.polyline(PackedVector2Array([c + Vector2(-7, y), c + Vector2(-5, y + 2.5), c + Vector2(-1.5, y - 2.5)]), Color(0.25, 0.6, 0.25), 2.0, true)
+					else:
+						t.circle(c + Vector2(-4.5, y), 2.0, Color(0.6, 0.45, 0.35))
+					t.line(c + Vector2(1, y), c + Vector2(7, y), Color(0.45, 0.32, 0.25), 2.0)
+			"bag":   # kese + kor parası
+				t.arc(c + Vector2(0, -6), 5.0, PI, TAU, 10, ink, 2.4, true)
+				t.colored_polygon(PackedVector2Array([c + Vector2(-11, -5), c + Vector2(11, -5), c + Vector2(13, 12), c + Vector2(-13, 12)]), Color(0.86, 0.5, 0.24))
+				t.colored_polygon(PackedVector2Array([c + Vector2(-11, -5), c + Vector2(11, -5), c + Vector2(11.5, -1), c + Vector2(-11.5, -1)]), Color(1.0, 0.7, 0.4))
+				t.circle(c + Vector2(0, 5), 4.6, gold)
+				t.circle(c + Vector2(0, 5), 2.2, Color(0.75, 0.45, 0.1))
+			"dots":
+				for i in 3:
+					t.circle(c + Vector2(-8 + i * 8, 0), 3.0, ink)
+			"globe":
+				t.circle(c, 11.5, Color(0.42, 0.68, 0.95))
+				t.arc(c, 11.5, 0.0, TAU, 24, Color(0.85, 0.95, 1.0), 1.6, true)
+				t.line(c + Vector2(-11, 0), c + Vector2(11, 0), Color(0.85, 0.95, 1.0, 0.8), 1.4, true)
+				for k in [-1.0, 1.0]:
+					var e := PackedVector2Array()
+					for j in 9:
+						var a := -PI * 0.5 + PI * j / 8.0
+						e.append(c + Vector2(cos(a) * 5.0 * k, sin(a) * 11.0))
+					t.polyline(e, Color(0.85, 0.95, 1.0, 0.8), 1.4, true)
+			"chest":
+				t.colored_polygon(PackedVector2Array([c + Vector2(-12, -2), c + Vector2(12, -2), c + Vector2(12, 11), c + Vector2(-12, 11)]), Color(0.62, 0.34, 0.15))
+				t.colored_polygon(PackedVector2Array([c + Vector2(-12, -2), c + Vector2(-10, -9), c + Vector2(10, -9), c + Vector2(12, -2)]), Color(0.75, 0.43, 0.2))
+				t.line(c + Vector2(-12, -2), c + Vector2(12, -2), dark, 1.6)
+				t.colored_polygon(PackedVector2Array([c + Vector2(-3, -4), c + Vector2(3, -4), c + Vector2(3, 3), c + Vector2(-3, 3)]), gold)
+				t.line(c + Vector2(-7, -9), c + Vector2(-7, 11), Color(gold, 0.6), 2.0)
+				t.line(c + Vector2(7, -9), c + Vector2(7, 11), Color(gold, 0.6), 2.0)
+		t.flush(self)
+
+
+## Bölümler haritası: 7 dünya x 7 bölüm. 2.05: her dünya kendi renginde bir kart (simge + geçişli zemin),
+## bölümler ince bir yolla bağlı yuvarlak madalyonlar; 7. (bekçi) daha büyük, kırmızı taçlı.
 const StarIcons := preload("res://scripts/star_row.gd")
+## Dünya kartı vurgu renkleri: orman yeşili, bozkır kehribarı, çöl altını, bataklık camgöbeği, kar buz mavisi,
+## harabe kızıl taş, Güneş Ocağı turuncusu
+const WORLD_ACCENT := [Color(0.42, 0.78, 0.42), Color(0.95, 0.66, 0.3), Color(1.0, 0.82, 0.36), Color(0.32, 0.8, 0.7),
+	Color(0.62, 0.82, 1.0), Color(0.88, 0.42, 0.34), Color(1.0, 0.5, 0.16)]
+const MEDAL_W := 78.0
+const BOSS_W := 88.0
+const MEDAL_H := 106.0
+const MEDAL_CY := 40.0
 
 
 func _build_levels() -> void:
-	_box.add_child(_label(tr("Bölümler"), 52, INK, true))
-	_box.add_child(_label(tr("Yıldız: %d / %d") % [progress.level_total_stars(), LevelsRef.COUNT * 3], 28, EMBER))
-	var info := _label(tr("Her bölümde 3 yıldız var: sona ulaş, 3 güneş parçasını topla, hasar alma."), 21, Color(INK, 0.75))
+	_head.add_child(_label(tr("Bölümler"), 48, INK, true))
+	_head.add_child(_label(tr("Yıldız: %d / %d") % [progress.level_total_stars(), LevelsRef.COUNT * 3], 26, EMBER, true))
+	var info := _label(tr("Her bölümde 3 yıldız var: sona ulaş, 3 güneş parçasını topla, hasar alma."), 22, Color(INK, 0.72))
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_box.add_child(info)
+	_head.add_child(info)
 	var next_row: Control = null
 	for w in 7:
-		var row := _row()
-		var h: HBoxContainer = row.get_child(0)
+		var acc: Color = WORLD_ACCENT[w]
+		var th: Dictionary = BackdropScript.THEMES[w]
+		var w_open := progress.level_unlocked(w * LevelsRef.PER_WORLD)
+		var row := PanelContainer.new()
+		var cs := ember_style(Color(th["sky_mid"]).lerp(Color(0.04, 0.03, 0.03), 0.55), Color(acc, 0.42 if w_open else 0.16), 60, Color(0, 0, 0, 0.4), 8, 4.0, 22)
+		cs.bg_color.a = 0.97
+		cs.content_margin_left = 16
+		cs.content_margin_right = 16
+		cs.content_margin_top = 12
+		cs.content_margin_bottom = 8
+		row.add_theme_stylebox_override("panel", cs)
 		var v := VBoxContainer.new()
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h.add_child(v)
-		var wname := tr(str(BackdropScript.THEMES[w]["name"]))
+		v.add_theme_constant_override("separation", 6)
+		row.add_child(v)
+		var hh := HBoxContainer.new()
+		hh.add_theme_constant_override("separation", 12)
+		v.add_child(hh)
+		var em := WorldEmblem.new()
+		em.w = w
+		em.accent = acc
+		em.locked = not w_open
+		em.custom_minimum_size = Vector2(52, 52)
+		hh.add_child(em)
 		var ws := 0
 		for i in LevelsRef.PER_WORLD:
 			ws += ProgressScript.star_bits(int(progress.level_stars[w * LevelsRef.PER_WORLD + i]))
-		var head := _label("%d. %s   ·   %s" % [w + 1, wname, tr("Yıldız: %d / %d") % [ws, LevelsRef.PER_WORLD * 3]], 26, INK, true, HORIZONTAL_ALIGNMENT_LEFT)
-		v.add_child(head)
-		var grid := HBoxContainer.new()
+		var name_l := _label("%d. %s" % [w + 1, tr(str(th["name"]))], 28, acc.lerp(INK, 0.55) if w_open else Color(INK, 0.6), true, HORIZONTAL_ALIGNMENT_LEFT)
+		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		name_l.size_flags_vertical = Control.SIZE_FILL
+		name_l.clip_text = true
+		hh.add_child(name_l)
+		if w_open:
+			var st := _label(tr("Yıldız: %d / %d") % [ws, LevelsRef.PER_WORLD * 3], 22, Color(1.0, 0.84, 0.45) if ws == LevelsRef.PER_WORLD * 3 else Color(INK, 0.8), true, HORIZONTAL_ALIGNMENT_RIGHT)
+			st.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			st.size_flags_vertical = Control.SIZE_FILL
+			hh.add_child(st)
+		else:
+			var lk := Padlock.new()
+			lk.big = true
+			lk.custom_minimum_size = Vector2(44, 52)
+			hh.add_child(lk)
+		var grid := PathRow.new()
+		grid.accent = acc
+		grid.alignment = BoxContainer.ALIGNMENT_CENTER
 		grid.add_theme_constant_override("separation", 4)
 		v.add_child(grid)
 		for i in LevelsRef.PER_WORLD:
 			var g := w * LevelsRef.PER_WORLD + i
 			var open := progress.level_unlocked(g)
 			var stars := ProgressScript.star_bits(int(progress.level_stars[g]))
-			var top := "%d-%d" % [w + 1, i + 1]  # Bekçi bölümü kırmızı yazıyla ayrılır (ad sığmıyordu)
-			# Yazı üstte; altında açık bölümde yıldızlar, kilitlide küçük asma kilit
-			var txt := top + "\n "
-			var b := _btn(txt, func() -> void:
+			var boss := i == LevelsRef.PER_WORLD - 1
+			var b := _btn("%d-%d" % [w + 1, i + 1], func() -> void:
 				close()
-				level_pressed.emit(g), Vector2(76, 92))
-			b.add_theme_font_size_override("font_size", 18)
+				level_pressed.emit(g), Vector2(BOSS_W if boss else MEDAL_W, MEDAL_H))
+			b.add_theme_font_size_override("font_size", 22 if boss else 20)
+			b.add_theme_constant_override("outline_size", 5)
+			var es := StyleBoxEmpty.new()
+			es.content_margin_bottom = (MEDAL_H - MEDAL_CY * 2.0)
+			for stn in ["normal", "hover", "pressed", "disabled"]:
+				b.add_theme_stylebox_override(stn, es)
 			b.clip_text = true
-			# Bekçi (dünya sonu) bölümü kırmızımsı yazıyla ayrılır
-			if i == LevelsRef.PER_WORLD - 1:
-				b.add_theme_color_override("font_color", Color(1.0, 0.5, 0.4))
 			b.disabled = not open
-			# Yazının altında çizilmiş yıldızlar (açık bölümlerde)
+			var md := Medal.new()
+			md.accent = acc
+			md.boss = boss
+			md.open = open
+			md.done = stars > 0
+			md.r = 36.0 if boss else 30.0
+			b.add_child(md)
+			if boss:
+				b.add_theme_color_override("font_color", Color(1.0, 0.62, 0.52))
+				b.add_theme_color_override("font_hover_color", Color(1.0, 0.62, 0.52))
+			# Madalyonun altında yıldızlar (açık bölümlerde) ya da küçük asma kilit
 			if open:
 				var sr: Control = StarIcons.new()
 				sr.n = stars
 				sr.star_r = 7.5
 				sr.gap = 20.0
 				sr.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-				sr.offset_top = -30.0
-				sr.offset_bottom = -6.0
+				sr.offset_top = -26.0
+				sr.offset_bottom = -2.0
 				b.add_child(sr)
 			else:
 				b.add_child(Padlock.new())
 			if g == progress.level_next() and open:
-				b.add_theme_color_override("font_color", EMBER)
-				b.add_child(NextGlow.new())
+				b.add_theme_color_override("font_color", Color(1.0, 0.95, 0.8))
+				var ng := NextGlow.new()
+				ng.r = md.r
+				b.add_child(ng)
 				next_row = row
 			grid.add_child(b)
+		if not w_open:
+			row.modulate = Color(1, 1, 1, 0.72)
 		_box.add_child(row)
 	# Sıradaki bölümün dünyası görünsün: düzen oturunca kaydır
 	if next_row != null:
@@ -1611,18 +1867,16 @@ func _scroll_to_row(target: Control) -> void:
 	_scroll.scroll_vertical = int(maxf(0.0, target.position.y - 12.0))
 
 
-## Sıradaki bölüm: düğmenin çevresinde yavaşça nabız atan köz çerçevesi
+## Sıradaki bölüm: madalyonun çevresinde yavaşça nabız atan köz halkası
 class NextGlow extends Control:
+	const Tris := preload("res://scripts/tris2d.gd")
+	var r := 30.0
 	var _t := 0.0
-	var _sb := StyleBoxFlat.new()
+	var _tr := Tris.new()
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_sb.draw_center = false
-		_sb.set_corner_radius_all(42)  # menü düğmesiyle aynı yuvarlaklık
-		_sb.set_border_width_all(3)
-		_sb.anti_aliasing = true
 
 	func _process(delta: float) -> void:
 		_t += delta
@@ -1630,28 +1884,202 @@ class NextGlow extends Control:
 
 	func _draw() -> void:
 		var k := 0.5 + 0.5 * sin(_t * 3.2)
-		_sb.border_color = Color(1.0, 0.55 + 0.15 * k, 0.2, 0.45 + 0.45 * k)
-		_sb.shadow_color = Color(1.0, 0.45, 0.12, 0.18 + 0.22 * k)
-		_sb.shadow_size = int(3.0 + 4.0 * k)
-		draw_style_box(_sb, Rect2(Vector2(-1, -1), size + Vector2(2, 2)))
+		var c := Vector2(size.x * 0.5, 40.0)
+		for j in 3:
+			_tr.arc(c, r + 3.0 + j * 2.5 + k * 2.0, 0.0, TAU, 40, Color(1.0, 0.5, 0.15, (0.32 - j * 0.09) * (0.5 + 0.5 * k)), 3.0, true)
+		_tr.arc(c, r + 1.5, 0.0, TAU, 40, Color(1.0, 0.72 + 0.15 * k, 0.32, 0.65 + 0.35 * k), 2.5, true)
+		_tr.flush(self)
 
 
-## Kilitli bölüm: yazının altında çizilmiş küçük asma kilit
-class Padlock extends Control:
+## Bölüm madalyonu: düğmenin arkasında (show_behind_parent) çizilir, yazı üstünde kalır
+class Medal extends Control:
+	const Tris := preload("res://scripts/tris2d.gd")
+	var accent := Color.WHITE
+	var boss := false
+	var open := true
+	var done := false
+	var r := 30.0
+	var _tr := Tris.new()
+
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		show_behind_parent = true
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var b := get_parent() as Button
+		if b != null:
+			b.button_down.connect(queue_redraw)
+			b.button_up.connect(queue_redraw)
+
+	func _draw() -> void:
+		var c := Vector2(size.x * 0.5, 40.0)
+		var b := get_parent() as Button
+		var down := b != null and b.is_pressed()
+		var t := _tr
+		var ring := accent if done else accent.lerp(Color(1.0, 0.9, 0.78), 0.3)
+		var body_d := accent.darkened(0.78)
+		var body_l := accent.darkened(0.5)
+		if boss:
+			ring = Color(0.95, 0.3, 0.22) if open else Color(0.5, 0.25, 0.22)
+			body_d = Color(0.22, 0.04, 0.03)
+			body_l = Color(0.5, 0.1, 0.07)
+		if not open:
+			ring = Color(ring.lerp(Color(0.5, 0.5, 0.52), 0.75), 0.55)
+			body_d = Color(0.08, 0.08, 0.09)
+			body_l = Color(0.16, 0.16, 0.17)
+		if down:
+			body_l = body_l.lightened(0.25)
+		t.circle(c + Vector2(0, 3), r + 2.0, Color(0, 0, 0, 0.4))
+		t.circle(c, r, ring)
+		t.circle(c, r - 3.0, body_d)
+		t.circle(c + Vector2(0, -r * 0.16), r - 6.0, body_l)
+		t.circle(c + Vector2(0, -r * 0.05), r - 8.5, body_l.lerp(body_d, 0.35))
+		t.ellipse(c + Vector2(-r * 0.32, -r * 0.48), r * 0.32, r * 0.14, Color(1, 1, 1, 0.13 if open else 0.05), 12)
+		if boss:
+			# Taç: madalyonun üst kenarında kırmızı-altın üç diş
+			var cy := c.y - r + 1.0
+			var col := Color(1.0, 0.42, 0.28) if open else Color(0.55, 0.32, 0.3)
+			var crown := PackedVector2Array([Vector2(c.x - 13, cy + 5), Vector2(c.x - 15, cy - 8), Vector2(c.x - 7, cy - 2),
+				Vector2(c.x, cy - 11), Vector2(c.x + 7, cy - 2), Vector2(c.x + 15, cy - 8), Vector2(c.x + 13, cy + 5)])
+			t.colored_polygon(crown, Color(0.2, 0.04, 0.02))
+			var inner := PackedVector2Array()
+			for p in crown:
+				inner.append(c.lerp(p, 1.0) + (Vector2(c.x, cy) - p) * 0.18)
+			t.colored_polygon(inner, col)
+			t.circle(Vector2(c.x, cy - 8.0), 2.0, Color(1.0, 0.85, 0.45))
+		t.flush(self)
+
+
+## Kilitli bölüm: yazının altında çizilmiş küçük asma kilit (big: kilitli dünya kartının başlığında)
+class Padlock extends Control:
+	var big := false
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if big:
+			return
 		set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 		offset_left = 0.0
 		offset_right = 0.0
-		offset_top = -30.0
-		offset_bottom = -6.0
+		offset_top = -26.0
+		offset_bottom = -2.0
 
 	func _draw() -> void:
-		var c := Vector2(size.x * 0.5, size.y * 0.5 + 3.0)
+		var k := 1.6 if big else 1.0
+		var c := Vector2(size.x * 0.5, size.y * 0.5 + 3.0 * k)
 		var col := Color(1.0, 0.9, 0.78, 0.5)
-		draw_arc(c + Vector2(0, -6), 5.5, PI, TAU, 14, col, 2.2, true)
-		draw_line(c + Vector2(-5.5, -6), c + Vector2(-5.5, -2), col, 2.2, true)
-		draw_line(c + Vector2(5.5, -6), c + Vector2(5.5, -2), col, 2.2, true)
-		var body := Rect2(c + Vector2(-8, -2), Vector2(16, 12))
+		draw_arc(c + Vector2(0, -6) * k, 5.5 * k, PI, TAU, 14, col, 2.2 * k, true)
+		draw_line(c + Vector2(-5.5, -6) * k, c + Vector2(-5.5, -2) * k, col, 2.2 * k, true)
+		draw_line(c + Vector2(5.5, -6) * k, c + Vector2(5.5, -2) * k, col, 2.2 * k, true)
+		var body := Rect2(c + Vector2(-8, -2) * k, Vector2(16, 12) * k)
 		draw_rect(body, col)
-		draw_circle(c + Vector2(0, 3), 1.8, Color(0.1, 0.06, 0.05, 0.8))
+		draw_circle(c + Vector2(0, 3) * k, 1.8 * k, Color(0.1, 0.06, 0.05, 0.8))
+
+
+## Dünya kartındaki madalyonları bağlayan ince yol (kapsayıcı kendisi çizmez: çizgi düğmelerin arkasında kalır)
+class PathRow extends HBoxContainer:
+	var accent := Color.WHITE
+
+	func _ready() -> void:
+		sort_children.connect(queue_redraw)
+
+	func _draw() -> void:
+		var pts := PackedVector2Array()
+		var lit := 0
+		for ch in get_children():
+			var b := ch as Button
+			if b == null:
+				continue
+			pts.append(Vector2(b.position.x + b.size.x * 0.5, b.position.y + 40.0))
+			if not b.disabled:
+				lit = pts.size()
+		if pts.size() < 2:
+			return
+		draw_line(pts[0], pts[pts.size() - 1], Color(0, 0, 0, 0.35), 7.0)
+		draw_line(pts[0], pts[pts.size() - 1], Color(accent, 0.18), 3.0)
+		if lit >= 2:
+			draw_line(pts[0], pts[lit - 1], Color(accent, 0.7), 3.0)
+
+
+## Dünya simgesi: kendi renginde yuvarlak rozet içinde kodla çizilmiş küçük resim
+class WorldEmblem extends Control:
+	const Tris := preload("res://scripts/tris2d.gd")
+	var w := 0
+	var accent := Color.WHITE
+	var locked := false
+	var _tr := Tris.new()
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var R := 25.0
+		var t := _tr
+		var a := accent if not locked else accent.lerp(Color(0.5, 0.5, 0.5), 0.7)
+		var bg := a.darkened(0.8)
+		var fg := a.lerp(Color(1, 1, 1), 0.15)
+		var dk := a.darkened(0.45)
+		t.circle(c + Vector2(0, 2), R + 1.5, Color(0, 0, 0, 0.4))
+		t.circle(c, R, a.darkened(0.25))
+		t.circle(c, R - 2.5, bg)
+		t.circle(c + Vector2(0, -5), R - 7.0, bg.lerp(a, 0.12))
+		match w:
+			0:   # çam
+				t.line(c + Vector2(0, 8), c + Vector2(0, 16), dk.lightened(0.2), 3.5)
+				for j in 3:
+					var y := 10.0 - j * 7.0
+					var hw := 12.0 - j * 3.0
+					t.colored_polygon(PackedVector2Array([c + Vector2(-hw, y), c + Vector2(0, y - 12.0), c + Vector2(hw, y)]), fg.darkened(j * 0.08))
+			1:   # otlu tepe + güneş
+				t.circle(c + Vector2(8, -8), 5.0, Color(1.0, 0.85, 0.5))
+				_clip(t, c, R - 2.5, _oval(c + Vector2(-3, 16), 22.0, 13.0), fg)
+				for j in 4:
+					var x := -12.0 + j * 7.0
+					t.line(c + Vector2(x, 6 - absf(x) * 0.15), c + Vector2(x + 2.0, 0 - absf(x) * 0.15), fg.lightened(0.25), 1.8, true)
+			2:   # kum tepesi + güneş
+				t.circle(c + Vector2(4, -6), 8.0, Color(1.0, 0.9, 0.55))
+				_clip(t, c, R - 2.5, _oval(c + Vector2(-8, 15), 19.0, 10.0), fg.darkened(0.15))
+				_clip(t, c, R - 2.5, _oval(c + Vector2(9, 18), 17.0, 9.0), fg)
+			3:   # sazlık
+				t.line(c + Vector2(-16, 12), c + Vector2(16, 12), Color(fg, 0.6), 2.0)
+				for j in 3:
+					var x := -7.0 + j * 7.0
+					var h := 18.0 - absf(x) * 0.6
+					t.line(c + Vector2(x, 12), c + Vector2(x + 1.0, 12 - h), fg, 2.0, true)
+					t.ellipse(c + Vector2(x + 1.0, 12 - h + 4.0), 2.6, 5.0, dk.lightened(0.1).lerp(Color(0.5, 0.32, 0.2), 0.6), 10)
+			4:   # karlı dağ
+				t.colored_polygon(PackedVector2Array([c + Vector2(-17, 13), c + Vector2(-2, -12), c + Vector2(13, 13)]), fg.darkened(0.3))
+				t.colored_polygon(PackedVector2Array([c + Vector2(-8, -2), c + Vector2(-2, -12), c + Vector2(4, -2), c + Vector2(0, 0), c + Vector2(-4, -3)]), Color(0.95, 0.98, 1.0))
+				t.colored_polygon(PackedVector2Array([c + Vector2(2, 13), c + Vector2(10, 1), c + Vector2(18, 13)]), fg.darkened(0.15))
+			5:   # kırık sütun
+				t.colored_polygon(PackedVector2Array([c + Vector2(-10, 14), c + Vector2(10, 14), c + Vector2(10, 10), c + Vector2(-10, 10)]), fg)
+				t.colored_polygon(PackedVector2Array([c + Vector2(-7, 10), c + Vector2(7, 10), c + Vector2(7, -6), c + Vector2(3, -10), c + Vector2(0, -6), c + Vector2(-4, -12), c + Vector2(-7, -9)]), fg.darkened(0.12))
+				t.line(c + Vector2(-2.5, 9), c + Vector2(-2.5, -7), dk, 1.5)
+				t.line(c + Vector2(2.5, 9), c + Vector2(2.5, -6), dk, 1.5)
+				t.colored_polygon(PackedVector2Array([c + Vector2(10, 14), c + Vector2(16, 14), c + Vector2(14, 10)]), fg.darkened(0.25))
+			_:   # alev
+				_flame(t, c + Vector2(0, 4), 13.0, Color(1.0, 0.45, 0.12) if not locked else fg)
+				_flame(t, c + Vector2(0, 7), 8.0, Color(1.0, 0.82, 0.4) if not locked else fg.lightened(0.2))
+		t.flush(self)
+
+	static func _oval(o: Vector2, rx: float, ry: float) -> PackedVector2Array:
+		var p := PackedVector2Array()
+		for j in 20:
+			var u := TAU * j / 20.0
+			p.append(o + Vector2(cos(u) * rx, sin(u) * ry))
+		return p
+
+	## Şekli rozetin iç dairesiyle kırpar (taşmasın)
+	static func _clip(t, c: Vector2, r: float, poly: PackedVector2Array, col: Color) -> void:
+		for q in Geometry2D.intersect_polygons(poly, _oval(c, r, r)):
+			t.colored_polygon(q, col)
+
+	static func _flame(t, base: Vector2, h: float, col: Color) -> void:
+		# damla biçimi: alt yarım daire + sivri tepe (dışbükey, kendini kesmez)
+		var p := PackedVector2Array()
+		var rr := h * 0.55
+		p.append(base + Vector2(0, -h * 1.25))
+		for j in 13:
+			var u := -PI * 0.1 + (PI * 1.2) * j / 12.0
+			p.append(base + Vector2(cos(u) * rr, sin(u) * rr))
+		t.colored_polygon(p, col)

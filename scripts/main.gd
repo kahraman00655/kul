@@ -1157,8 +1157,10 @@ func _on_resize() -> void:
 	if title_logo != null:
 		title_logo.position = Vector2(0, view.y * 0.2 - 90.0)
 		title_logo.size = Vector2(view.x, 230)
-		# 2.03: menüde ay başlık harflerinin arkasına düşmesin: başlığın sağ üstünde durur
-		backdrop.menu_moon_at = Vector2(view.x * 0.86, title_logo.position.y - 46.0)
+		# 2.05: menüde ay ne başlığa ne üstteki dil / Günlük sandık düğmelerine değsin: iki düğmenin
+		# arasında, ortada (r ~30); kısa ekranda başlık harflerinin üstünde kalacak kadar yukarı çekilir
+		var letters_top := title_logo.position.y + 20.0
+		backdrop.menu_moon_at = Vector2(view.x * 0.5, minf(120.0 + top_inset, letters_top - 40.0))
 	banner_label.position.y = view.y * 0.3
 	picker.position = Vector2(0, view.y - 470.0)
 	if menu:
