@@ -42,6 +42,26 @@ const RETRY_MAX := 300.0
 const AD_MAX_AGE_MS := 55 * 60 * 1000
 const CONSENT_RETRY_MS := 60 * 1000
 
+## Hata raporunda görünen reklam durumu (Ayarlar > Hata raporu): onay, başlatma, son yükleme sonucu
+var diag := {}
+
+
+func _d(key: String, val: String) -> void:
+	diag[key] = "%s %s" % [Time.get_time_string_from_system(), val]
+
+
+func diag_text() -> String:
+	var st := "?"
+	match UserMessagingPlatform.consent_information.get_consent_status():
+		ConsentInformation.ConsentStatus.OBTAINED: st = "obtained"
+		ConsentInformation.ConsentStatus.NOT_REQUIRED: st = "not_required"
+		ConsentInformation.ConsentStatus.REQUIRED: st = "required"
+		_: st = "unknown"
+	var lines := ["Reklam: onay=%s, başladı=%s, test=%s" % [st, str(initialized), str(use_test_ids)]]
+	for k: String in diag.keys():
+		lines.append("  %s: %s" % [k, diag[k]])
+	return "\n".join(lines)
+
 
 func _ready() -> void:
 	# Oyun duraklatılınca da (get_tree().paused) yeniden denemeler ve onay işlemeye devam etsin
@@ -61,6 +81,7 @@ func _request_consent() -> void:
 
 
 func _on_consent_updated() -> void:
+	_d("onay", "güncellendi, form=%s" % str(UserMessagingPlatform.consent_information.get_is_consent_form_available()))
 	if UserMessagingPlatform.consent_information.get_is_consent_form_available():
 		UserMessagingPlatform.load_consent_form(_on_form_loaded, _on_consent_failed)
 	else:
@@ -88,6 +109,7 @@ func allow_form() -> void:
 
 
 func _on_consent_failed(_e: FormError) -> void:
+	_d("onay", "hata %d %s" % [_e.error_code, _e.message] if _e != null else "hata")
 	# Ağ yoksa ya da form yüklenemediyse: önceki oturumdaki onay geçerliyse reklam başlar,
 	# değilse bir dakika sonra onay yeniden istenir.
 	_init_ads()
@@ -112,6 +134,7 @@ func _init_ads() -> void:
 	if initialized:
 		return
 	if not can_request_ads():
+		_d("başlat", "onay bekleniyor")
 		_consent_retry_ms = Time.get_ticks_msec() + CONSENT_RETRY_MS
 		return
 	_consent_retry_ms = -1
@@ -121,6 +144,7 @@ func _init_ads() -> void:
 	MobileAds.set_request_configuration(cfg)
 	var listener := OnInitializationCompleteListener.new()
 	listener.on_initialization_complete = func(_s: InitializationStatus) -> void:
+		_d("başlat", "tamam")
 		_load_rewarded("revive")
 		_load_rewarded("kor")
 		_load_inter()
@@ -189,6 +213,7 @@ func _load_rewarded(placement: String) -> void:
 		_fails.erase(placement)
 		_loaded_at[placement] = Time.get_ticks_msec()
 		_rewarded[placement] = ad
+		_d(placement, "yüklendi")
 		var fs := FullScreenContentCallback.new()
 		fs.on_ad_dismissed_full_screen_content = func() -> void:
 			_done_rewarded(placement)
@@ -197,6 +222,7 @@ func _load_rewarded(placement: String) -> void:
 			_done_rewarded(placement)
 		ad.full_screen_content_callback = fs
 	cb.on_ad_failed_to_load = func(_e: LoadAdError) -> void:
+		_d(placement, "yüklenemedi %d %s" % [_e.code, _e.message] if _e != null else "yüklenemedi")
 		_loading.erase(placement)
 		_schedule_retry(placement)
 	RewardedAdLoader.new().load(u, AdRequest.new(), cb)
@@ -242,6 +268,7 @@ func _load_inter() -> void:
 		_fails.erase("inter")
 		_loaded_at["inter"] = Time.get_ticks_msec()
 		_inter = ad
+		_d("inter", "yüklendi")
 		var fs := FullScreenContentCallback.new()
 		fs.on_ad_dismissed_full_screen_content = func() -> void:
 			_done_inter()
@@ -249,6 +276,7 @@ func _load_inter() -> void:
 			_done_inter()
 		ad.full_screen_content_callback = fs
 	cb.on_ad_failed_to_load = func(_e: LoadAdError) -> void:
+		_d("inter", "yüklenemedi %d %s" % [_e.code, _e.message] if _e != null else "yüklenemedi")
 		_inter_loading = false
 		_schedule_retry("inter")
 	InterstitialAdLoader.new().load(u, AdRequest.new(), cb)

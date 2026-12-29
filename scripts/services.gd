@@ -42,6 +42,13 @@ func _ready() -> void:
 var _pending_placement := ""
 
 
+## Hata raporu için reklam durumu
+func ad_diag() -> String:
+	if _admob != null:
+		return _admob.diag_text()
+	return "Reklam: test modu" if test_mode else "Reklam: kapalı"
+
+
 ## Reklam özelliği açık mı (gerçek AdMob ya da masaüstü test modu)
 func ads_on() -> bool:
 	return ads_real or test_mode

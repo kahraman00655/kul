@@ -1464,7 +1464,10 @@ func _report_text() -> String:
 	var t: String = crashlog.previous_report
 	if t == "":
 		t = tr("Önceki oturum düzgün kapandı.\n\nBu oturum:\n") + "\n".join(crashlog._lines)
-	return "Kül " + str(ProjectSettings.get_setting("application/config/version", "")) + "\n" + t
+	var ad := ""
+	if services != null and services.has_method("ad_diag"):
+		ad = services.ad_diag() + "\n"
+	return "Kül " + str(ProjectSettings.get_setting("application/config/version", "")) + "\n" + ad + t
 
 
 func _copy_report() -> void:
