@@ -362,6 +362,7 @@ var buddy: Node2D
 var buddy_cd := 4.0
 ## Patron anı: her dünyanın sonunda 16 saniyelik sınav
 const BOSS_LEN := 16.0
+const BOSS_HIT_SEC := 1.6     # 2.09: patron anında yutulan her odun patronun canından bu kadar sn götürür
 const BOSS_KOR := 15
 const AYAZ_KOR := 100
 const AYAZ_LEN := 20.0
@@ -1603,7 +1604,7 @@ func _update_boss(delta: float) -> void:
 				progress.kor_lifetime += BOSS_CLEAN_KOR
 				stats["boss_clean"] = int(stats.get("boss_clean", 0)) + 1
 				_popup(fire.position + Vector2(-110, -200), tr("Kusursuz patron! +%d Kor") % BOSS_CLEAN_KOR, Color(1.0, 0.95, 0.6))
-			if boss_fx.defeated:
+			if boss_fx.defeated and boss_fx.max_hp > 0:
 				progress.kor += AYAZ_KOR
 				progress.kor_lifetime += AYAZ_KOR
 				stats["ayaz_down"] = int(stats.get("ayaz_down", 0)) + 1
@@ -1630,6 +1631,7 @@ func _update_boss(delta: float) -> void:
 	boss_wood_t = 0.5
 	var nm: String = BOSS_NAMES[clampi(w_idx, 0, 6)]
 	var bk := w_idx if not endless else (6 if randf() < 0.3 else w_idx)
+	_clear_for_boss()
 	boss_fx.start(bk, AYAZ_LEN if clampi(bk, 0, 6) == 6 else BOSS_LEN)
 	boss_hp_seen = boss_fx.hp
 	boss_phase_seen = 1
@@ -1641,12 +1643,28 @@ func _update_boss(delta: float) -> void:
 		_show_banner(tr("Güneş parçalarına dokun, Ayaz'a ışık fırlat!"))
 	else:
 		# Adı giriş kartı gösterir; yazı yalnızca ne yapılacağını söyler
-		_show_banner(tr("16 saniye dayan!"))
+		_show_banner(tr("Odun topla, Bekçi'ye ateş at!"))
 	juice.flash(Color(1.0, 0.3, 0.25), 0.18, 0.4)
 	sfx.play("boss", -3.0, 0.0)
 	_start_trial(w_idx)
 	crashlog.note("patron " + nm)
 	Analytics.event(Analytics.BOSS_START, {"boss": bk + 1, "level": level_g + 1 if level_mode else 0})
+
+
+## 2.09: patron gelince yoldaki engeller (çığ, kapı, sütun...) dağılır: ekranda yalnız patron kalsın
+func _clear_for_boss() -> void:
+	for ob in obstacles:
+		if is_instance_valid(ob):
+			_burst(Vector2(clampf(ob.position.x, 60.0, view.x - 60.0), ground_y * 0.5), Color(1.0, 0.85, 0.6, 0.8), 14, 220.0)
+			ob.queue_free()
+	obstacles.clear()
+	var keep: Array = []
+	for pl: Dictionary in segments.pillars:
+		if float(pl["x"]) < fire.position.x - 60.0:
+			keep.append(pl)
+	segments.pillars = keep
+	segments.queue_redraw()
+	_end_segment()
 
 
 ## Patron süresi doldu (ya da Ayaz yenildi): yenilgi animasyonu; ilk kez yenilirse +100 Kor ve hikâye
@@ -6319,6 +6337,13 @@ func _pickup_feedback(pos: Vector2, heat_gain: float, pts: int, col: Color, kind
 		sfx.play("sizzle", -10.0)
 	_vibrate(45 if big else 25)
 	_add_sun_charge(2.0 if big else 1.0)
+	# 2.09: patron varken her odun patrona ateş topu fırlatır, can çubuğu düşer
+	if boss_t > 0.0 and boss_fx.active and boss_fx.max_hp <= 0 and not boss_fx.in_intro() and state == State.PLAYING:
+		boss_fx.wood_hit(fire.position)
+		boss_t = maxf(0.0001, boss_t - BOSS_HIT_SEC)
+		_popup(boss_fx.boss_pos() + Vector2(-150, 60), tr("İsabet!"), Color(1.0, 0.75, 0.35))
+		sfx.play("boss_hit", -4.0, 0.1)
+		shake = maxf(shake, 0.25)
 
 
 func _update_powerups(delta: float) -> void:

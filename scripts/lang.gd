@@ -536,6 +536,8 @@ const EN := {
 	"Sonsuz gece rekoru: %d m!": "Endless night record: %d m!",
 	"Sonsuz gece\nSonu yok. Ne kadar dayanabilirsin?": "Endless night\nNo end. How long can you last?",
 	"Sınavı geçtin! +100 · +%d Kor": "Trial cleared! +100 · +%d Embers",
+	"Odun topla, Bekçi'ye ateş at!": "Collect wood, throw fire at the Guardian!",
+	"İsabet!": "Hit!",
 	"16 saniye dayan!": "Survive 16 seconds!",
 	"Kıvılcım fırtınası": "Spark storm",
 	"Hortum geçidi": "Twister pass",

@@ -499,6 +499,8 @@ const DICT := {
 	"Sonsuz gece rekoru: %d m!": "¡Récord de Noche sin fin: %d m!",
 	"Sonsuz gece\nSonu yok. Ne kadar dayanabilirsin?": "Noche sin fin\nSin final. ¿Cuánto aguantarás?",
 	"Sınavı geçtin! +100 · +%d Kor": "¡Prueba superada! +100 · +%d Brasas",
+	"Odun topla, Bekçi'ye ateş at!": "¡Recoge leña y lanza fuego al Guardián!",
+	"İsabet!": "¡Impacto!",
 	"16 saniye dayan!": "¡Sobrevive 16 segundos!",
 	"Kıvılcım fırtınası": "Tormenta de chispas",
 	"Hortum geçidi": "Paso del tornado",

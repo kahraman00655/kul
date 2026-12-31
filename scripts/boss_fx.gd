@@ -151,6 +151,15 @@ func reset() -> void:
 	queue_redraw()
 
 
+## 2.09: Ayaz dışındaki patronlar: alev odun yuttukça patrona ateş topu gider (görsel isabet)
+func wood_hit(from: Vector2) -> void:
+	if not active or _intro > 0.0 or max_hp > 0:
+		return
+	_beam = 1.0
+	_beam_from = from
+	_hit_fx(12)
+
+
 func boss_pos() -> Vector2:
 	if _dying > 0.0:
 		var dk := 1.0 - _dying / DIE
@@ -620,19 +629,12 @@ func _draw() -> void:
 				for seg: Array in [[0.0, gy - gap], [gy + gap, ground_y]]:
 					var y0: float = seg[0]
 					var y1: float = seg[1]
-					draw_rect(Rect2(p.x - wd * 0.5, y0, wd, y1 - y0), Color(wcol, 0.55))
-					draw_rect(Rect2(p.x - wd * 0.2, y0, wd * 0.4, y1 - y0), Color(wcol.lightened(0.6), 0.7))
-					var yy := y0
+					if y1 - y0 < 4.0:
+						continue
 					if s.get("gust", false):
-						# Rüzgâr: kıvrılan çizgiler
-						while yy < y1 - 10.0:
-							var off := sin(_t * 14.0 + yy * 0.05) * 10.0
-							draw_line(Vector2(p.x - wd * 0.5 + off, yy), Vector2(p.x + wd * 0.9 + off, yy + 8.0), Color(1.0, 0.92, 0.75, 0.6), 3.0)
-							yy += 30.0
+						_draw_dust_wall(p, y0, y1, wd, wcol)
 					else:
-						while yy < y1:
-							draw_colored_polygon(PackedVector2Array([Vector2(p.x - wd * 0.5, yy), Vector2(p.x - wd * 0.5 - 18.0, yy + 14.0), Vector2(p.x - wd * 0.5, yy + 28.0)]), Color(0.8, 0.93, 1.0, 0.8))
-							yy += 34.0
+						_draw_ice_wall(p, y0, y1, wd, wcol, y0 > 1.0)
 			"column":
 				var life: float = s["life"]
 				var k := clampf(float(s["t"]) / life, 0.0, 1.0)
@@ -651,11 +653,13 @@ func _draw() -> void:
 						draw_colored_polygon(PackedVector2Array([Vector2(rx - 24.0, ground_y), tip, Vector2(rx + 24.0, ground_y)]), Color(0.2, 0.14, 0.07, 0.95 * ra))
 						draw_line(Vector2(rx, ground_y), tip, Color(c, 0.7 * ra), 3.0)
 					continue
-				draw_rect(Rect2(p.x - wd * 0.5, y0, wd, y1 - y0), Color(c, 0.35 * alpha))
-				draw_rect(Rect2(p.x - wd * 0.25, y0, wd * 0.5, y1 - y0), Color(c.lightened(0.4), 0.6 * alpha))
-				for j in 6:
-					var yy := y0 + fposmod(_t * 900.0 + j * 120.0, y1 - y0)
-					draw_circle(Vector2(p.x + sin(_t * 20.0 + j) * wd * 0.3, yy), 5.0, Color(1, 1, 1, 0.5 * alpha))
+				# 2.09: düz dikdörtgen yerine türüne göre çizim (çarpışma kutusu aynı)
+				if life >= 1.0:
+					_draw_dust_wall(p, y0, y1, wd, c)
+				elif y0 <= 1.0:
+					_draw_fall(p, y0, y1, wd, c, k, alpha)
+				else:
+					_draw_burst_up(p, y0, y1, wd, c, k, alpha)
 	# 2. evre: renk öfkeye kayar, gözler parlar
 	var ce := c.lerp(Color(1.0, 0.3, 0.2), 0.55) if phase == 2 else c
 	if _dying > 0.0:
@@ -664,6 +668,8 @@ func _draw() -> void:
 		_draw_boss(boss_pos(), ce, a)
 	if max_hp > 0 and active:
 		_draw_ayaz_ui(a)
+	elif _beam > 0.0 and (active or _dying > 0.0):
+		_draw_fireball(a)
 	# Ad kartı (giriş) ve öfke parlaması
 	if active and _intro > 0.0:
 		var na := clampf(minf((INTRO - _intro) * 6.0, _intro * 4.0), 0.0, 1.0)
@@ -737,6 +743,122 @@ func _draw_defeat(c: Color, a: float) -> void:
 	if k > 0.7:
 		var fk := (k - 0.7) / 0.3
 		draw_circle(gp, 60.0 + fk * 260.0, Color(1.0, 0.95, 0.8, 0.5 * (1.0 - fk) * a))
+
+
+## Alevden patrona giden ateş topu: yolun üstünde uçan top + isabette patlama halkası
+## Kayan toz/kum duvarı: dönen toz yumakları, kıvrılan rüzgâr çizgileri, yumuşak kenar
+func _draw_dust_wall(p: Vector2, y0: float, y1: float, wd: float, c: Color) -> void:
+	var base := c.darkened(0.25)
+	var yy := y0
+	var i := 0
+	while yy < y1:
+		var sw := sin(_t * 6.0 + yy * 0.02) * wd * 0.25
+		var r := wd * (0.55 + 0.15 * sin(i * 1.7 + _t * 4.0))
+		draw_circle(Vector2(p.x + sw, yy), r * 1.25, Color(base, 0.22))
+		draw_circle(Vector2(p.x + sw * 0.6, yy), r, Color(base.lightened(0.15), 0.45))
+		draw_circle(Vector2(p.x + sw * 0.3 - r * 0.25, yy - r * 0.2), r * 0.55, Color(c.lightened(0.45), 0.4))
+		yy += wd * 0.55
+		i += 1
+	var ly := y0 + 20.0
+	while ly < y1 - 20.0:
+		var ph := _t * 9.0 + ly * 0.04
+		var pts := PackedVector2Array()
+		for j in 7:
+			var u := j / 6.0
+			pts.append(Vector2(p.x - wd * 0.7 + u * wd * 1.4, ly + sin(ph + u * 3.0) * 10.0 - u * 14.0))
+		draw_polyline(pts, Color(c.lightened(0.6), 0.55), 3.0, true)
+		ly += 64.0
+	for j in 8:
+		var k := fposmod(_t * (0.9 + j * 0.13) + j * 0.37, 1.0)
+		draw_circle(Vector2(p.x + wd * 0.9 - k * wd * 2.4, lerpf(y1, y0, fposmod(j * 0.29, 1.0))), 3.0 + (j % 3), Color(c.darkened(0.4), 0.8 * (1.0 - k)))
+
+
+## Yukarıdan düşen buz/taş: üstten aşağı solan iz, düşen sivri parçalar, yerde çarpma tozu
+func _draw_fall(p: Vector2, y0: float, y1: float, wd: float, c: Color, k: float, alpha: float) -> void:
+	var e := PackedVector2Array()
+	var hw := wd * 0.32
+	draw_primitive(PackedVector2Array([Vector2(p.x - hw, y0), Vector2(p.x + hw, y0), Vector2(p.x + hw * 0.6, y1), Vector2(p.x - hw * 0.6, y1)]),
+		PackedColorArray([Color(c, 0.0), Color(c, 0.0), Color(c.lightened(0.5), 0.75 * alpha), Color(c.lightened(0.5), 0.75 * alpha)]), e)
+	for j in 4:
+		var u := clampf(k * 1.6 - j * 0.12, 0.0, 1.0)
+		var cy := lerpf(y0 + 40.0, y1 - 20.0, pow(u, 0.7))
+		var cx := p.x + (j - 1.5) * wd * 0.22
+		var ln := 46.0 - j * 6.0
+		var pw := 11.0 - j
+		var pts := PackedVector2Array([Vector2(cx, cy - ln), Vector2(cx + pw, cy - ln * 0.35), Vector2(cx, cy + ln * 0.25), Vector2(cx - pw, cy - ln * 0.35)])
+		draw_colored_polygon(pts, Color(c.lightened(0.25), alpha))
+		draw_colored_polygon(PackedVector2Array([pts[0], pts[1], pts[2]]), Color(c.darkened(0.3), 0.8 * alpha))
+		draw_line(pts[0], pts[2], Color(1, 1, 1, 0.6 * alpha), 1.5, true)
+	if k > 0.4:
+		var bk := (k - 0.4) / 0.6
+		for j in 6:
+			var ang := PI + j / 5.0 * PI
+			draw_circle(Vector2(p.x, y1) + Vector2.from_angle(ang) * (20.0 + 50.0 * bk), 10.0 * (1.0 - bk) + 3.0, Color(c.lightened(0.5), 0.7 * alpha))
+		Cine.glow(self, Vector2(p.x, y1 - 10.0), 70.0, Color(c.lightened(0.4), 0.6 * alpha), 8)
+
+
+## Yerden fışkıran sivri kaya/kum: yükselen dikenler ve savrulan taşlar
+func _draw_burst_up(p: Vector2, y0: float, y1: float, wd: float, c: Color, k: float, alpha: float) -> void:
+	var gy := minf(y1, ground_y)
+	var grow := clampf(k * 4.0, 0.0, 1.0)
+	var top := lerpf(gy, y0, grow)
+	var e := PackedVector2Array()
+	draw_primitive(PackedVector2Array([Vector2(p.x - wd * 0.5, top), Vector2(p.x + wd * 0.5, top), Vector2(p.x + wd * 0.5, gy), Vector2(p.x - wd * 0.5, gy)]),
+		PackedColorArray([Color(c, 0.0), Color(c, 0.0), Color(c, 0.45 * alpha), Color(c, 0.45 * alpha)]), e)
+	for j in 5:
+		var bx := p.x - wd * 0.5 + (j + 0.5) * wd / 5.0
+		var hh := (gy - top) * (0.55 + 0.45 * absf(sin(j * 2.1)))
+		var tip := Vector2(bx + sin(j * 1.3) * 6.0, gy - hh)
+		draw_colored_polygon(PackedVector2Array([Vector2(bx - 13.0, gy), tip, Vector2(bx + 13.0, gy)]), Color(c.darkened(0.35), 0.95 * alpha))
+		draw_colored_polygon(PackedVector2Array([Vector2(bx - 13.0, gy), tip, Vector2(bx - 2.0, gy)]), Color(c.lightened(0.2), 0.9 * alpha))
+	for j in 7:
+		var u := fposmod(k * 1.5 + j * 0.15, 1.0)
+		draw_circle(Vector2(p.x + (j - 3) * 14.0 * (1.0 + u), lerpf(gy, y0, u)), 6.0 - u * 3.0, Color(c.darkened(0.2), alpha * (1.0 - u)))
+
+
+## Ayaz'ın buz duvarı: sivri ön yüz, açık/koyu kristal yüzeyler, boşluğa bakan uçta sarkıt
+func _draw_ice_wall(p: Vector2, y0: float, y1: float, wd: float, col: Color, tip_up: bool) -> void:
+	var hw := wd * 0.5
+	var lf := PackedVector2Array()
+	var n := maxi(2, int((y1 - y0) / 34.0))
+	for i in n + 1:
+		var y := lerpf(y0, y1, float(i) / n)
+		lf.append(Vector2(p.x - hw - (14.0 if i % 2 == 1 else 0.0), y))
+	var poly := PackedVector2Array(lf)
+	poly.append(Vector2(p.x + hw, y1))
+	poly.append(Vector2(p.x + hw, y0))
+	draw_colored_polygon(poly, Color(col.darkened(0.15), 0.9))
+	for i in n:
+		var a := lf[i]
+		var b := lf[i + 1]
+		var m := Vector2(p.x + hw * 0.2, (a.y + b.y) * 0.5)
+		draw_colored_polygon(PackedVector2Array([a, m, b]), Color(col.lightened(0.45), 0.85))
+		draw_colored_polygon(PackedVector2Array([a, Vector2(p.x + hw, a.y), m]), Color(col.darkened(0.35), 0.55))
+		draw_line(a, m, Color(1, 1, 1, 0.55), 1.5, true)
+	draw_polyline(lf, Color(1, 1, 1, 0.9), 2.5, true)
+	# Boşluğa bakan uç: kısa sarkıtlar
+	var ey := y0 if tip_up else y1
+	var dy := -1.0 if tip_up else 1.0
+	for i in 3:
+		var x := p.x - hw + (i + 0.5) * wd / 3.0
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 7.0, ey), Vector2(x + 7.0, ey), Vector2(x, ey + dy * (10.0 + 6.0 * (i % 2)))]), Color(0.9, 0.97, 1.0, 0.95))
+	Cine.glow(self, Vector2(p.x, (y0 + y1) * 0.5), minf(120.0, (y1 - y0) * 0.5), Color(col, 0.18), 6)
+
+
+func _draw_fireball(a: float) -> void:
+	var to := boss_pos() + Vector2(-50, -40)
+	var u := clampf((1.0 - _beam) * 3.0, 0.0, 1.0)   # ilk ~0.17 sn uçuş, sonra isabet
+	if u < 1.0:
+		var p := _beam_from.lerp(to, u) + Vector2(0, -sin(u * PI) * 60.0)
+		for k in 5:
+			var q := _beam_from.lerp(to, maxf(0.0, u - k * 0.05)) + Vector2(0, -sin(maxf(0.0, u - k * 0.05) * PI) * 60.0)
+			draw_circle(q, 16.0 - k * 2.5, Color(1.0, 0.55 + k * 0.06, 0.2, (0.7 - k * 0.12) * a))
+		Cine.glow(self, p, 70.0, Color(1.0, 0.7, 0.3, 0.8 * a), 8)
+		draw_circle(p, 13.0, Color(1.0, 0.95, 0.75, a))
+	else:
+		var h := clampf(_beam * 1.5, 0.0, 1.0)
+		Cine.glow(self, to, 150.0 * h, Color(1.0, 0.6, 0.25, 0.75 * h * a), 10)
+		draw_arc(to, 40.0 + (1.0 - h) * 90.0, 0.0, TAU, 32, Color(1.0, 0.9, 0.6, 0.9 * h * a), 6.0 * h + 1.0, true)
 
 
 func _draw_ayaz_ui(a: float) -> void:
