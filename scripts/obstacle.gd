@@ -977,8 +977,15 @@ func _draw_avalanche() -> void:
 	var gb := band_bot
 	# Sığınak şeridi: uyarıdan çarpışma bitene dek görünür, uyarı ilerledikçe parlar
 	var blink := 0.5 + 0.5 * sin(_t * (8.0 + 10.0 * wk))
+	# 2.10: düz kutu yerine kenarlardan içe solan yumuşak ışık şeridi
 	var ba := (0.1 + 0.16 * wk) if _t < AV_WARN else 0.16
-	draw_rect(Rect2(o, gt, view_w, gb - gt), Color(0.6, 0.85, 1.0, ba))
+	var e0 := PackedVector2Array()
+	var hb := minf(46.0, (gb - gt) * 0.35)
+	var cin := Color(0.6, 0.85, 1.0, 0.0)
+	var cout := Color(0.7, 0.9, 1.0, ba * 2.2)
+	draw_primitive(PackedVector2Array([Vector2(o, gt), Vector2(o + view_w, gt), Vector2(o + view_w, gt + hb), Vector2(o, gt + hb)]), PackedColorArray([cout, cout, cin, cin]), e0)
+	draw_primitive(PackedVector2Array([Vector2(o, gb - hb), Vector2(o + view_w, gb - hb), Vector2(o + view_w, gb), Vector2(o, gb)]), PackedColorArray([cin, cin, cout, cout]), e0)
+	draw_rect(Rect2(o, gt, view_w, gb - gt), Color(0.6, 0.85, 1.0, ba * 0.15))
 	var lc := Color(0.85, 0.95, 1.0, 0.45 + 0.45 * blink)
 	var x0 := o + 10.0
 	while x0 < o + view_w:
@@ -1019,12 +1026,31 @@ func _draw_avalanche() -> void:
 		for i in n + 1:
 			var y := lerpf(y0, y1, float(i) / n)
 			poly.append(Vector2(sin(_t * 9.0 + y * 0.03) * 16.0 + 8.0, y))
-		poly.append(Vector2(AV_THICK + 200.0, y1))
-		poly.append(Vector2(AV_THICK + 200.0, y0))
-		draw_colored_polygon(poly, Color(0.9, 0.95, 1.0, 0.93))
+		poly.append(Vector2(AV_THICK + 40.0, y1))
+		poly.append(Vector2(AV_THICK + 40.0, y0))
+		draw_colored_polygon(poly, Color(0.86, 0.92, 1.0, 0.93))
+		# Arka kenar: sert çizgi yerine kar tozuna dönüşerek solar
+		var e1 := PackedVector2Array()
+		var cA := Color(0.86, 0.92, 1.0, 0.93)
+		var cB := Color(0.86, 0.92, 1.0, 0.0)
+		draw_primitive(PackedVector2Array([Vector2(AV_THICK + 40.0, y0), Vector2(AV_THICK + 220.0, y0), Vector2(AV_THICK + 220.0, y1), Vector2(AV_THICK + 40.0, y1)]), PackedColorArray([cA, cB, cB, cA]), e1)
+		# 2.10: gövdede yuvarlanan kar topakları ve buz parçaları (düz beyaz yerine doku)
+		for i in 14:
+			var sd := _seeds[(i * 3 + part * 7) % 40]
+			var yy := lerpf(y0, y1, fposmod(sd + i * 0.071, 1.0))
+			var xx := 40.0 + sd * (AV_THICK + 120.0)
+			var rr := 18.0 + 26.0 * _seeds[(i + 11) % 40]
+			var rot := _t * (2.0 + sd * 3.0)
+			draw_circle(Vector2(xx, yy), rr, Color(0.7, 0.8, 0.95, 0.55))
+			draw_circle(Vector2(xx - rr * 0.25, yy - rr * 0.3), rr * 0.6, Color(1, 1, 1, 0.6))
+			if i % 3 == 0:
+				var q := PackedVector2Array()
+				for j in 4:
+					q.append(Vector2(xx, yy) + Vector2.from_angle(rot + j * TAU / 4.0 + (0.3 if j % 2 == 0 else 0.0)) * rr * (0.9 if j % 2 == 0 else 0.55))
+				draw_colored_polygon(q, Color(0.6, 0.8, 1.0, 0.75))
 		# Derinlik: arkaya doğru mavileşen gölge, önde kabaran kar bulutları
 		var e := PackedVector2Array()
-		draw_primitive(PackedVector2Array([Vector2(30, y0), Vector2(AV_THICK + 200.0, y0), Vector2(AV_THICK + 200.0, y1), Vector2(30, y1)]),
+		draw_primitive(PackedVector2Array([Vector2(30, y0), Vector2(AV_THICK + 40.0, y0), Vector2(AV_THICK + 40.0, y1), Vector2(30, y1)]),
 			PackedColorArray([Color(0.6, 0.72, 0.9, 0.0), Color(0.55, 0.68, 0.88, 0.6), Color(0.55, 0.68, 0.88, 0.6), Color(0.6, 0.72, 0.9, 0.0)]), e)
 		var step_i := 1 if _q > 0 else 2
 		for i in range(0, n + 1, step_i):
