@@ -3931,8 +3931,8 @@ func _notification(what: int) -> void:
 			# Günde en fazla bir hatırlatma: öncekini sil, ~22 saat sonrasına bir tane kur
 			if notify != null:
 				notify.on_background()
-	if what == NOTIFICATION_APPLICATION_RESUMED and notify != null and not autoplay:
-		notify.on_foreground()
+	# 2.08: geri dönüşte bildirim eklentisi çağrılmaz (Vivo/Android 16'da geri dönüşten hemen sonra
+	# SIGABRT çökmesi vardı). Bekleyen hatırlatma bir sonraki arka plana çıkışta zaten silinip yeniden kurulur.
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		pressing = false
 		if crashlog != null:
