@@ -648,6 +648,8 @@ var _tier_tw: Tween = null
 var rare_kind := 0           # sıradaki özel korun türü (Rewards.NONE/RARE/LEGEND)
 var rare_next_d := 1.0e9     # tur başından bu kadar yol sonra yer aranır
 var rare_wait := 0.0         # riskli yer beklenen süre; dolarsa yüksek tavana konur
+## 2.13: bölümde toplanan nadir/efsanevi Kor bölüm bitince verilir (sönersen gider)
+var rare_pending := 0
 var risky_want := false      # bu bölümde riskli rota kurulacak
 var risky_done := false
 var ember_timer := 1.0
@@ -1036,6 +1038,7 @@ func _ready() -> void:
 	menu.services = services
 	menu.crashlog = crashlog
 	services.ad_finished.connect(_on_ad_finished)
+	services.analytics_consent.connect(crashlog.set_analytics_consent)
 	services.purchase_finished.connect(_on_purchase_finished)
 	notify = NotifyScript.new()
 	notify.progress = progress
@@ -2342,8 +2345,10 @@ func _finalize_run() -> void:
 	if run_goal_done:
 		rewards.append(tr("Tur görevi tamam: +%d Kor") % RUN_GOAL_KOR)
 	var rare_line := _odul_result_line()
-	if rare_line != "":
+	if rare_line != "" and not level_mode:
 		rewards.append(rare_line)
+	elif rare_line != "" and rare_pending > 0:
+		rewards.append(tr("Nadir Kor bölüm bitince verilir"))
 	if not progress.welcome_done and (first_run or int(progress.life["runs"]) > 1):
 		progress.welcome_done = true
 		progress.save()
@@ -2391,7 +2396,7 @@ func _finalize_run() -> void:
 			progress.rate_state = 1
 			progress.rate_later_run = int(progress.life["runs"])
 			progress.save()
-	_show_result(score, maxi(0, progress.kor - kor_before) + int(stats.get("rare_kor", 0)), rec_text, rec_col, rewards, goal)
+	_show_result(score, maxi(0, progress.kor - kor_before) + (0 if level_mode else int(stats.get("rare_kor", 0))), rec_text, rec_col, rewards, goal)
 	_show_death_buttons()
 	center_label.hide()
 	hint_label.hide()
@@ -7091,14 +7096,17 @@ func _check_segment_hits() -> void:
 		if touching and gate_iframe <= 0.0:
 			p["hit"] = true
 			gate_iframe = GATE_IFRAME
+			# Kaya seni boşluğa doğru geri iter
+			vel.y = 320.0 if fy < p["gap_y"] else -380.0
+			# 2.13: kalkan kayaya çarpınca da korur (itme kalır, ısı gitmez)
+			if _shield_blocks(fire.position):
+				continue
 			# Soğukken kaya tek başına öldürmesin: düşük ısıda darbe yarıya iner
 			var gh := GATE_HIT if temp > 25.0 else GATE_HIT * 0.5
 			temp -= gh
 			world_hit = true
 			_hurt("rock")
 			seg_chain = 0
-			# Kaya seni boşluğa doğru geri iter
-			vel.y = 320.0 if fy < p["gap_y"] else -380.0
 			shake = maxf(shake, 0.5)
 			hud.flash = maxf(hud.flash, 0.7)
 			_popup(fire.position + Vector2(-60, -110), "-%d°" % int(gh), Color(1.0, 0.6, 0.5))
@@ -7929,9 +7937,18 @@ func _complete_level() -> void:
 	_level_quest_stats(true)
 	# Beceri ödülleri (hasarsız, boss ustası, seri ustası): bir kez verilir, şeritte/sonuçta satır olur
 	var skill: Array = _grant_level_skill()
+	# 2.13: bölümde toplanan nadir Kor şimdi verilir
+	var rare_got := rare_pending
+	if rare_pending > 0:
+		progress.kor += rare_pending
+		progress.kor_lifetime += rare_pending
+		rare_pending = 0
 	if level_info["final"]:
-		if int(skill[1]) > 0:
-			progress.save()
+		# 2.13: final bölümü de sandık ve alev puanı verir (önceden atlanıyordu)
+		var fst := ProgressScript.star_bits(mask)
+		progress.level_chest(level_g, fst, bool(res[2]))
+		progress.add_flame_xp((20 + 10 * fst) if bool(res[2]) else (8 + 4 * fst))
+		progress.save()
 		# level_mode açık kalır: sonuçta bölüm mesafesi sayılır, serbest uçuş rekoruna 2400 m yazılmaz
 		_start_finale()
 		return
@@ -7962,7 +7979,7 @@ func _complete_level() -> void:
 	# Bölüm ödülü (eski sandık): Kor tek satırda toplanır, ayrıca ekran yok
 	var nst := ProgressScript.star_bits(mask)
 	var ch: Dictionary = progress.level_chest(level_g, nst, bool(res[2]))
-	var kor_total := int(res[1]) + int(ch["kor"]) + int(skill[1])
+	var kor_total := int(res[1]) + int(ch["kor"]) + int(skill[1]) + rare_got
 	# "Kor bereketi": bölüm ödülüne +%8/seviye
 	var kor_up := progress.kor_bonus(kor_total)
 	if kor_up > 0:
@@ -8941,14 +8958,17 @@ func _update_fields(delta: float) -> void:
 			vel += f.pull_at(fp) * delta
 			if f.hit_cd <= 0.0 and fp.distance_to(f.position) < FieldScript.VORTEX_CORE_R + 18.0:
 				f.hit_cd = 0.8
-				temp -= VORTEX_HIT
-				_hurt("vortex")
-				world_hit = true
 				# Merkezden dışarı it
 				var out := (fp - f.position).normalized()
 				if out == Vector2.ZERO:
 					out = Vector2.UP
 				vel = out * 520.0
+				# 2.13: kalkan girdapta da korur
+				if _shield_blocks(fp):
+					continue
+				temp -= VORTEX_HIT
+				_hurt("vortex")
+				world_hit = true
 				shake = 0.3
 				hud.flash = 1.0
 				_popup(fp, "-%d°" % int(VORTEX_HIT), Color(0.8, 0.7, 1.0))
@@ -9366,6 +9386,7 @@ func _odul_reset() -> void:
 	stats["rare"] = 0
 	stats["legend"] = 0
 	stats["rare_kor"] = 0
+	rare_pending = 0
 	stats["risky"] = 0
 	risky_want = false
 	risky_done = false
@@ -9442,9 +9463,12 @@ func _odul_update(delta: float) -> void:
 ## Nadir/efsanevi kor alındı: Kor hemen eklenir ve kaydedilir, kısa ağır çekim, patlama, ses, kart
 func _rare_collect(kind: int, at: Vector2) -> void:
 	var v := Rewards.value(kind)
-	progress.kor += v
-	progress.kor_lifetime += v
-	progress.save()
+	if level_mode:
+		rare_pending += v
+	else:
+		progress.kor += v
+		progress.kor_lifetime += v
+		progress.save()
 	stats["rare_kor"] = int(stats.get("rare_kor", 0)) + v
 	if kind == Rewards.LEGEND:
 		stats["legend"] = int(stats.get("legend", 0)) + 1

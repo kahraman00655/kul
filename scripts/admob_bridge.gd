@@ -6,6 +6,8 @@ extends Node
 ## gerçek reklama tıklamak AdMob hesabını kapatabilir. Play'e giden AAB gerçek birimleri kullanır.
 
 signal finished(placement: String, rewarded: bool)
+## 2.13: onay durumu belli olunca (analitik izni için): true = izin var ya da gerekmiyor
+signal consent_known(granted: bool)
 
 const APP_ID := "ca-app-pub-5211518223864057~6886683292"
 const REAL_UNITS := {
@@ -160,6 +162,7 @@ func _on_privacy_dismissed(_e: FormError) -> void:
 func _init_ads() -> void:
 	if initialized:
 		return
+	consent_known.emit(can_request_ads())
 	if not can_request_ads():
 		_d("başlat", "onay bekleniyor")
 		_consent_retry_ms = Time.get_ticks_msec() + CONSENT_RETRY_MS

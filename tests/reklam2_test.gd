@@ -182,8 +182,9 @@ func _process(delta: float) -> bool:
 				_fail("sandık 2 kat açılmadı")
 			m.menu.close()
 			m.menu.show_buttons(true)
-			if m.menu._dchest_btn.visible:
-				_fail("sandık alındıktan sonra düğme kalmamalı")
+			# 2.13: alındıktan sonra düğme geri sayım gösterir ("N sa sonra")
+			if m.menu._dchest_btn.visible and m.menu._dchest_btn.text == m.tr("Günlük sandık"):
+				_fail("sandık alındıktan sonra düğme geri sayım göstermeli")
 			# 2x: bölüm 1-7 (g=6)
 			m._start_level(6)
 			step = 1

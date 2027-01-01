@@ -108,7 +108,11 @@ func pending(now := -1) -> int:
 
 
 func gift_ready(today := -1) -> bool:
-	return level("kulube") > 0 and gift_day != (_today() if today < 0 else today)
+	var d := _today() if today < 0 else today
+	# 2.13: saat geri/ileri alınarak armağan tekrar alınmasın
+	if today < 0 and not preload("res://scripts/progress.gd").clock_ok():
+		return false
+	return level("kulube") > 0 and d > gift_day
 
 
 ## Ocak birikimini ve günlük armağanı toplar; toplanan Kor'u döndürür

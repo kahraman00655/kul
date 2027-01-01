@@ -90,12 +90,31 @@ func _init_analytics() -> void:
 	a.call("initialize")
 
 
+## 2.13: veri toplama, reklam onayı (UMP) belli olana kadar kapalı; AB'de izin yoksa kapalı kalır
+var _an: Object = null
+var _an_consent := -1   # -1 bilinmiyor, 0 izin yok, 1 izin var / gerekmiyor
+
+
 func _on_analytics_ready(ok2: bool, a: Object) -> void:
 	if not ok2:
 		return
-	a.call("set_consent", {"analytics_storage": true, "ad_storage": false, "ad_user_data": false, "ad_personalization": false})
-	a.call("set_analytics_collection_enabled", true)
+	_an = a
+	a.call("set_analytics_collection_enabled", false)
 	AnalyticsRef.attach(a)
+	_apply_analytics_consent()
+
+
+func set_analytics_consent(granted: bool) -> void:
+	_an_consent = 1 if granted else 0
+	_apply_analytics_consent()
+
+
+func _apply_analytics_consent() -> void:
+	if _an == null or _an_consent < 0:
+		return
+	var on := _an_consent == 1
+	_an.call("set_consent", {"analytics_storage": on, "ad_storage": false, "ad_user_data": false, "ad_personalization": false})
+	_an.call("set_analytics_collection_enabled", on)
 
 
 func note(event: String) -> void:

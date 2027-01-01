@@ -295,17 +295,29 @@ func _update_dchest_btn() -> bool:
 	if _dchest_btn == null:
 		return false
 	var claim := progress.dchest_claimable()
-	var show := _buttons_on and not _buttons_simple and progress.feature_open("dchest") \
-		and (claim or (progress.dchest_can_double() and _dchest_ad_ok()))
+	# 2.13: açıldıktan sonra gizlenmez, bir sonraki sandığa kalan süreyi gösterir
+	var show := _buttons_on and not _buttons_simple and progress.feature_open("dchest")
 	_dchest_btn.visible = show
-	if _dchest_btn.text != tr("Günlük sandık"):
-		_dchest_btn.text = tr("Günlük sandık")
+	var want := tr("Günlük sandık")
+	if not claim and not (progress.dchest_can_double() and _dchest_ad_ok()):
+		want = dchest_wait_text()
+	if _dchest_btn.text != want:
+		_dchest_btn.text = want
 		_fit_text(_dchest_btn)
 		_place_dchest()
 	var is_new := progress.feature_new("dchest")
 	_badge(_dchest_btn, show and is_new)
 	(_dchest_btn.get_node("Dot") as Control).visible = show and claim and not is_new
 	return show and is_new
+
+
+## Yerel gece yarısına (yeni sandık) kalan süre: "5 sa sonra" / "40 dk sonra"
+static func dchest_wait_text(now := {}) -> String:
+	var t: Dictionary = now if not now.is_empty() else Time.get_datetime_dict_from_system()
+	var left := 86400 - (int(t["hour"]) * 3600 + int(t["minute"]) * 60 + int(t["second"]))
+	if left >= 3600:
+		return TranslationServer.translate("%d sa sonra") % ceili(left / 3600.0)
+	return TranslationServer.translate("%d dk sonra") % maxi(1, ceili(left / 60.0))
 
 
 ## Düğmenin sağ üst köşesindeki "YENİ!" rozeti (yoksa oluşturur)
@@ -454,7 +466,18 @@ func _scroll_moved() -> bool:
 
 
 ## OYNA düğmesi hafifçe nefes alır: ana ekran canlı hissettirsin
+var _dchest_tick := 0.0
+
+
 func _process(_delta: float) -> void:
+	# 2.13: sandık geri sayımı dakikada bir tazelenir (gece yarısı düğme yeniden "Günlük sandık" olur)
+	_dchest_tick -= _delta
+	if _dchest_tick <= 0.0 and _dchest_btn != null and _dchest_btn.visible:
+		_dchest_tick = 30.0
+		var t0 := _dchest_btn.text
+		_update_dchest_btn()
+		if _dchest_btn.text != t0:
+			update_dots()
 	if _play_btn and _play_btn.visible:
 		var w := sin(Time.get_ticks_msec() * 0.003)
 		var k := 1.0 + 0.02 * w
@@ -650,8 +673,13 @@ func _copy_friend_code() -> void:
 	if code == "":
 		return
 	var m := FriendCode.distance(ghost.best)
-	DisplayServer.clipboard_set(tr("ASHBOUND'da %d m rekorumu geçebilir misin? Kodu oyunda Daha fazla > Arkadaşla yarış bölümüne yapıştır:") % m + "\n" + code)
-	_friend_msg = tr("Kod panoya kopyalandı. Mesajla arkadaşına gönder.")
+	var msg := tr("ASHBOUND'da %d m rekorumu geçebilir misin? Kodu oyunda Daha fazla > Arkadaşla yarış bölümüne yapıştır:") % m + "\n" + code
+	DisplayServer.clipboard_set(msg)
+	# 2.13: kod panoya da kopyalanır, ayrıca Android paylaşım menüsü açılır
+	if preload("res://scripts/share_text.gd").share(preload("res://scripts/share_text.gd").with_link(msg)):
+		_friend_msg = tr("Kod kopyalandı, paylaşım menüsü açıldı.")
+	else:
+		_friend_msg = tr("Kod panoya kopyalandı. Mesajla arkadaşına gönder.")
 	if sfx:
 		sfx.play("pickup", -6.0)
 	_rebuild()

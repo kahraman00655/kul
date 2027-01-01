@@ -187,6 +187,7 @@ static func _wisps(ci: CanvasItem, view: Vector2, gy: float, t: float, scroll: f
 
 
 static func _aurora(ci: CanvasItem, view: Vector2, gy: float, t: float, a: float) -> void:
+	var _aur = preload("res://scripts/tris2d.gd").new()
 	var cols := [Color(0.3, 1.0, 0.7), Color(0.4, 0.8, 1.0), Color(0.7, 0.5, 1.0)]
 	for r in 3:
 		var base := gy * (0.14 + r * 0.07)
@@ -202,10 +203,10 @@ static func _aurora(ci: CanvasItem, view: Vector2, gy: float, t: float, a: float
 			colors.append(Color(c.r, c.g, c.b, 0.0))
 			colors.append(Color(c.r, c.g, c.b, al))
 			x += 40.0
-		# şerit: dikey geçişli dörtgenler
+		# şerit: dikey geçişli dörtgenler (2.13: hepsi tek çizim çağrısında)
 		for i in range(0, top.size() - 2, 2):
-			ci.draw_polygon(PackedVector2Array([top[i], top[i + 2], top[i + 3], top[i + 1]]),
-				PackedColorArray([colors[i], colors[i + 2], colors[i + 3], colors[i + 1]]))
+			_aur.quad(top[i], top[i + 2], top[i + 3], top[i + 1], colors[i], colors[i + 2], colors[i + 3], colors[i + 1])
+	_aur.flush(ci)
 
 
 static func _lightning(ci: CanvasItem, view: Vector2, gy: float, t: float, a: float) -> void:

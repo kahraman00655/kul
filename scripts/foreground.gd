@@ -22,6 +22,9 @@ var low_power := false
 var _scroll := 0.0
 var _t := 0.0
 var _blades: Array = []   # {x, h, w, lean, kind}
+## 2.13: bütün ön plan tek çizim çağrısında (eskiden ot/taş başına onlarca çağrı)
+const Tris := preload("res://scripts/tris2d.gd")
+var _tr := Tris.new()
 var _bokeh: Array = []    # {p: Vector2, r, v: Vector2, a}
 
 
@@ -82,6 +85,7 @@ func _draw() -> void:
 			_blade(Vector2(x, base), float(b["h"]) * (base - ground_y + 20.0), float(b["w"]), float(b["lean"]) + sway, kind, dark, lit)
 	# 3) odak dışı kor bokehleri
 	if low_power:
+		_tr.emit(self)
 		return
 	for b: Dictionary in _bokeh:
 		var p: Vector2 = b["p"]
@@ -90,7 +94,8 @@ func _draw() -> void:
 		# Yumuşak kenarlı (sert disk değil): dıştan içe artan saydam halkalar
 		var a: float = float(b["a"]) * 0.55 * tw * (0.5 + 0.5 * h)
 		for k in 3:
-			draw_circle(p, r * (1.0 - k * 0.28), Color(1.0, 0.62 + 0.06 * k, 0.28, a * 0.45))
+			_tr.circle(p, r * (1.0 - k * 0.28), Color(1.0, 0.62 + 0.06 * k, 0.28, a * 0.45))
+	_tr.emit(self)
 
 
 func _ellipse(c: Vector2, rx: float, ry: float, col: Color) -> void:
@@ -98,7 +103,7 @@ func _ellipse(c: Vector2, rx: float, ry: float, col: Color) -> void:
 	for i in 24:
 		var a := i * TAU / 24.0
 		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
-	draw_colored_polygon(pts, col)
+	_tr.colored_polygon(pts, col)
 
 
 func _blade(p: Vector2, ht: float, w: float, lean: float, kind: int, col: Color, lit: float) -> void:
@@ -110,32 +115,32 @@ func _blade(p: Vector2, ht: float, w: float, lean: float, kind: int, col: Color,
 				var kk := float(k - 1)
 				var tip := p + Vector2((lean + kk * 0.35) * ht, -ht * (1.0 - absf(kk) * 0.25))
 				var pts := PackedVector2Array([p + Vector2(-w * 0.35 + kk * 4.0, 0), tip, p + Vector2(w * 0.35 + kk * 4.0, 0)])
-				draw_colored_polygon(pts, col)
+				_tr.colored_polygon(pts, col)
 				if lit > 0.02:
-					draw_line(p + Vector2(kk * 4.0, -2.0), tip, rim, 1.5, true)
+					_tr.line(p + Vector2(kk * 4.0, -2.0), tip, rim, 1.5, true)
 		2:
 			# eğrelti: kavisli sap, yanlarda yapraklar
 			var prev := p
 			for k in 6:
 				var f := (k + 1) / 6.0
 				var q := p + Vector2(lean * ht * f * f * 1.6 + f * w, -ht * 1.2 * f)
-				draw_line(prev, q, col, 3.0)
+				_tr.line(prev, q, col, 3.0)
 				var side := Vector2(10.0 * (1.0 - f) + 4.0, 3.0)
-				draw_colored_polygon(PackedVector2Array([q, q + Vector2(-side.x, side.y - 8.0), q + Vector2(-2, 4)]), col)
-				draw_colored_polygon(PackedVector2Array([q, q + Vector2(side.x, side.y - 8.0), q + Vector2(2, 4)]), col)
+				_tr.colored_polygon(PackedVector2Array([q, q + Vector2(-side.x, side.y - 8.0), q + Vector2(-2, 4)]), col)
+				_tr.colored_polygon(PackedVector2Array([q, q + Vector2(side.x, side.y - 8.0), q + Vector2(2, 4)]), col)
 				prev = q
 			if lit > 0.02:
-				draw_line(p, prev, rim, 1.5, true)
+				_tr.line(p, prev, rim, 1.5, true)
 		4:
 			# başaklı uzun ot: rüzgârla eğilen ince saplar
 			for k in 4:
 				var kk := float(k) - 1.5
 				var tip := p + Vector2((lean * 1.3 + kk * 0.18) * ht, -ht * (1.05 - absf(kk) * 0.12))
-				draw_line(p + Vector2(kk * 3.0, 0), tip, col, 2.0, true)
+				_tr.line(p + Vector2(kk * 3.0, 0), tip, col, 2.0, true)
 				var d := (tip - p).normalized()
-				draw_line(tip, tip - d * 12.0, col, 4.0, true)
+				_tr.line(tip, tip - d * 12.0, col, 4.0, true)
 				if lit > 0.02:
-					draw_line(tip, tip - d * 12.0, rim, 1.2, true)
+					_tr.line(tip, tip - d * 12.0, rim, 1.2, true)
 		5, 9, 10:
 			# kaya / moloz / sivri volkan kayası
 			var s := ht * (0.45 if kind == 5 else (0.35 if kind == 9 else 0.42))
@@ -146,37 +151,37 @@ func _blade(p: Vector2, ht: float, w: float, lean: float, kind: int, col: Color,
 				pts = PackedVector2Array([p + Vector2(-s, 0), p + Vector2(-s * 0.9, -s * 0.8), p + Vector2(s * 0.7, -s * 0.9), p + Vector2(s, 0)])
 			else:
 				pts = PackedVector2Array([p + Vector2(-s, 0), p + Vector2(-s * 0.8, -s * 0.55), p + Vector2(-s * 0.2, -s * 0.85), p + Vector2(s * 0.6, -s * 0.7), p + Vector2(s, 0)])
-			draw_polygon(pts, PackedColorArray([col, col, col, col, col].slice(0, pts.size())))
+			_tr.polygon(pts, PackedColorArray([col, col, col, col, col].slice(0, pts.size())))
 			var edge := Color(1.0, 0.4, 0.12, 0.35) if kind == 10 else rim
 			if lit > 0.02 or kind == 10:
-				draw_polyline(pts.slice(1, pts.size() - 1), Color(edge, maxf(edge.a, rim.a)), 1.6, true)
+				_tr.polyline(pts.slice(1, pts.size() - 1), Color(edge, maxf(edge.a, rim.a)), 1.6, true)
 		6:
 			# kuru çalı: dikenli ince dallar
 			for k in 7:
 				var a := -PI * 0.5 + (k - 3) * 0.3 + lean * 0.5
 				var l := ht * (0.45 + float((k * 5) % 4) * 0.1)
-				draw_line(p, p + Vector2(cos(a), sin(a)) * l, col, 2.0, true)
+				_tr.line(p, p + Vector2(cos(a), sin(a)) * l, col, 2.0, true)
 		7:
 			# saz ve su kamışı (kahverengi başlı)
 			for k in 4:
 				var kk := float(k) - 1.5
 				var tip := p + Vector2((lean + kk * 0.12) * ht, -ht * (1.15 - absf(kk) * 0.15))
-				draw_line(p + Vector2(kk * 4.0, 0), tip, col, 2.5, true)
+				_tr.line(p + Vector2(kk * 4.0, 0), tip, col, 2.5, true)
 				if k == 1 or k == 3:
 					var d := (tip - p).normalized()
-					draw_line(tip - d * 6.0, tip - d * 24.0, col, 7.0, true)
+					_tr.line(tip - d * 6.0, tip - d * 24.0, col, 7.0, true)
 				if lit > 0.02:
-					draw_line(p + Vector2(kk * 4.0, -2.0), tip, rim, 1.2, true)
+					_tr.line(p + Vector2(kk * 4.0, -2.0), tip, rim, 1.2, true)
 		8:
 			# kar tümseği: açık mavi-beyaz, sırtı parlak
 			var sc := Color(0.32, 0.38, 0.52)
-			draw_circle(p + Vector2(0, ht * 0.15), ht * 0.55, sc)
-			draw_circle(p + Vector2(-ht * 0.45, ht * 0.25), ht * 0.4, sc)
-			draw_arc(p + Vector2(0, ht * 0.15), ht * 0.55, PI * 1.15, PI * 1.85, 12, Color(0.8, 0.88, 1.0, 0.35), 2.0, true)
+			_tr.circle(p + Vector2(0, ht * 0.15), ht * 0.55, sc)
+			_tr.circle(p + Vector2(-ht * 0.45, ht * 0.25), ht * 0.4, sc)
+			_tr.arc(p + Vector2(0, ht * 0.15), ht * 0.55, PI * 1.15, PI * 1.85, 12, Color(0.8, 0.88, 1.0, 0.35), 2.0, true)
 		_:
 			# yuvarlak çalı
-			draw_circle(p + Vector2(0, -ht * 0.25), ht * 0.42, col)
-			draw_circle(p + Vector2(-ht * 0.3, -ht * 0.12), ht * 0.3, col)
-			draw_circle(p + Vector2(ht * 0.32, -ht * 0.1), ht * 0.32, col)
+			_tr.circle(p + Vector2(0, -ht * 0.25), ht * 0.42, col)
+			_tr.circle(p + Vector2(-ht * 0.3, -ht * 0.12), ht * 0.3, col)
+			_tr.circle(p + Vector2(ht * 0.32, -ht * 0.1), ht * 0.32, col)
 			if lit > 0.02:
-				draw_arc(p + Vector2(0, -ht * 0.25), ht * 0.42, PI * 1.1, PI * 1.9, 12, rim, 2.0, true)
+				_tr.arc(p + Vector2(0, -ht * 0.25), ht * 0.42, PI * 1.1, PI * 1.9, 12, rim, 2.0, true)

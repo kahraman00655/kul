@@ -133,7 +133,10 @@ func _play_checks() -> void:
 	if m.tier_label.text != m.tr("Zincir koptu"):
 		_fail("kopma etiketi yok: " + m.tier_label.text)
 	m.temp = maxf(m.temp, 70.0)
-	# 3) Nadir ve efsanevi kor: Kor eklenir ve kaydedilir
+	# 3) Nadir ve efsanevi kor: Kor eklenir ve kaydedilir (serbest uçuşta hemen; 2.13'ten beri
+	# bölümde bölüm bitince verilir, bkz. yeni213_test)
+	var lm0: bool = m.level_mode
+	m.level_mode = false
 	m.rare.clear()
 	var k0: int = m.progress.kor
 	m.rare.add(m.fire.position, Rewards.RARE)
@@ -144,6 +147,7 @@ func _play_checks() -> void:
 	m._odul_update(0.0)
 	if m.progress.kor - k0 != 125:
 		_fail("efsanevi kor +100 vermedi: %d" % (m.progress.kor - k0))
+	m.level_mode = lm0
 	var P: Script = load("res://scripts/progress.gd")
 	var p2 = P.new()
 	p2.load_data()

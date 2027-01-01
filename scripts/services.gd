@@ -7,6 +7,8 @@ extends CanvasLayer
 
 signal ad_finished(placement: String, rewarded: bool)
 signal purchase_finished(product_id: String, ok: bool)
+## 2.13: Firebase Analytics yalnızca onay varsa (ya da gerekmiyorsa) veri toplar
+signal analytics_consent(granted: bool)
 
 var test_mode := OS.is_debug_build() or OS.has_feature("testmode")
 ## Android'de gerçek AdMob (test derlemesinde Google'ın test reklamları)
@@ -35,8 +37,15 @@ func _ready() -> void:
 	_overlay.add_child(_label)
 	if ads_real:
 		_admob = load("res://scripts/admob_bridge.gd").new()
-		add_child(_admob)
 		_admob.finished.connect(_on_admob_finished)
+		_admob.consent_known.connect(_on_consent_known)
+		add_child(_admob)
+	else:
+		analytics_consent.emit.call_deferred(true)
+
+
+func _on_consent_known(granted: bool) -> void:
+	analytics_consent.emit(granted)
 
 
 var _pending_placement := ""

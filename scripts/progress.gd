@@ -266,6 +266,10 @@ var heart_ads := 0         # o gün reklamla alınan kalp
 var double_day := ""       # bölüm sonu 2x Kor: sayacın günü
 var double_n := 0          # o gün kaç kez 2x alındı
 var dchest_day := ""       # günlük sandığın açıldığı gün
+## 2.13 saat hilesi koruması: görülen en geç saat (unix sn). Saat bunun 2 saatten fazla gerisindeyse
+## (saat geri alınmış ya da ileri alınıp ödül alındıktan sonra düzeltilmiş) günlük ödüller beklenir.
+static var max_seen_unix := 0
+const CLOCK_SLACK := 7200
 var dchest_x2 := false     # o günün sandığı reklamla bir kez daha verildi mi
 var dchest_last := {}      # son sandığın ödülü {"kor": n} ya da {"item": id} (2 kat için)
 var stars: Array = []      # "2a", "2b", "2c" ...
@@ -336,6 +340,7 @@ func load_data() -> void:
 	double_day = str(cfg.get_value("ads", "double_day", ""))
 	double_n = int(cfg.get_value("ads", "double_n", 0))
 	dchest_day = str(cfg.get_value("ads", "dchest_day", ""))
+	max_seen_unix = maxi(max_seen_unix, int(cfg.get_value("stats", "max_seen", 0)))
 	dchest_x2 = bool(cfg.get_value("ads", "dchest_x2", false))
 	var dl = cfg.get_value("ads", "dchest_last", {})
 	dchest_last = dl if dl is Dictionary else {}
@@ -507,6 +512,8 @@ func save() -> void:
 	cfg.set_value("ads", "double_day", double_day)
 	cfg.set_value("ads", "double_n", double_n)
 	cfg.set_value("ads", "dchest_day", dchest_day)
+	clock_ok()
+	cfg.set_value("stats", "max_seen", max_seen_unix)
 	cfg.set_value("ads", "dchest_x2", dchest_x2)
 	cfg.set_value("ads", "dchest_last", dchest_last)
 	cfg.set_value("pass", "xp", pass_xp)
@@ -983,8 +990,16 @@ func reward_double(kor_earned: int) -> int:
 
 
 ## Günlük sandık: günde bir bedava; açınca reklamla bir kez daha (2 kat)
+## Saat güvenilir mi: şimdiki zaman görülen en geç zamanın çok gerisinde değil
+static func clock_ok() -> bool:
+	var now := int(Time.get_unix_time_from_system())
+	if now > max_seen_unix:
+		max_seen_unix = now
+	return now >= max_seen_unix - CLOCK_SLACK
+
+
 func dchest_claimable() -> bool:
-	return feature_open("dchest") and dchest_day != _day_key()
+	return feature_open("dchest") and dchest_day != _day_key() and clock_ok()
 
 
 func dchest_can_double() -> bool:
@@ -1304,7 +1319,7 @@ func next_goal(score_now: int) -> String:
 ## Bugün alınabilecek seri günü (1..7); bugün alındıysa 0
 func streak_pending() -> int:
 	var t := today()
-	if streak_last == t:
+	if streak_last == t or not clock_ok() or (streak_last != "" and _day_num(t) < _day_num(streak_last)):
 		return 0
 	if streak_last == "" or _day_num(t) - _day_num(streak_last) != 1 or streak_day >= 7:
 		return 1
@@ -1353,7 +1368,7 @@ static func today() -> String:
 ## Günün turu bitti: günün ilk turu Kor verir, en iyi skor saklanır
 func finish_daily(score: int) -> String:
 	var line := ""
-	if daily_date != today():
+	if daily_date != today() and clock_ok():
 		daily_date = today()
 		daily_best = 0
 		kor += DAILY_RUN_REWARD

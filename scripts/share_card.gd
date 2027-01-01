@@ -85,6 +85,10 @@ func share() -> void:
 				s.share_image(abs_path, "ASHBOUND", last_text, last_text)
 				_status.text = tr("Paylaşım menüsü açıldı")
 				return
+	# 2.13: Android'in kendi paylaşım menüsü (metin + mağaza bağlantısı); kart galeriye kaydedilmiş kalır
+	if preload("res://scripts/share_text.gd").share(preload("res://scripts/share_text.gd").with_link(last_text)):
+		_status.text = tr("Paylaşım menüsü açıldı")
+		return
 	DisplayServer.clipboard_set(last_text)
 	_status.text = tr("Bu sürümde paylaşım menüsü yok. Metin panoya kopyalandı, kart kaydedildi.")
 
