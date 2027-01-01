@@ -10,7 +10,7 @@ signal finished(placement: String, rewarded: bool)
 const APP_ID := "ca-app-pub-5211518223864057~6886683292"
 const REAL_UNITS := {
 	"revive": "ca-app-pub-5211518223864057/6935105551",
-	"kor": "ca-app-pub-5211518223864057/6210674686",
+	"kor": "ca-app-pub-5211518223864057/7132039960",  # 2.12: AdMob "Kor" birimi (eski kimlik HTTP 400 veriyordu)
 	"inter": "ca-app-pub-5211518223864057/3001223260",  # tur-arasi (geçiş)
 }
 const TEST_UNITS := {
