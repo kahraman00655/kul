@@ -63,6 +63,19 @@ func diag_text() -> String:
 	return "\n".join(lines)
 
 
+## Kapanışta eklentinin statik değişkenlerinde bizim geri çağrılarımız kalmasın
+func _exit_tree() -> void:
+	MobileAds._current_on_initialization_complete_listener = null
+	MobileAds._current_on_ad_inspector_closed_listener = null
+	UserMessagingPlatform._on_consent_form_load_success_listener_callback = null
+	UserMessagingPlatform._on_consent_form_load_failure_listener_callback = null
+	UserMessagingPlatform._on_privacy_options_form_dismissed_callback = null
+	UserMessagingPlatform.active_consent_form = null
+	_pending_form = null
+	_rewarded.clear()
+	_inter = null
+
+
 func _ready() -> void:
 	# Oyun duraklatılınca da (get_tree().paused) yeniden denemeler ve onay işlemeye devam etsin
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -96,7 +109,7 @@ func _on_form_loaded(form: ConsentForm) -> void:
 			return
 		_form_shown = true
 		_pending_form = null
-		form.show(func(_e: FormError) -> void: _init_ads())
+		form.show(_on_form_dismissed)
 	else:
 		_init_ads()
 
@@ -127,7 +140,18 @@ func privacy_options_required() -> bool:
 
 
 func show_privacy_options() -> void:
-	UserMessagingPlatform.show_privacy_options_form(func(_e: FormError) -> void: pass)
+	UserMessagingPlatform.show_privacy_options_form(_on_privacy_dismissed)
+
+
+## 2.11: eklentiye verilen geri çağrılar lambda DEĞİL, yöntemdir. Godot 4.7.2'de bir lambda kendi
+## betiğinden uzun yaşarsa (eklentinin statik değişkenlerinde kalırsa) uygulama kapanırken
+## "destroyed mutex" SIGABRT çökmesi oluyordu (Godot 4.8'de motor tarafında düzeltildi).
+func _on_form_dismissed(_e: FormError) -> void:
+	_init_ads()
+
+
+func _on_privacy_dismissed(_e: FormError) -> void:
+	pass
 
 
 func _init_ads() -> void:
@@ -143,12 +167,15 @@ func _init_ads() -> void:
 	cfg.max_ad_content_rating = RequestConfiguration.MAX_AD_CONTENT_RATING_T
 	MobileAds.set_request_configuration(cfg)
 	var listener := OnInitializationCompleteListener.new()
-	listener.on_initialization_complete = func(_s: InitializationStatus) -> void:
-		_d("başlat", "tamam")
-		_load_rewarded("revive")
-		_load_rewarded("kor")
-		_load_inter()
+	listener.on_initialization_complete = _on_ads_ready
 	MobileAds.initialize(listener)
+
+
+func _on_ads_ready(_s: InitializationStatus) -> void:
+	_d("başlat", "tamam")
+	_load_rewarded("revive")
+	_load_rewarded("kor")
+	_load_inter()
 
 
 func _process(_delta: float) -> void:
@@ -208,24 +235,32 @@ func _load_rewarded(placement: String) -> void:
 		return
 	_loading[placement] = true
 	var cb := RewardedAdLoadCallback.new()
-	cb.on_ad_loaded = func(ad: RewardedAd) -> void:
-		_loading.erase(placement)
-		_fails.erase(placement)
-		_loaded_at[placement] = Time.get_ticks_msec()
-		_rewarded[placement] = ad
-		_d(placement, "yüklendi")
-		var fs := FullScreenContentCallback.new()
-		fs.on_ad_dismissed_full_screen_content = func() -> void:
-			_done_rewarded(placement)
-		fs.on_ad_failed_to_show_full_screen_content = func(_e: AdError) -> void:
-			_earned = false
-			_done_rewarded(placement)
-		ad.full_screen_content_callback = fs
-	cb.on_ad_failed_to_load = func(_e: LoadAdError) -> void:
-		_d(placement, "yüklenemedi %d %s" % [_e.code, _e.message] if _e != null else "yüklenemedi")
-		_loading.erase(placement)
-		_schedule_retry(placement)
+	cb.on_ad_loaded = _on_rw_loaded.bind(placement)
+	cb.on_ad_failed_to_load = _on_rw_load_failed.bind(placement)
 	RewardedAdLoader.new().load(u, AdRequest.new(), cb)
+
+
+func _on_rw_loaded(ad: RewardedAd, placement: String) -> void:
+	_loading.erase(placement)
+	_fails.erase(placement)
+	_loaded_at[placement] = Time.get_ticks_msec()
+	_rewarded[placement] = ad
+	_d(placement, "yüklendi")
+	var fs := FullScreenContentCallback.new()
+	fs.on_ad_dismissed_full_screen_content = _done_rewarded.bind(placement)
+	fs.on_ad_failed_to_show_full_screen_content = _on_rw_show_failed.bind(placement)
+	ad.full_screen_content_callback = fs
+
+
+func _on_rw_show_failed(_e: AdError, placement: String) -> void:
+	_earned = false
+	_done_rewarded(placement)
+
+
+func _on_rw_load_failed(_e: LoadAdError, placement: String) -> void:
+	_d(placement, "yüklenemedi %d %s" % [_e.code, _e.message] if _e != null else "yüklenemedi")
+	_loading.erase(placement)
+	_schedule_retry(placement)
 
 
 func show_rewarded(placement: String) -> bool:
@@ -238,10 +273,13 @@ func show_rewarded(placement: String) -> bool:
 	_showing = true
 	_earned = false
 	var rl := OnUserEarnedRewardListener.new()
-	rl.on_user_earned_reward = func(_item: RewardedItem) -> void:
-		_earned = true
+	rl.on_user_earned_reward = _on_earned
 	(_rewarded[placement] as RewardedAd).show(rl)
 	return true
+
+
+func _on_earned(_item: RewardedItem) -> void:
+	_earned = true
 
 
 func _done_rewarded(placement: String) -> void:
@@ -263,23 +301,31 @@ func _load_inter() -> void:
 		return
 	_inter_loading = true
 	var cb := InterstitialAdLoadCallback.new()
-	cb.on_ad_loaded = func(ad: InterstitialAd) -> void:
-		_inter_loading = false
-		_fails.erase("inter")
-		_loaded_at["inter"] = Time.get_ticks_msec()
-		_inter = ad
-		_d("inter", "yüklendi")
-		var fs := FullScreenContentCallback.new()
-		fs.on_ad_dismissed_full_screen_content = func() -> void:
-			_done_inter()
-		fs.on_ad_failed_to_show_full_screen_content = func(_e: AdError) -> void:
-			_done_inter()
-		ad.full_screen_content_callback = fs
-	cb.on_ad_failed_to_load = func(_e: LoadAdError) -> void:
-		_d("inter", "yüklenemedi %d %s" % [_e.code, _e.message] if _e != null else "yüklenemedi")
-		_inter_loading = false
-		_schedule_retry("inter")
+	cb.on_ad_loaded = _on_inter_loaded
+	cb.on_ad_failed_to_load = _on_inter_load_failed
 	InterstitialAdLoader.new().load(u, AdRequest.new(), cb)
+
+
+func _on_inter_loaded(ad: InterstitialAd) -> void:
+	_inter_loading = false
+	_fails.erase("inter")
+	_loaded_at["inter"] = Time.get_ticks_msec()
+	_inter = ad
+	_d("inter", "yüklendi")
+	var fs := FullScreenContentCallback.new()
+	fs.on_ad_dismissed_full_screen_content = _done_inter
+	fs.on_ad_failed_to_show_full_screen_content = _on_inter_show_failed
+	ad.full_screen_content_callback = fs
+
+
+func _on_inter_show_failed(_e: AdError) -> void:
+	_done_inter()
+
+
+func _on_inter_load_failed(_e: LoadAdError) -> void:
+	_d("inter", "yüklenemedi %d %s" % [_e.code, _e.message] if _e != null else "yüklenemedi")
+	_inter_loading = false
+	_schedule_retry("inter")
 
 
 func show_inter() -> bool:

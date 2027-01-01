@@ -65,15 +65,20 @@ func _on_core_ready(ok: bool) -> void:
 	if not ok or not Engine.has_singleton("GodotxFirebaseCrashlytics"):
 		return
 	var c: Object = Engine.get_singleton("GodotxFirebaseCrashlytics")
-	c.connect("crashlytics_initialized", func(ok2: bool) -> void:
-		if not ok2:
-			return
-		_crash = c
-		c.call("set_crashlytics_collection_enabled", true)
-		c.call("set_custom_value_string", "surum", str(ProjectSettings.get_setting("application/config/version", "")))
-		for l in _lines:
-			c.call("log_message", l))
+	# 2.11: tekil (eklenti) nesnelerinin sinyallerine lambda DEĞİL yöntem bağlanır: tekil nesne
+	# betiklerden sonra silinir, Godot 4.7.2'de lambda kendi betiğinden uzun yaşarsa kapanışta çöküyordu.
+	c.connect("crashlytics_initialized", _on_crash_ready.bind(c))
 	c.call("initialize")
+
+
+func _on_crash_ready(ok2: bool, c: Object) -> void:
+	if not ok2:
+		return
+	_crash = c
+	c.call("set_crashlytics_collection_enabled", true)
+	c.call("set_custom_value_string", "surum", str(ProjectSettings.get_setting("application/config/version", "")))
+	for l in _lines:
+		c.call("log_message", l)
 
 
 ## Firebase Analytics (1.91): yalnızca analitik depolama izni; reklam kimliği/kişiselleştirme izni verilmez
@@ -81,13 +86,16 @@ func _init_analytics() -> void:
 	if not Engine.has_singleton("GodotxFirebaseAnalytics"):
 		return
 	var a: Object = Engine.get_singleton("GodotxFirebaseAnalytics")
-	a.connect("analytics_initialized", func(ok2: bool) -> void:
-		if not ok2:
-			return
-		a.call("set_consent", {"analytics_storage": true, "ad_storage": false, "ad_user_data": false, "ad_personalization": false})
-		a.call("set_analytics_collection_enabled", true)
-		AnalyticsRef.attach(a))
+	a.connect("analytics_initialized", _on_analytics_ready.bind(a))
 	a.call("initialize")
+
+
+func _on_analytics_ready(ok2: bool, a: Object) -> void:
+	if not ok2:
+		return
+	a.call("set_consent", {"analytics_storage": true, "ad_storage": false, "ad_user_data": false, "ad_personalization": false})
+	a.call("set_analytics_collection_enabled", true)
+	AnalyticsRef.attach(a)
 
 
 func note(event: String) -> void:
@@ -189,8 +197,10 @@ func _previous_engine_log() -> String:
 	var dir := DirAccess.open("user://logs")
 	if dir == null:
 		return "(günlük yok)"
-	var files := Array(dir.get_files())
-	files = files.filter(func(f: String) -> bool: return f.ends_with(".log") and f != "godot.log")
+	var files := []
+	for f: String in dir.get_files():
+		if f.ends_with(".log") and f != "godot.log":
+			files.append(f)
 	if files.is_empty():
 		return "(günlük yok)"
 	files.sort()
