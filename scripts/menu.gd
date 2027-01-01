@@ -28,6 +28,7 @@ const FireScriptRef := preload("res://scripts/fire.gd")
 const FriendCode := preload("res://scripts/friend_code.gd")
 const VillageScript := preload("res://scripts/village.gd")
 const VillageView := preload("res://scripts/village_view.gd")
+const PRIVACY_URL := "https://sites.google.com/view/ashboundgizlilikpolitikasi/ana-sayfa"
 const INK := Color(1.0, 0.9, 0.78)
 const EMBER := Color(1.0, 0.55, 0.2)
 
@@ -1294,6 +1295,8 @@ func _build_settings() -> void:
 	_box.add_child(_btn(tr("Hata raporu"), func() -> void: open_panel("report"), Vector2(0, 72)))
 	if services and services.privacy_options_required():
 		_box.add_child(_btn(tr("Reklam gizlilik seçenekleri"), func() -> void: services.show_privacy_options(), Vector2(0, 72)))
+	# 2.13: oyun içinden gizlilik politikası (Play mağaza sayfasındakiyle aynı adres)
+	_box.add_child(_btn(tr("Gizlilik politikası"), func() -> void: OS.shell_open(PRIVACY_URL), Vector2(0, 72)))
 
 
 ## Başlık + üç kademeli düğme dizisi (seçili olan vurgulu). Seçim kaydedilir ve ayarlar uygulanır

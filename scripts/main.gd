@@ -3940,7 +3940,33 @@ func _autoplay_step() -> void:
 				_on_press()
 
 
+## 2.13: Android Geri tuşu oyunu artık birden kapatmaz (project.godot quit_on_go_back=false).
+## Oyunda: durdurur / devam ettirir. Menü paneli açıksa: kapatır. Değilse: 2 sn içinde ikinci basış çıkar.
+var _back_quit_ms := -100000
+
+
+func _on_back() -> void:
+	if state == State.PLAYING:
+		_set_paused(not paused)
+		return
+	if menu != null and menu.is_open():
+		menu.close()
+		return
+	var now := Time.get_ticks_msec()
+	if now - _back_quit_ms < 2000:
+		crashlog.note("geri: çıkış")
+		if progress != null and not autoplay:
+			progress.save()
+		get_tree().quit()
+		return
+	_back_quit_ms = now
+	_popup(Vector2(view.x * 0.5, view.y * 0.5), tr("Çıkmak için tekrar Geri'ye bas"), Color(1.0, 0.92, 0.8))
+
+
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_on_back()
+		return
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		Analytics.end_session()
 		# Uygulama arka plana giderse ya da kapanırsa tur içinde kazanılan Kor kaybolmasın

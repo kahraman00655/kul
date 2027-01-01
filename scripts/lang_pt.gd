@@ -501,6 +501,8 @@ const DICT := {
 	"Sınavı geçtin! +100 · +%d Kor": "Prova superada! +100 · +%d Brasas",
 	"Odun topla, Bekçi'ye ateş at!": "Pegue lenha e jogue fogo no Guardião!",
 	"İsabet!": "Acertou!",
+	"Gizlilik politikası": "Política de privacidade",
+	"Çıkmak için tekrar Geri'ye bas": "Toque em Voltar de novo para sair",
 	"16 saniye dayan!": "Sobreviva 16 segundos!",
 	"Kıvılcım fırtınası": "Tempestade de faíscas",
 	"Hortum geçidi": "Passagem do tornado",
