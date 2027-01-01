@@ -538,6 +538,8 @@ const EN := {
 	"Sınavı geçtin! +100 · +%d Kor": "Trial cleared! +100 · +%d Embers",
 	"Odun topla, Bekçi'ye ateş at!": "Collect wood, throw fire at the Guardian!",
 	"İsabet!": "Hit!",
+	"Arkadaşını geçtin!": "You passed your friend!",
+	"Yakında": "Coming soon",
 	"Gizlilik politikası": "Privacy policy",
 	"Çıkmak için tekrar Geri'ye bas": "Press Back again to exit",
 	"16 saniye dayan!": "Survive 16 seconds!",

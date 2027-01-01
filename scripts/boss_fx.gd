@@ -322,7 +322,7 @@ func _update_weak(delta: float, fire_pos: Vector2, fire_r: float) -> void:
 		_weak.append({"p": Vector2(view.x + 30.0, wy)})
 	for i in range(_weak.size() - 1, -1, -1):
 		var w: Dictionary = _weak[i]
-		var p: Vector2 = Vector2(w["p"]) + Vector2(-240.0, sin(_t * 3.0) * 30.0 * delta) * delta
+		var p: Vector2 = Vector2(w["p"]) + Vector2(-240.0, sin(_t * 3.0) * 30.0) * delta
 		w["p"] = p
 		if p.distance_to(fire_pos) < fire_r + 34.0:
 			_weak.remove_at(i)

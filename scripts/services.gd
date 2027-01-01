@@ -122,6 +122,9 @@ func is_busy() -> bool:
 ## "dchest" (günlük sandık 2 kat). ad_finished aynı adla döner; ödül yalnız rewarded == true iken verilir
 func show_rewarded_ad(placement: String) -> void:
 	if _busy:
+		# 2.13: başka bir reklam açıkken istenirse cevapsız kalmasın (ekran takılmasın)
+		if placement != _pending_placement:
+			ad_finished.emit.call_deferred(placement, false)
 		return
 	_pending_placement = placement
 	if ads_real:

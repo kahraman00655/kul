@@ -215,7 +215,7 @@ static func draw_icon(ci: CanvasItem, id: String, c: Vector2, s: float, col: Col
 		"sabir":
 			ci.draw_line(c + Vector2(-20, -32) * s, c + Vector2(20, -32) * s, w, 5.0 * s)
 			ci.draw_line(c + Vector2(-20, 32) * s, c + Vector2(20, 32) * s, w, 5.0 * s)
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-16, -28) * s, c + Vector2(16, -28) * s, c, c]), Color(col.r, col.g, col.b, 0.5))
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-16, -28) * s, c + Vector2(16, -28) * s, c]), Color(col.r, col.g, col.b, 0.5))
 			ci.draw_colored_polygon(PackedVector2Array([c, c + Vector2(16, 28) * s, c + Vector2(-16, 28) * s]), col)
 		"nefes":
 			_flame(ci, c + Vector2(0, 6) * s, 0.85 * s, col, t)

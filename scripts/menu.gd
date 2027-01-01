@@ -1236,7 +1236,9 @@ func _build_pass() -> void:
 		var reached: bool = t <= tier
 		h.add_child(_label(str(t), 30, EMBER if reached else Color(INK, 0.35), true))
 		h.get_child(0).custom_minimum_size = Vector2(52, 0)
-		for prem in [false, true]:
+		# 2.13: ödeme sistemi bağlı değilken premium sütunu (satın alınamayan kilitli ödüller) gösterilmez
+		var cols: Array = [false, true] if (progress.pass_premium or (services and services.test_mode)) else [false]
+		for prem in cols:
 			var rw: Dictionary = progress.pass_reward(t, prem)
 			var claimed: bool = progress.pass_claimed_prem.has(t) if prem else progress.pass_claimed_free.has(t)
 			var txt: String = str(rw["label"])

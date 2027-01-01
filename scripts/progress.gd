@@ -753,13 +753,13 @@ func _day_key() -> String:
 	return "%04d-%02d-%02d" % [d["year"], d["month"], d["day"]]
 
 
+## 2.13: gün ve hafta yerel tarihten (UTC değil): gece 00-03 arası dünkü görev tekrar gelmesin
 func _week_key() -> String:
-	var days := int(Time.get_unix_time_from_system() / 86400.0)
-	return "w%d" % int((days + 3) / 7)  # 1970-01-01 perşembe; hafta pazartesi başlar
+	return "w%d" % week_index()  # 1970-01-01 perşembe; hafta pazartesi başlar
 
 
 func _day_index() -> int:
-	return int(Time.get_unix_time_from_system() / 86400.0)
+	return _day_num(today())
 
 
 func _refresh_challenges() -> void:

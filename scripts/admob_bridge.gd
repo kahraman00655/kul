@@ -147,6 +147,9 @@ func show_privacy_options() -> void:
 ## betiğinden uzun yaşarsa (eklentinin statik değişkenlerinde kalırsa) uygulama kapanırken
 ## "destroyed mutex" SIGABRT çökmesi oluyordu (Godot 4.8'de motor tarafında düzeltildi).
 func _on_form_dismissed(_e: FormError) -> void:
+	# 2.13: form hata verip onay hâlâ gerekliyse, bir sonraki denemede form yeniden gösterilebilsin
+	if UserMessagingPlatform.consent_information.get_consent_status() == ConsentInformation.ConsentStatus.REQUIRED:
+		_form_shown = false
 	_init_ads()
 
 

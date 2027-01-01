@@ -1476,8 +1476,9 @@ func saw_y(t: float) -> float:
 	var mid := (band_top + band_bot) * 0.5
 	var amp := (band_bot - band_top) * 0.5
 	if t < SAW_WARN:
-		# Kılıftan çıkış: bıçak rayın üst ucunda döner, sonra inmeye başlar
-		return band_top
+		# 2.13: uyarı süresince bıçak, tehlikeli olduğunda başlayacağı yerde bekler
+		# (önceden rayın üstünde bekleyip uyarı bitince başka yere sıçrıyordu)
+		return mid - amp * cos(phase)
 	return mid - amp * cos((t - SAW_WARN) * omega + phase)
 
 
@@ -1631,7 +1632,7 @@ func _hits_new(p: Vector2) -> bool:
 			if d < CRY_BODY + 8.0:
 				return true
 			var r := crystal_ring()
-			return r > 0.0 and d <= r + 6.0 and d >= r - 70.0
+			return r > 0.0 and d <= r + 6.0 and d >= r - 40.0   # 2.13: görünmeyen iç bant daraltıldı
 		Kind.SAW:
 			return _t >= SAW_WARN and p.distance_to(saw_pos()) < SAW_R + 8.0
 		Kind.MAGMA:

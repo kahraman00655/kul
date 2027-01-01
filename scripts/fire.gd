@@ -381,11 +381,9 @@ func extinguish() -> void:
 	ash.global_position = global_position
 	ash.emitting = true
 	get_tree().create_timer(3.0).timeout.connect(ash.queue_free)
-	ash.emitting = true
-	get_tree().create_timer(2.6).timeout.connect(ash.queue_free)
 
 	_smoke.emitting = true
-	get_tree().create_timer(1.4).timeout.connect(func() -> void: _smoke.emitting = false)
+	get_tree().create_timer(1.4).timeout.connect(_smoke.set.bind("emitting", false))
 	_ember_glow = 1.0
 	var tw2 := create_tween()
 	_tweens.append(tw2)
@@ -397,6 +395,7 @@ func extinguish() -> void:
 
 
 func _process(delta: float) -> void:
+	delta = minf(delta, 0.05)   # 2.13: takılmadan sonra yay (esneme) patlamasın
 	_t += delta
 	flare = maxf(0.0, flare - delta * 3.0)
 	_chill = maxf(0.0, _chill - delta * 1.5)

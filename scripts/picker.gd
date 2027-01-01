@@ -72,8 +72,10 @@ func _draw() -> void:
 				label = tr("%d hediye") % ProgressScript.XMAS_GIFTS
 			elif i == ProgressScript.STAR_SKIN:
 				label = tr("%d yıldız") % ProgressScript.STAR_SKIN_AT
-			else:
+			elif OS.is_debug_build() or OS.has_feature("testmode"):
 				label = tr("Kor Yolu")
+			else:
+				label = tr("Yakında")   # 2.13: premium Kor Yolu satışı henüz yok
 		var col := Color(1.0, 0.9, 0.78, 0.9 if open else 0.45)
 		# Uzun etiketler (ör. İngilizce) yuvaya sığsın diye yazı küçülür
 		var fs := 20

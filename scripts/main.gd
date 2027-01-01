@@ -795,7 +795,8 @@ const FLINT_SPARK_HEAT := 6.0     # çakmaktaşı ilk vuruş (çatlama)
 var oil_t := 0.0
 var straw_seq := 0                # verilen son dizi numarası
 var straw_id := -1                # şu an toplanan dizi
-var straw_got := 0                # o dizide sırayla alınan demet (kopunca -1)
+var straw_got := 0                # o dizide alınan demet sayısı (dizi tamamlanınca -1)
+var straw_set := {}               # 2.13: alınan demet sıraları (aynı karede birkaç demet alınabilir)
 var _straw_building := false
 ## Alev seli: 10'luk seride 5 saniye soğumazsın, puan iki kat, yakıt sana çekilir
 var fever_t := 0.0
@@ -1911,6 +1912,7 @@ func _start() -> void:
 	oil_t = 0.0
 	straw_id = -1
 	straw_got = 0
+	straw_set.clear()
 	fever_t = 0.0
 	chase_t = 0.0
 	chase_warn = 0.0
@@ -1926,6 +1928,7 @@ func _start() -> void:
 	overflow_n = 0
 	_end_blaze(false)
 	blaze_done = false
+	_blaze_cut = false
 	skim_surge_t = 0.0
 	skim_step = 0
 	skim_step_t = 0.0
@@ -2104,6 +2107,7 @@ func _die() -> void:
 		death_cause = last_hit if (last_hit != "" and last_hit_t < 2.5) else ("rain" if in_rain else "cold")
 	crashlog.note("söndü %d sıcaklık=%d y=%d" % [_score(), int(temp), int(fire.position.y)])
 	state = State.DEAD
+	_blaze_cut = blaze_on   # 2.13: devam edince Alev Koşusu geri gelsin
 	_end_blaze(false)
 	grade_wait = -1.0   # sönünce bekleyen bölüm derecesi verilmez
 	pause_btn.hide()
@@ -2513,9 +2517,14 @@ func _update_ghosts(delta: float) -> void:
 	if not friend_beaten and meters > float(FriendCode.distance(fghost.best)) + 1.0:
 		friend_beaten = true
 		stats["friend"] = 1
-		progress.kor += FRIEND_KOR
-		progress.kor_lifetime += FRIEND_KOR
-		_popup(fire.position + Vector2(-130, -160), tr("Arkadaşını geçtin! +%d Kor") % FRIEND_KOR, Color(1.0, 0.7, 0.4))
+		# 2.13: aynı arkadaş koduna Kor bir kez verilir (kendi kısa kodunu girip her tur Kor toplanıyordu)
+		var fkey := "friend_paid_%d" % int(FriendCode.distance(fghost.best))
+		var pay := not progress.an_once.has(fkey)
+		if pay:
+			progress.an_once.append(fkey)
+			progress.kor += FRIEND_KOR
+			progress.kor_lifetime += FRIEND_KOR
+		_popup(fire.position + Vector2(-130, -160), (tr("Arkadaşını geçtin! +%d Kor") % FRIEND_KOR) if pay else tr("Arkadaşını geçtin!"), Color(1.0, 0.7, 0.4))
 		_burst(fire.position, Color(1.0, 0.65, 0.35, 1.0), 40, 340.0)
 		sfx.play("record", -4.0, 0.0)
 		if autoplay:
@@ -3163,6 +3172,9 @@ func _auto_gfx_tick() -> void:
 	_af_t = 0.0
 	_af_frames = 0
 	_af_peak = maxf(_af_peak, minf(fps, 144.0))
+	# 2.13: pil modu (30 fps sınırı) açılınca eski tepe değer yüzünden grafik yanlışlıkla düşmesin
+	if Engine.max_fps > 0:
+		_af_peak = minf(_af_peak, float(Engine.max_fps))
 	if autoplay or DisplayServer.get_name() == "headless" or not bool(progress.settings.get("autogfx", true)):
 		return
 	if state != State.PLAYING or progress.gfx_quality < 2 or _af_peak < 30.0:
@@ -3203,13 +3215,13 @@ func _open_store_page() -> void:
 	progress.rate_state = 2
 	progress.save()
 	Analytics.event("rate_open", {})
+	if res_rate != null:
+		res_rate.hide()
+	SfxScript.apply_volumes(progress.vol_music, progress.vol_sfx)
 	if OS.get_name() == "Android":
 		if OS.shell_open("market://details?id=com.kahramangames.ashbound") == OK:
 			return
 	OS.shell_open(STORE_URL)
-	if res_rate != null:
-		res_rate.hide()
-	SfxScript.apply_volumes(progress.vol_music, progress.vol_sfx)
 
 
 func _build_menu_btn() -> void:
@@ -3255,6 +3267,9 @@ func _build_retry_btn() -> void:
 
 
 func _go_menu() -> void:
+	# 2.13: reklam açıkken (devam reklamı) menüye dönülmez; yoksa tur sonucu hiç işlenmiyordu
+	if services.is_busy():
+		return
 	if state == State.DEAD and awaiting_revive and QUICK_RETRY and not services.is_busy():
 		_finalize_run()
 	if state == State.DEAD and not awaiting_revive:
@@ -3347,7 +3362,7 @@ func _set_paused(on: bool) -> void:
 	# Duraklatınca dünya donar: güveler, sarkıtlar, odunlar yerinde kalır
 	world.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 	pause_box.visible = on
-	pause_btn.visible = not on and state == State.PLAYING
+	pause_btn.visible = not on and state == State.PLAYING and card_ui == null and spirit == null
 
 
 func _quit_run() -> void:
@@ -3504,10 +3519,20 @@ func _use_revive_item() -> void:
 		_revive()
 
 
+var _blaze_cut := false
+
+
 func _revive() -> void:
 	Engine.time_scale = 1.0
 	crashlog.note("devam etti")
 	pause_btn.show()
+	# 2.13: önceki sönüşün nedeni sonraki sönüşe taşınmasın; kesilen Alev Koşusu yeniden başlasın
+	death_cause = ""
+	last_hit = ""
+	last_hit_t = 99.0
+	if _blaze_cut:
+		blaze_done = false
+		_blaze_cut = false
 	revived = true
 	awaiting_revive = false
 	revive_box.hide()
@@ -5991,7 +6016,9 @@ func _save_shot(base: String) -> void:
 func _on_spirit_chosen(id: String) -> void:
 	spirit = null
 	if state == State.PLAYING:
-		pause_btn.show()
+		pause_btn.visible = not paused
+		if paused:
+			pause_box.move_to_front()
 	stats["spirit"] = int(stats.get("spirit", 0)) + 1
 	match id:
 		"power":
@@ -9009,10 +9036,10 @@ func _new_fuel_pickup(w: WoodScript) -> void:
 			if id != straw_id:
 				straw_id = id
 				straw_got = 0
-			if straw_got >= 0 and i == straw_got:
-				straw_got += 1
-			else:
-				straw_got = -1
+				straw_set.clear()
+			if straw_got >= 0:
+				straw_set[i] = true
+				straw_got = straw_set.size()
 			if straw_got == STRAW_N:
 				straw_got = -1
 				temp = minf(temp_max, temp + STRAW_BONUS_HEAT)
